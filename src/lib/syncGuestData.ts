@@ -129,17 +129,16 @@ export async function syncGuestDataToAccount(): Promise<SyncSummary> {
       };
     }
 
-    async function migrateHighlight(h: { ref: string; color: string }): Promise<MigrateResult> {
-      const { statusOk, status } = await postJson('/api/highlights', {
-        reference: h.ref,
-        color: h.color,
-      });
-      return statusOk ? { ok: true } : { ok: false, error: `HTTP ${status}` };
+    async function migrateHighlight(): Promise<MigrateResult> {
+      // Verse highlights remain local-first in bibledesk_verse_highlights (never deleted on login).
+      return { ok: true };
     }
 
     async function migrateNote(n: { ref: string; content: string }): Promise<MigrateResult> {
       const { statusOk, status } = await postJson('/api/notes', {
+        verseRef: n.ref,
         reference: n.ref,
+        title: `${n.ref} Study Note`,
         content: n.content,
       });
       return statusOk ? { ok: true } : { ok: false, error: `HTTP ${status}` };
@@ -154,7 +153,7 @@ export async function syncGuestDataToAccount(): Promise<SyncSummary> {
             if (typeof payload.ref !== 'string' || typeof payload.color !== 'string') {
               return { ok: false, error: 'malformed highlight payload' };
             }
-            return await migrateHighlight({ ref: payload.ref, color: payload.color });
+            return await migrateHighlight();
           }
           case 'note': {
             if (typeof payload.ref !== 'string' || typeof payload.content !== 'string') {
@@ -271,7 +270,8 @@ export async function syncGuestDataToAccount(): Promise<SyncSummary> {
     saveRetryQueue(finalQueue);
 
     if (consumeBookmarksKey) localStorage.removeItem('bibledesk_bookmarks_guest');
-    if (consumeHighlightsKey) localStorage.removeItem('bibledesk_verse_highlights');
+    // Never remove 'bibledesk_verse_highlights' — /bible reads highlights directly from localStorage.
+    void consumeHighlightsKey;
   } catch (err) {
     console.error('[syncGuestDataToAccount] Unexpected error:', err);
   }

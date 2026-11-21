@@ -3,7 +3,23 @@
 import { useState } from 'react';
 import { Scroll } from 'lucide-react';
 import { CREEDS, type Creed } from '@/lib/creedsData';
+import { parseReference } from '@/lib/books';
 import styles from './creeds.module.css';
+
+function buildRefHref(ref: string): string {
+  const parsed = parseReference(ref);
+  if (!parsed) {
+    return `/bible?q=${encodeURIComponent(ref)}`;
+  }
+  const params = new URLSearchParams({
+    book: parsed.book,
+    chapter: String(parsed.chapter),
+  });
+  if (parsed.startVerse) {
+    params.set('verse', String(parsed.startVerse));
+  }
+  return `/bible?${params.toString()}`;
+}
 
 export function CreedsPanel() {
   const [activeCreed, setActiveCreed] = useState<Creed>(CREEDS[0]);
@@ -61,7 +77,7 @@ export function CreedsPanel() {
                       {sec.scriptureRefs.map((ref) => (
                         <a
                           key={ref}
-                          href={`/bible?book=${encodeURIComponent(ref.split(' ')[0])}`}
+                          href={buildRefHref(ref)}
                           className={styles.refBadge}
                         >
                           {ref}
@@ -78,4 +94,3 @@ export function CreedsPanel() {
     </>
   );
 }
-

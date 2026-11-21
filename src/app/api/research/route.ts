@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, researchFindings } from '@/db';
+import { getDb, researchFindings, profiles } from '@/db';
+import { eq } from 'drizzle-orm';
 import { calculateConfidence, type FiveDimensionEvidence, type SourceCitation } from '@/lib/evidence';
+import { getAuthenticatedUser } from '@/lib/auth';
+import { decryptByokKey } from '@/lib/byok-crypto';
+import { callGemini } from '@/lib/gemini';
+import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
 import { v4 as uuidv4 } from 'uuid';
 
 export const runtime = 'nodejs';
@@ -9,7 +14,79 @@ export const dynamic = 'force-dynamic';
 interface ResearchRequestBody {
   query: string;
   verseRef?: string;
-  userId?: string;
+}
+
+const REQUIRED_DIMENSION_KEYS: Array<keyof FiveDimensionEvidence> = [
+  'scripture',
+  'historical',
+  'original_language',
+  'theological',
+  'practical',
+];
+
+function extractJsonObject(rawText: string): any {
+  const stripped = rawText.replace(/^```json?\n?/i, '').replace(/\n?```$/, '').trim();
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    const firstBrace = stripped.indexOf('{');
+    const lastBrace = stripped.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(stripped.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error('Could not parse JSON object from research response');
+  }
+}
+
+function isHttpsSource(s: unknown): s is SourceCitation & { url: string } {
+  if (!s || typeof s !== 'object') return false;
+  const candidate = s as { title?: unknown; url?: unknown };
+  return (
+    typeof candidate.title === 'string' &&
+    typeof candidate.url === 'string' &&
+    candidate.url.startsWith('https://')
+  );
+}
+
+function normalizeResearchPayload(
+  rawText: string,
+  query: string,
+  verseRef?: string
+): { summary: string; dimensions: FiveDimensionEvidence; sources: SourceCitation[] } {
+  const parsed = extractJsonObject(rawText);
+  if (!parsed || typeof parsed.summary !== 'string' || !parsed.dimensions) {
+    throw new Error('Incomplete research JSON structure');
+  }
+  for (const key of REQUIRED_DIMENSION_KEYS) {
+    const dim = parsed.dimensions[key];
+    if (!dim || typeof dim.title !== 'string' || typeof dim.content !== 'string') {
+      throw new Error(`Research JSON missing valid dimension: ${key}`);
+    }
+    if (!Array.isArray(dim.citations)) dim.citations = [];
+    if (!Array.isArray(dim.key_points)) dim.key_points = [];
+  }
+
+  const validSources: Array<SourceCitation & { url: string }> = Array.isArray(parsed.sources)
+    ? parsed.sources.filter(isHttpsSource)
+    : [];
+
+  if (validSources.length < 2) {
+    const fallbackSources = generateScholarlyGrounding(query, verseRef).sources;
+    const seenUrls = new Set(validSources.map((s) => s.url));
+    for (const fs of fallbackSources) {
+      if (fs.url && !seenUrls.has(fs.url)) {
+        validSources.push(fs);
+        seenUrls.add(fs.url);
+      }
+      if (validSources.length >= 2) break;
+    }
+  }
+
+  return {
+    summary: parsed.summary,
+    dimensions: parsed.dimensions as FiveDimensionEvidence,
+    sources: validSources,
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -17,7 +94,6 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as ResearchRequestBody;
     const query = body.query?.trim();
     const verseRef = body.verseRef?.trim();
-    const userId = body.userId?.trim();
 
     if (!query) {
       return NextResponse.json(
@@ -26,18 +102,71 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Derive identity strictly from verified JWT session (never request JSON)
+    const user = await getAuthenticatedUser(req);
+    const userId = user?.id ?? null;
+
+    const userGeminiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
+    const userMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
+    let storedGeminiKey: string | null = null;
+    let storedMuseKey: string | null = null;
+
+    if (user) {
+      try {
+        const db = await getDb();
+        const rows = await db
+          .select({
+            byokGeminiKey: profiles.byokGeminiKey,
+            byokMuseKey: profiles.byokMuseKey,
+          })
+          .from(profiles)
+          .where(eq(profiles.id, user.id))
+          .limit(1);
+        storedGeminiKey = decryptByokKey(rows[0]?.byokGeminiKey);
+        storedMuseKey = decryptByokKey(rows[0]?.byokMuseKey);
+      } catch {
+        // Ignore profile lookup errors
+      }
+    }
+
+    const effectiveGeminiKey = userGeminiKey || storedGeminiKey || undefined;
+    const effectiveMuseKey = userMuseKey || storedMuseKey || undefined;
+    const isUnlimited = Boolean(effectiveGeminiKey || effectiveMuseKey);
+
+    // Non-negotiable rate limit gate on research AI pipeline (Rule 4)
+    const rateLimitKey = user ? `user:${user.id}` : getClientIp(req);
+    const rateLimit = await checkRateLimit(rateLimitKey, {
+      namespace: RateLimitNamespace.research,
+      ...(isUnlimited ? { limit: 10000 } : {}),
+    });
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        {
+          error: 'Daily research rate limit reached. Add a free Gemini or Muse AI key in settings for unlimited research, or try again after your quota resets.',
+          code: 'RATE_LIMITED',
+        },
+        {
+          status: 429,
+          headers: {
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': rateLimit.resetAt.toISOString(),
+          },
+        }
+      );
+    }
+
     let summary = '';
     let dimensions: FiveDimensionEvidence;
     let sources: SourceCitation[] = [];
 
-    const apiKey = process.env.ANTHROPIC_API_KEY;
+    const anthropicKey = process.env.ANTHROPIC_API_KEY;
+    const geminiKeyToUse =
+      effectiveGeminiKey ||
+      (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined) ||
+      process.env.GEMINI_API_KEY;
 
-    if (apiKey) {
-      try {
-        const Anthropic = (await import('@anthropic-ai/sdk')).default;
-        const client = new Anthropic({ apiKey });
-
-        const prompt = `You are BibleDesk Research Assistant, an academic and theological research system.
+    const prompt = `You are BibleDesk Research Assistant, an academic and theological research system.
 Research the following Bible study query with scholarly rigor and cite verified sources.
 
 Query: "${query}"
@@ -69,6 +198,11 @@ Return ONLY valid JSON matching this schema:
   ]
 }`;
 
+    if (anthropicKey) {
+      try {
+        const Anthropic = (await import('@anthropic-ai/sdk')).default;
+        const client = new Anthropic({ apiKey: anthropicKey });
+
         const response = await client.messages.create({
           model: 'claude-3-5-sonnet-20241022',
           max_tokens: 2000,
@@ -77,24 +211,41 @@ Return ONLY valid JSON matching this schema:
 
         const firstBlock = response.content[0];
         if (firstBlock.type === 'text') {
-          const stripped = firstBlock.text.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
-          const parsed = JSON.parse(stripped);
-          summary = parsed.summary;
-          dimensions = parsed.dimensions;
-          sources = parsed.sources || [];
+          const normalized = normalizeResearchPayload(firstBlock.text, query, verseRef);
+          summary = normalized.summary;
+          dimensions = normalized.dimensions;
+          sources = normalized.sources;
         } else {
           throw new Error('Unexpected Anthropic response block format');
         }
       } catch (anthropicErr) {
         console.warn('[Research API] Anthropic call note, falling back to scholarly grounding:', anthropicErr);
-        // Fallback to grounded generator
+        const grounded = generateScholarlyGrounding(query, verseRef);
+        summary = grounded.summary;
+        dimensions = grounded.dimensions;
+        sources = grounded.sources;
+      }
+    } else if (geminiKeyToUse) {
+      try {
+        const rawText = await callGemini(
+          'You are BibleDesk Research Assistant. Return ONLY valid JSON matching the requested 5-dimension schema.',
+          prompt,
+          effectiveGeminiKey || (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined),
+          { maxOutputTokens: 2048, temperature: 0.25 }
+        );
+        const normalized = normalizeResearchPayload(rawText, query, verseRef);
+        summary = normalized.summary;
+        dimensions = normalized.dimensions;
+        sources = normalized.sources;
+      } catch (geminiErr) {
+        console.warn('[Research API] Gemini call note, falling back to scholarly grounding:', geminiErr);
         const grounded = generateScholarlyGrounding(query, verseRef);
         summary = grounded.summary;
         dimensions = grounded.dimensions;
         sources = grounded.sources;
       }
     } else {
-      // Grounded scholarly research mode when API key is unconfigured
+      // Grounded scholarly research mode when API keys are unconfigured
       const grounded = generateScholarlyGrounding(query, verseRef);
       summary = grounded.summary;
       dimensions = grounded.dimensions;

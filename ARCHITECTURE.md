@@ -1,7 +1,7 @@
 # BibleDesk Architecture
 
 > **Status:** Phase 0 — local-first Bible foundation
-> **Updated:** 2026-09-30
+> **Updated:** 2026-11-21
 
 BibleDesk is a Next.js 16 and React 19 web application. Its product center is the bundled public-domain Bible reader and search experience. AI, JWT accounts on Railway PostgreSQL, public prayer, and Google Prayer Care exports are optional server capabilities.
 
@@ -10,8 +10,9 @@ BibleDesk is a Next.js 16 and React 19 web application. Its product center is th
 | Surface | Purpose |
 |---|---|
 | `/` | Public overview for signed-out visitors; study launcher and optional 5-dimension assistant for signed-in users |
-| `/bible` | Local chapter reading, translation compare, search, notes, highlights, lexicon, cross-references, and integrated 5D research |
-| `/research` | Dedicated Research Assistant workbench with 5-dimension evidence synthesis, confidence derivation, and collections |
+| `/bible` | Local chapter reading, translation compare, search, debounced notes, highlights, lexicon, cross-references, and integrated 5D research |
+| `/tv` | Ten-foot D-pad Bible reader for Smart TVs and Android TV Leanback (`apps/tv/`) |
+| `/research` | Dedicated Research Assistant workbench with 5-dimension evidence synthesis, confidence derivation, and Collections creation/picker |
 | `/study-resources` | Plans, daily reading, memory, catechisms, creeds and encouragement in one hub |
 | `/prayer` | Local private commitments and the consent-based public Prayer Atlas |
 | `/developers` | REST API, SDK and MCP documentation |
@@ -36,9 +37,11 @@ Next.js server routes
   ├─ Bible, cross-references, commentary, research, notes, collections, search, and MCP APIs
   ├─ Drizzle ORM connecting to dual-mode PostgreSQL (embedded WASM PGlite or remote DATABASE_URL)
   ├─ 5-dimension evidence scoring engine with multi-factor confidence rating ($w_1..w_5$)
-  ├─ Anthropic Claude 3.5 Sonnet research pipeline with web-search citations and traceability
+  ├─ Anthropic Claude 3.5 Sonnet or Gemini Flash research pipeline with verifiable citations and traceability
+  ├─ Hybrid 66-book `/api/search` merging PostgreSQL rows with bundled Bible modules, plus auto-seeded Railway starter data
   ├─ Stripe checkout, portal, and webhook billing lifecycle
-  ├─ rate-limited Gemini/AI answer pipeline
+  ├─ rate-limited Gemini Flash (`gemini-3.5-flash` fallback chain) & BYOK Gemini/Muse AI answer pipeline (keys AES-256-GCM encrypted at rest)
+  ├─ Production guest isolation (`localStorage` for guests; private PostgreSQL sync for signed-in users)
   ├─ owner-scoped Prayer Care APIs
   ├─ consent-gated public prayer submission
   ├─ system health diagnostics and repair endpoints (/api/system/diagnostics, /api/system/repair)

@@ -1,6 +1,5 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,116 +10,10 @@ import {
   Server,
   ArrowRight,
 } from 'lucide-react';
-import { TIERS, getUserTier, type SubscriptionTier } from '@/lib/tiers';
-import { authHeaders, getAuthToken, getAuthUser } from '@/lib/client-auth';
 import styles from './page.module.css';
 
 export default function PricingPage() {
   const router = useRouter();
-  const [isAnnual, setIsAnnual] = useState(true);
-  const [user, setUser] = useState<any>(null);
-  const [currentTier, setCurrentTier] = useState<SubscriptionTier>('free');
-  const [loadingTier, setLoadingTier] = useState<SubscriptionTier | null>(null);
-  const [notification, setNotification] = useState<string | null>(null);
-
-  useEffect(() => {
-    const sessionUser = getAuthUser();
-    setUser(sessionUser);
-    if (sessionUser) {
-      fetch('/api/auth/me', { headers: authHeaders(), cache: 'no-store' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          const tier = data?.tier;
-          if (tier === 'pro' || tier === 'ministry' || tier === 'lifetime') {
-            setCurrentTier(tier);
-          } else {
-            setCurrentTier(getUserTier(null));
-          }
-        })
-        .catch(() => setCurrentTier(getUserTier(null)));
-    }
-  }, []);
-
-  async function handleSubscribe(tier: SubscriptionTier) {
-    if (tier === 'free') {
-      router.push('/bible');
-      return;
-    }
-
-    if (!user) {
-      router.push('/login?redirect=/pricing');
-      return;
-    }
-
-    setLoadingTier(tier);
-    setNotification(null);
-
-    try {
-      const res = await fetch('/api/billing/checkout', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getAuthToken()}`,
-        },
-        body: JSON.stringify({
-          tier,
-          interval: isAnnual ? 'year' : 'month',
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to initiate upgrade');
-      }
-
-      if (data.mode === 'mock') {
-        setCurrentTier(tier);
-        setNotification(`✓ ${tier.toUpperCase()} membership activated successfully (Local/Self-Hosted Mode)!`);
-      } else if (data.url) {
-        window.location.href = data.url;
-      }
-    } catch (err: any) {
-      setNotification(`Error: ${err.message}`);
-    } finally {
-      setLoadingTier(null);
-    }
-  }
-
-  async function handleManageBilling() {
-    if (!user) {
-      router.push('/login?redirect=/pricing');
-      return;
-    }
-
-    setLoadingTier('pro');
-    setNotification(null);
-
-    try {
-      const res = await fetch('/api/billing/portal', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${getAuthToken()}`,
-        },
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to open customer portal');
-      }
-
-      if (data.mode === 'mock') {
-        setNotification('✓ Local/Self-Hosted Mode: Your Pro membership is active and managed locally.');
-      } else if (data.url) {
-        window.location.href = data.url;
-      }
-    } catch (err: any) {
-      setNotification(`Error: ${err.message}`);
-    } finally {
-      setLoadingTier(null);
-    }
-  }
-
 
   return (
     <main className={styles.container}>
@@ -138,12 +31,6 @@ export default function PricingPage() {
           and prayer features are 100% free forever. Every user receives 5 free AI answers daily, or connect your personal
           Google Gemini or Muse AI account for unlimited study queries!
         </p>
-
-        {notification && (
-          <div className={styles.notificationBanner}>
-            {notification}
-          </div>
-        )}
       </section>
 
       {/* ── Pricing Grid ── */}
@@ -198,7 +85,7 @@ export default function PricingPage() {
             <div className={styles.featureItem}><Check size={16} color="#059669" /><strong>Unlimited 5-Dimension AI Study Answers</strong></div>
             <div className={styles.featureItem}><Check size={16} color="#059669" /><strong>Bypass the Daily 5-Answer Server Limit</strong></div>
             <div className={styles.featureItem}><Check size={16} color="#059669" /><strong>Stored Privately on Your User Profile</strong></div>
-            <div className={styles.featureItem}><Check size={16} color="#059669" /><strong>Direct Google Gemini 2.5 Flash Inference</strong></div>
+            <div className={styles.featureItem}><Check size={16} color="#059669" /><strong>Direct Google Gemini Flash Inference</strong></div>
           </div>
 
           <button
@@ -348,26 +235,26 @@ export default function PricingPage() {
           </div>
 
           <div className={styles.faqCard}>
-            <h4>What does the Pro subscription pay for?</h4>
+            <h4>How do I unlock unlimited AI queries?</h4>
             <p>
-              Pro funds the high-performance server GPU/cloud compute required to run deep 5-dimension AI synthesis,
-              real-time database sync across your devices, and ongoing open-source maintenance.
+              Paste your free personal Google Gemini API key (from Google AI Studio) or connect your Muse AI account in
+              Study Settings to bypass the 5-per-day server limit completely free.
             </p>
           </div>
 
           <div className={styles.faqCard}>
-            <h4>Can I use AI without a paid subscription?</h4>
+            <h4>Can I use AI without creating an API key?</h4>
             <p>
-              Yes! You receive 5 free server AI answers every day. You can also paste your own free Google Gemini API key
-              (BYOK) in the settings for unlimited personal AI queries with zero payment.
+              Yes! Every signed-in user receives 5 free server-managed AI answers every day, plus unlimited non-AI
+              direct concordance search and offline Scripture reading.
             </p>
           </div>
 
           <div className={styles.faqCard}>
-            <h4>Can I cancel my membership anytime?</h4>
+            <h4>Where are my notes and study data stored?</h4>
             <p>
-              Yes. You can cancel with one click from your profile. Your notes and study history remain safely on your device
-              and accessible in your free account.
+              Your notes, highlights, and prayer commitments are stored locally on your device for instant offline access,
+              and can be synced to your account or exported as a JSON or Obsidian Vault backup anytime.
             </p>
           </div>
         </div>

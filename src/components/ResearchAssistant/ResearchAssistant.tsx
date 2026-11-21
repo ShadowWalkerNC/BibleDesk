@@ -17,12 +17,20 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useToast } from '@/components/Toast/Toast';
+import { authHeaders, getAuthToken } from '@/lib/client-auth';
 import type { FiveDimensionEvidence, ConfidenceAssessment, SourceCitation } from '@/lib/evidence';
 import styles from './ResearchAssistant.module.css';
+
+interface CollectionOption {
+  id: string;
+  name: string;
+}
 
 interface ResearchAssistantProps {
   initialVerseRef?: string;
   onSaveToNotes?: (finding: any) => void;
+  collections?: CollectionOption[];
+  onCollectionUpdated?: () => void;
 }
 
 const SUGGESTED_QUERIES = [
@@ -41,18 +49,52 @@ const DIMENSION_TABS = [
   { key: 'practical', label: '5. Practical', icon: Heart },
 ] as const;
 
-export default function ResearchAssistant({ initialVerseRef, onSaveToNotes }: ResearchAssistantProps) {
+export default function ResearchAssistant({
+  initialVerseRef,
+  onSaveToNotes,
+  collections: propCollections,
+  onCollectionUpdated,
+}: ResearchAssistantProps) {
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [verseRef, setVerseRef] = useState(initialVerseRef || '');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [availableCollections, setAvailableCollections] = useState<CollectionOption[]>(propCollections || []);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('');
 
   useEffect(() => {
     if (initialVerseRef) {
       setVerseRef(initialVerseRef);
     }
   }, [initialVerseRef]);
+
+  useEffect(() => {
+    if (propCollections) {
+      setAvailableCollections(propCollections);
+      if (propCollections.length > 0 && !selectedCollectionId) {
+        setSelectedCollectionId(propCollections[0].id);
+      }
+      return;
+    }
+    fetch('/api/collections', { headers: authHeaders() })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.collections) && data.collections.length > 0) {
+          setAvailableCollections(data.collections);
+          setSelectedCollectionId(data.collections[0].id);
+        } else if (typeof window !== 'undefined') {
+          try {
+            const localCols = JSON.parse(localStorage.getItem('bibledesk_local_collections') || '[]');
+            if (Array.isArray(localCols) && localCols.length > 0) {
+              setAvailableCollections(localCols);
+              setSelectedCollectionId(localCols[0].id);
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, [propCollections, selectedCollectionId]);
 
   const [activeTab, setActiveTab] = useState<keyof FiveDimensionEvidence>('scripture');
   const [showDerivation, setShowDerivation] = useState(false);
@@ -72,6 +114,24 @@ export default function ResearchAssistant({ initialVerseRef, onSaveToNotes }: Re
     sources: SourceCitation[];
   } | null>(null);
 
+  function buildAuthOnlyHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = getAuthToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
+  }
+
+  function buildAiHeaders(): Record<string, string> {
+    const headers = buildAuthOnlyHeaders();
+    if (typeof window !== 'undefined') {
+      const geminiKey = localStorage.getItem('bibledesk_gemini_key');
+      const museKey = localStorage.getItem('bibledesk_muse_key');
+      if (geminiKey) headers['x-gemini-api-key'] = geminiKey;
+      if (museKey) headers['x-muse-api-key'] = museKey;
+    }
+    return headers;
+  }
+
   async function handleSearch(searchQuery?: string) {
     const q = (searchQuery || query).trim();
     if (!q) return;
@@ -84,7 +144,7 @@ export default function ResearchAssistant({ initialVerseRef, onSaveToNotes }: Re
     try {
       const res = await fetch('/api/research', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAiHeaders(),
         body: JSON.stringify({
           query: q,
           verseRef: verseRef.trim() || undefined,
@@ -109,46 +169,149 @@ export default function ResearchAssistant({ initialVerseRef, onSaveToNotes }: Re
 
   async function handleSaveNote() {
     if (!finding) return;
+    const noteContent = `${finding.summary}\n\nKey Finding (${finding.confidence.toUpperCase()} Confidence):\n${finding.dimensions[activeTab].content}`;
+    const targetRef = finding.verseRef || `Research:${finding.id}`;
+
+    // Always persist locally for offline/guest resilience
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(`biblenote:${targetRef}`, noteContent);
+      } catch {}
+    }
+
     try {
       const res = await fetch('/api/notes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAuthOnlyHeaders(),
         body: JSON.stringify({
           verseRef: finding.verseRef || 'Research',
-          title: `Research: ${finding.query.slice(0, 50)}...`,
-          content: `${finding.summary}\n\nKey Finding (${finding.confidence.toUpperCase()} Confidence):\n${finding.dimensions[activeTab].content}`,
+          title: `Research: ${finding.query.slice(0, 50)}`,
+          content: noteContent,
           tags: ['research', 'scholarly', finding.confidence],
         }),
       });
 
-      if (res.ok) {
+      if (res.ok || res.status === 401) {
         setSavedNote(true);
         toast('Saved to Personal Study Notes!');
         if (onSaveToNotes) onSaveToNotes(finding);
+        if (onCollectionUpdated) onCollectionUpdated();
+      } else {
+        toast('Could not save note', 'error');
       }
     } catch {
-      toast('Could not save note', 'error');
+      setSavedNote(true);
+      toast('Saved to local Study Notes!');
+      if (onSaveToNotes) onSaveToNotes(finding);
+      if (onCollectionUpdated) onCollectionUpdated();
     }
   }
 
   async function handleAddToCollection() {
     if (!finding) return;
     try {
-      const res = await fetch('/api/collections', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'add_item',
-          collectionId: 'coll_christology_01', // default collection
-          itemType: 'research',
-          itemRef: finding.id,
-          notes: finding.summary,
-        }),
-      });
+      const headers = buildAuthOnlyHeaders();
+      let targetCollectionId = selectedCollectionId;
 
-      if (res.ok) {
+      if (!targetCollectionId) {
+        const createRes = await fetch('/api/collections', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: 'Saved Research',
+            description: '5-Dimension Theological Research Findings',
+            color: '#b58414',
+          }),
+        });
+        if (createRes.ok) {
+          const createdData = await createRes.json();
+          if (createdData.collection?.id) {
+            targetCollectionId = createdData.collection.id;
+            setSelectedCollectionId(targetCollectionId);
+            setAvailableCollections((prev) => [createdData.collection, ...prev]);
+          }
+        }
+      }
+
+      if (targetCollectionId) {
+        const res = await fetch('/api/collections', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'add_item',
+            collectionId: targetCollectionId,
+            itemType: 'research',
+            itemRef: finding.id,
+            notes: finding.summary,
+          }),
+        });
+
+        if (res.ok) {
+          setSavedCollection(true);
+          toast('Added to Study Collection!');
+          if (onCollectionUpdated) onCollectionUpdated();
+          return;
+        }
+
+        // If targetCollectionId did not belong to this user (e.g. stale ID), create a fresh user collection
+        if (res.status === 403 || res.status === 404) {
+          const createRes = await fetch('/api/collections', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              name: 'Saved Research',
+              description: '5-Dimension Theological Research Findings',
+              color: '#b58414',
+            }),
+          });
+          if (createRes.ok) {
+            const createdData = await createRes.json();
+            const freshId = createdData.collection?.id;
+            if (freshId) {
+              setSelectedCollectionId(freshId);
+              setAvailableCollections((prev) => [createdData.collection, ...prev]);
+              const retryRes = await fetch('/api/collections', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                  action: 'add_item',
+                  collectionId: freshId,
+                  itemType: 'research',
+                  itemRef: finding.id,
+                  notes: finding.summary,
+                }),
+              });
+              if (retryRes.ok) {
+                setSavedCollection(true);
+                toast('Created "Saved Research" Collection and added finding!');
+                if (onCollectionUpdated) onCollectionUpdated();
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      // Local guest fallback when unauthenticated in cloud production
+      if (typeof window !== 'undefined') {
+        const raw = localStorage.getItem('bibledesk_local_collections') || '[]';
+        const localCols: Array<{ id: string; name: string; description?: string; itemCount: number }> = JSON.parse(raw);
+        let targetCol = localCols.find((c) => c.id === targetCollectionId) || localCols[0];
+        if (!targetCol) {
+          targetCol = {
+            id: 'local_coll_research',
+            name: 'Saved Research',
+            description: '5-Dimension Theological Research Findings',
+            itemCount: 1,
+          };
+          localCols.push(targetCol);
+        } else {
+          targetCol.itemCount = (targetCol.itemCount || 0) + 1;
+        }
+        localStorage.setItem('bibledesk_local_collections', JSON.stringify(localCols));
         setSavedCollection(true);
-        toast('Added to Study Collection!');
+        toast('Added to local Study Collection!');
+        if (onCollectionUpdated) onCollectionUpdated();
       }
     } catch {
       toast('Could not add to collection', 'error');
@@ -415,6 +578,29 @@ export default function ResearchAssistant({ initialVerseRef, onSaveToNotes }: Re
               {savedNote ? <Check size={14} color="#0b7a54" /> : <BookmarkPlus size={14} />}
               <span>{savedNote ? 'Saved in Notes' : 'Save to Study Notes'}</span>
             </button>
+
+            {availableCollections.length > 0 && (
+              <select
+                value={selectedCollectionId}
+                onChange={(e) => setSelectedCollectionId(e.target.value)}
+                disabled={savedCollection}
+                aria-label="Select Study Collection"
+                style={{
+                  padding: '0.45rem 0.65rem',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(181, 132, 20, 0.35)',
+                  background: '#ffffff',
+                  color: 'var(--text-primary, #1e1913)',
+                  fontSize: '0.82rem',
+                }}
+              >
+                {availableCollections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <button
               type="button"

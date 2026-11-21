@@ -1,7 +1,7 @@
 # BibleDesk release plan
 
 > **Phase:** Phase 0 — local-first Bible foundation
-> **Updated:** 2026-09-30
+> **Updated:** 2026-11-21
 
 ## Verified in the current branch
 
@@ -28,11 +28,13 @@
 - [x] Zero-config dual database runtime: embedded WASM PostgreSQL (`@electric-sql/pglite`) or external PostgreSQL (`DATABASE_URL`).
 - [x] Seeding pipeline loads 910 scripture verses, 647 cross-references, 5-dimension commentaries, notes, and collections (`npm run db:seed`).
 - [x] Multi-factor 5-dimension evidence and confidence scoring algorithm ($w_1=0.30, w_2=0.20, w_3=0.20, w_4=0.15, w_5=0.15$) with transparent factor breakdown and rating tiers (High/Moderate/Low).
-- [x] Anthropic Claude 3.5 Sonnet research assistant endpoint (`POST /api/research`) with web search and verifiable, traceable citations.
-- [x] Dedicated Research Assistant workbench (`/research`) and integrated Study Desk tab (`/bible` Research Tab).
-- [x] Unified full-text search (`GET /api/search`) across scripture verses, 5-dimension commentary, and personal notes.
-- [x] Personal study notes CRUD (`/api/notes`) and thematic study collections (`/api/collections`) persisted per user in PostgreSQL.
-- [x] 33 automated tests passing with zero failures across unit, database, API, security-boundary, and end-to-end critical path suites (`npm test`).
+- [x] Research assistant endpoint (`POST /api/research`) powered by Anthropic Claude 3.5 Sonnet or Google Gemini Flash (`gemini-3.5-flash` fallback chain) with verifiable, traceable citations.
+- [x] Dedicated Research Assistant workbench (`/research`) with Collections creation/picker and integrated Study Desk tab (`/bible` Research Tab).
+- [x] Hybrid unified full-text search (`GET /api/search`) merging PostgreSQL rows with all 66 bundled Bible books, 5-dimension commentary, and caller-scoped personal notes.
+- [x] Personal study notes CRUD (`/api/notes` with debounced verse-note upsert/delete) and thematic study collections (`/api/collections`) with production guest isolation (`localStorage` for guests; private PostgreSQL sync for signed-in users).
+- [x] Ten-foot Bible reader route (`/tv`) and Android TV Leanback shell (`apps/tv/`) with verse-of-the-day (`votd.ts`) and saved TV reading position (`tv-position.ts`).
+- [x] AES-256-GCM encryption at rest for user-provided BYOK Gemini & Muse AI keys (`src/lib/byok-crypto.ts`), plus automatic Railway starter data seeding on first diagnostics boot.
+- [x] 59 automated tests passing with zero failures across unit, database, API, security-boundary, cross-user ownership denial, TV/VOTD, and end-to-end critical path suites (`npm test`).
 - [x] Responsive Desktop, Tablet, and Mobile multi-device architecture with device-tailored UI/UX: Desktop admin workspace (dashboards, bulk actions, audit logs, 3-column desk), Tablet touch oversight (56px compact rail, 2-pane reader, 48px targets), and Mobile operational engine (bottom nav rail, distraction-free reading canvas, Rapid Triage moderation deck, Today's Prayers checklist).
 - [x] Turnkey Guided Onboarding Flow (`OnboardingModal.tsx`): 4-step progressive wizard with sensible defaults, optional starter workspace auto-load, and real-time Gemini API key validation with plain-language status feedback.
 - [x] System Health, Diagnostics & Recovery Hub (`/system` & `GET /api/system/diagnostics`): real-time diagnostic checks for 6 scripture modules, PostgreSQL/PGlite relational database, Strong's lexicons, TSK cross-references, AI service readiness, and cloud sync.

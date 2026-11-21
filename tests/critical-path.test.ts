@@ -108,13 +108,23 @@ describe('Critical Path End-to-End Workflow: Search -> Cross-Refs -> Research ->
     assert.strictEqual(noteData.success, true);
     const createdNoteId = noteData.note.id;
 
-    // 5b: Verify note is queryable
+    // 5b: Verify note is queryable by reference and excludes unrelated verses
     const getNotesReq = new NextRequest('http://localhost:3000/api/notes?reference=John%201:1');
     const getNotesRes = await getNotes(getNotesReq);
     const getNotesData = await getNotesRes.json();
     assert.strictEqual(getNotesData.success, true);
     const foundNote = getNotesData.notes.find((n: any) => n.id === createdNoteId);
     assert.ok(foundNote, 'Created note should be retrievable by reference');
+    assert.strictEqual(foundNote.verseRef, 'John 1:1', 'Saved note must preserve exact verseRef');
+    assert.ok(
+      getNotesData.notes.every((n: any) => n.verseRef === 'John 1:1'),
+      'Reference filter must only return notes matching John 1:1'
+    );
+
+    const unrelatedNotesReq = new NextRequest('http://localhost:3000/api/notes?reference=Obadiah%201:1');
+    const unrelatedNotesRes = await getNotes(unrelatedNotesReq);
+    const unrelatedNotesData = await unrelatedNotesRes.json();
+    assert.strictEqual(unrelatedNotesData.notes.length, 0, 'Unrelated verse reference should return 0 notes');
 
     // 5c: Create study collection
     const colReq = new NextRequest('http://localhost:3000/api/collections', {

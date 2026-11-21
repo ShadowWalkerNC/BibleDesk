@@ -181,7 +181,7 @@ test('public feed excludes all private states and strips sensitive fields and co
   const { prayer, tables } = setup();
   for (const variation of [
     { escalation_level: 'church' }, { escalation_level: 'circle' }, { escalation_level: 'private' },
-    { status: 'pending' }, { is_restricted: true }, { is_restricted_region: true },
+    { status: 'pending' }, { consent_atlas: false }, { is_restricted: true }, { is_restricted_region: true },
     { privacy_mode: 'restricted' }, { deleted_at: '2026-01-01' },
   ]) tables.prayer_requests.push({ ...tables.prayer_requests[0], id: JSON.stringify(variation), ...variation });
   const result = await (await prayer.GET()).json();

@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.bibledesk.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.bibledesk.tv'
+        minSdk 21
+        targetSdk 34
+        versionCode 3
+        versionName '1.0'
+    }
+
+    buildTypes {
+        // Sideloaded over ADB, never published. Override the route with
+        // -PtvUrl=http://<lan-ip>:3000/tv for local development.
+        debug {
+            buildConfigField 'String', 'TV_URL', '"' + providers.gradleProperty('tvUrl').getOrElse('https://bibledesk.up.railway.app/tv') + '"'
+        }
+        release {
+            buildConfigField 'String', 'TV_URL', '"' + providers.gradleProperty('tvUrl').getOrElse('https://bibledesk.up.railway.app/tv') + '"'
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

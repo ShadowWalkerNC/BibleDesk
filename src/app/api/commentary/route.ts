@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb, commentaries, scriptureVerses } from '@/db';
 import { eq, and } from 'drizzle-orm';
 import { calculateConfidence, type FiveDimensionEvidence } from '@/lib/evidence';
-import { getStrongsDefinition } from '@/lib/lexicon';
+import { findStrongsForText, getCrossReferences } from '@/lib/lexicon';
+import { fetchPassage } from '@/lib/bible';
 import { v4 as uuidv4 } from 'uuid';
 
 export const runtime = 'nodejs';
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Generate on-the-fly grounded commentary for this verse
-    const match = verseRef.match(/^([1-3]?\s*[A-Za-z]+)\s+(\d+):(\d+)$/);
+    const match = verseRef.match(/^((?:[1-3]\s+)?[A-Za-z\s]+?)\s+(\d+):(\d+)$/);
     let verseText = '';
     let bookName = '';
     if (match) {
@@ -66,14 +67,15 @@ export async function GET(req: NextRequest) {
       if (vRow?.text) verseText = vRow.text;
     }
 
-    const isOldTestament = OT_BOOKS.has(bookName);
-    const candidateStrongs: string[] = isOldTestament
-      ? ['H7225', 'H1254', 'H430', 'H3068']
-      : ['G3056', 'G2316', 'G746', 'G4102'];
+    if (!verseText) {
+      const passage = await fetchPassage(verseRef, 'web').catch(() => null);
+      if (passage?.text) verseText = passage.text.trim();
+    }
 
-    const resolvedStrongs = candidateStrongs
-      .map((code) => getStrongsDefinition(code))
-      .filter((def): def is NonNullable<typeof def> => def !== null);
+    const isOldTestament = OT_BOOKS.has(bookName);
+    const resolvedStrongs = findStrongsForText(verseText, isOldTestament, 4);
+    const tskRefs = getCrossReferences(verseRef).slice(0, 4);
+    const scriptureCitations = [verseRef, ...tskRefs];
 
     const strongsCitations = resolvedStrongs.map((d) => `${d.number} (${d.lemma})`);
     const lexicalBulletPoints = resolvedStrongs.slice(0, 3).map(
@@ -86,7 +88,7 @@ export async function GET(req: NextRequest) {
         content: verseText
           ? `Text: "${verseText}" - The passage speaks directly within its canonical narrative flow, establishing foundational truth in alignment with related Old and New Testament covenants.`
           : `The passage ${verseRef} stands as a key canonical witness within its covenantal context.`,
-        citations: [verseRef],
+        citations: scriptureCitations,
         key_points: ['Canonical textual witness', 'Covenantal coherence with the broader biblical narrative'],
       },
       historical: {
@@ -127,13 +129,8 @@ export async function GET(req: NextRequest) {
       confidence: assessment.level,
       confidenceScore: assessment.score,
       confidenceDerivation: assessment,
-      citations: [verseRef],
+      citations: scriptureCitations,
     };
-
-    // Store in database for subsequent queries
-    try {
-      await db.insert(commentaries).values(newCommentary).onConflictDoNothing();
-    } catch {}
 
     return NextResponse.json({
       success: true,

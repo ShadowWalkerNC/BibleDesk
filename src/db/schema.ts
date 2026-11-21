@@ -77,6 +77,14 @@ export const crossReferences = pgTable(
     votes: integer('votes').default(1).notNull(),
   },
   (table) => [
+    uniqueIndex('idx_crossref_unique').on(
+      table.fromBook,
+      table.fromChapter,
+      table.fromVerse,
+      table.toBook,
+      table.toChapter,
+      table.toVerse
+    ),
     index('idx_crossref_from').on(table.fromBook, table.fromChapter, table.fromVerse),
     index('idx_crossref_to').on(table.toBook, table.toChapter, table.toVerse),
   ]
@@ -213,8 +221,7 @@ export const canonicalAnswers = pgTable(
     questionHash: text('question_hash').unique().notNull(),
     question: text('question').notNull(),
     answerJson: jsonb('answer_json').notNull(),
-    // embedding stored as text in Drizzle schema; actual DB column is vector(1536)
-    // managed via raw SQL migration (see drizzle/migrations)
+    embedding: text('embedding'),
     approvedBy: text('approved_by'),
     voteCount: integer('vote_count').default(0),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),

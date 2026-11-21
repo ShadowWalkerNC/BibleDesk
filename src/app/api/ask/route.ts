@@ -23,7 +23,7 @@ import { checkAutoFlag, saveFlag } from '@/lib/moderation';
 import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
 import { runRAG } from '@/lib/rag';
 import { getAuthenticatedUser } from '@/lib/auth';
-import { getUserTier, getTierAiDailyQuota, type SubscriptionTier } from '@/lib/tiers';
+import { decryptByokKey } from '@/lib/byok-crypto';
 import type { AskRequest, ApiResponse, BibleAnswer } from '@/types';
 import { MIN_QUESTION_LENGTH } from '@/lib/ask-validation';
 
@@ -92,15 +92,16 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
 
     // ── 2. Authenticate User & Validate AI Access ────────────────────────────
     const user = await getAuthenticatedUser(req);
-    // BYOK keys travel by header ONLY (x-gemini-api-key) — never the request body.
+    // BYOK keys travel by header ONLY (x-gemini-api-key / x-muse-api-key) — never the request body.
     const userApiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
+    const userMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
 
-    // Guests must provide a personal Gemini API key to use AI features
-    if (!user && !userApiKey) {
+    // Guests must provide a personal Gemini or Muse API key to use AI features
+    if (!user && !userApiKey && !userMuseKey) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Please sign in or enter a free Gemini API key to use the 5-Dimension AI Assistant.',
+          error: 'Please sign in or enter a free Gemini or Muse AI key to use the 5-Dimension AI Assistant.',
           code: 'AUTH_REQUIRED',
         },
         { status: 401 }
@@ -121,19 +122,22 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
           .from(profiles)
           .where(eq(profiles.id, user.id))
           .limit(1);
-        storedGeminiKey = rows[0]?.byokGeminiKey || null;
-        storedMuseKey = rows[0]?.byokMuseKey || null;
+        storedGeminiKey = decryptByokKey(rows[0]?.byokGeminiKey);
+        storedMuseKey = decryptByokKey(rows[0]?.byokMuseKey);
       } catch {
         // Fall back gracefully
       }
     }
 
-    const effectiveApiKey = userApiKey || storedGeminiKey || undefined;
-    const hasMuseConnection = Boolean(storedMuseKey);
+    const effectiveGeminiKey = userApiKey || storedGeminiKey || undefined;
+    const effectiveMuseKey = userMuseKey || storedMuseKey || undefined;
+    const effectiveApiKey =
+      effectiveGeminiKey ||
+      (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined);
 
-    // If user has provided their own Gemini key OR connected their Muse AI account, quota is unlimited.
-    // Otherwise, users get 5 free AI answers per day.
-    const isUnlimited = Boolean(effectiveApiKey || hasMuseConnection);
+    // Unlimited quota when caller supplies their own Gemini or Muse AI key.
+    // Otherwise, users get 5 free server-managed AI answers per day.
+    const isUnlimited = Boolean(effectiveGeminiKey || effectiveMuseKey);
     const dailyLimit = isUnlimited ? 10000 : 5;
 
     // Rate limit check: keyed by user ID if authenticated, else IP

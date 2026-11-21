@@ -45,6 +45,7 @@ export async function GET() {
           inArray(prayerRequests.status, PUBLIC_STATUSES),
           eq(prayerRequests.escalationLevel, 'atlas'),
           eq(prayerRequests.isPublic, true),
+          eq(prayerRequests.consentAtlas, true),
           eq(prayerRequests.isRestricted, false),
           eq(prayerRequests.isRestrictedRegion, false),
           isNull(prayerRequests.deletedAt),

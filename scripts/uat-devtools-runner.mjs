@@ -1,10 +1,6 @@
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const CHROME_PATH = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const SCREENSHOTS_DIR = "C:\\Users\\white\\.gemini\antigravity\\brain\\1551747f-b7ff-4b9e-bad3-0fe5080f61af\\screenshots";

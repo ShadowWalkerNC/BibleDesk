@@ -26,9 +26,18 @@ export function MemoryPanel() {
   // Format text for Word Hide Mode
   function formatHideText(text: string) {
     const words = text.split(' ');
-    const step = Math.round(100 / hidePercent);
     return words
-      .map((w, idx) => (idx % step === 0 ? '___' : w))
+      .map((w, idx) => {
+        const shouldHide =
+          hidePercent === 100
+            ? true
+            : hidePercent === 75
+            ? idx % 4 !== 3
+            : hidePercent === 50
+            ? idx % 2 === 0
+            : idx % 4 === 0;
+        return shouldHide ? '___' : w;
+      })
       .join(' ');
   }
 
@@ -176,4 +185,3 @@ export function MemoryPanel() {
     </>
   );
 }
-

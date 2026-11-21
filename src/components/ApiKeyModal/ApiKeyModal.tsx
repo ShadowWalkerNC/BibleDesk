@@ -141,7 +141,7 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
             </div>
             <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               You are signed in as <strong>{user.name || user.user_metadata?.name || user.email}</strong>.
-              Your account includes automatic access to Google Gemini 2.5 Flash for 5-dimension study questions (5 free AI answers/day, then BYOK for unlimited). No personal API key is required.
+              Your account includes automatic access to Google Gemini Flash for 5-dimension study questions (5 free AI answers/day, then BYOK for unlimited). No personal API key is required.
             </p>
           </div>
         ) : (
@@ -282,12 +282,12 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
 
             <div className={styles.securityNote}>
               <ShieldCheck size={14} />
-              <span>Zero Credential Logging: Your custom key is sent directly to Google Gemini and is never stored on our database.</span>
+              <span>Private Key Storage: Your custom key is stored locally in your browser and synced only to your personal profile when signed in.</span>
             </div>
 
             {/* Action Buttons */}
             <div className={styles.actions}>
-              {hasExistingKey && (
+              {(hasExistingKey || hasExistingMuseKey) && (
                 <button
                   type="button"
                   onClick={handleClear}
@@ -304,7 +304,7 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
                 </button>
                 <button
                   type="submit"
-                  disabled={!apiKey.trim() || saved}
+                  disabled={(!apiKey.trim() && !museKey.trim()) || saved}
                   className={`${styles.saveBtn} ${saved ? styles.saveBtnSuccess : ''}`}
                 >
                   {saved ? (

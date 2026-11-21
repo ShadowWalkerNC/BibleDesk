@@ -62,7 +62,9 @@ export async function POST(req: NextRequest) {
     // Fetch Scripture passages
     const passagePromises = targetReferences.map(ref => fetchPassage(ref, transId));
     const passageResults = await Promise.all(passagePromises);
-    const validPassages = passageResults.filter((p): p is NonNullable<typeof p> => p !== null);
+    const validPassages = passageResults.filter(
+      (p): p is NonNullable<typeof p> => Boolean(p && p.text?.trim())
+    );
 
     // If query was not a topic and reference fetch failed, try fallback passages
     let passagesToUse = validPassages;

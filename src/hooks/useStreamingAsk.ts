@@ -101,6 +101,7 @@ export function useStreamingAsk(): UseStreamingAskReturn {
       try {
         const token = getStoredToken();
         const userGeminiKey = typeof window !== 'undefined' ? localStorage.getItem('bibledesk_gemini_key') : null;
+        const userMuseKey = typeof window !== 'undefined' ? localStorage.getItem('bibledesk_muse_key') : null;
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
         if (token) {
@@ -108,6 +109,9 @@ export function useStreamingAsk(): UseStreamingAskReturn {
         }
         if (userGeminiKey) {
           headers['x-gemini-api-key'] = userGeminiKey;
+        }
+        if (userMuseKey) {
+          headers['x-muse-api-key'] = userMuseKey;
         }
 
         const res = await fetch('/api/ask/stream', {
@@ -163,8 +167,10 @@ export function useStreamingAsk(): UseStreamingAskReturn {
                 const slug: string = p.shareSlug || (ans?.id ? ans.id.slice(0, 8) : '');
                 setState((s) => ({
                   ...s,
+                  status: ans ? 'done' : s.status,
                   answer: ans,
                   shareSlug: slug,
+                  rateLimit: p.rateLimit ?? s.rateLimit,
                 }));
                 break;
               }

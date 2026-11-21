@@ -31,8 +31,10 @@ const ASK_WINDOW_MS = 24 * 60 * 60 * 1000; // 1 day
  */
 export const RateLimitNamespace = {
   ask: 'ask',
+  research: 'research',
   church: 'church',
   prayerEscalate: 'prayer:escalate',
+  systemRepair: 'system:repair',
   mcp: 'mcp',
   v1: 'v1',
 } as const;
@@ -87,18 +89,10 @@ export async function checkRateLimit(
   options: RateLimitOptions = {}
 ): Promise<RateLimitResult> {
   const namespace = options.namespace ?? 'default';
-  const isAsk = namespace === RateLimitNamespace.ask;
-  const limit = options.limit ?? (isAsk ? ASK_LIMIT : DEFAULT_LIMIT);
-  const windowMs = options.windowMs ?? (isAsk ? ASK_WINDOW_MS : DEFAULT_WINDOW_MS);
+  const isAiBucket = namespace === RateLimitNamespace.ask || namespace === RateLimitNamespace.research;
+  const limit = options.limit ?? (isAiBucket ? ASK_LIMIT : DEFAULT_LIMIT);
+  const windowMs = options.windowMs ?? (isAiBucket ? ASK_WINDOW_MS : DEFAULT_WINDOW_MS);
   const now = new Date();
-
-  // FAIL-CLOSED (1): unconfigured backing store => deny, never unlimited.
-  if (!process.env.DATABASE_URL) {
-    console.error(
-      '[rate-limit] DENY: DATABASE_URL is unconfigured. Refusing request instead of allowing unlimited.'
-    );
-    return denied(windowMs);
-  }
 
   try {
     const db = await getDb();
@@ -153,9 +147,9 @@ export async function checkRateLimit(
     };
   } catch (err: any) {
     console.error(
-      '[rate-limit] backing store error:',
+      '[rate-limit] DENY on backing store error:',
       err?.message || err
     );
-    throw new Error(`Database unavailable: ${err?.message || 'connection error'}`);
+    return denied(windowMs);
   }
 }

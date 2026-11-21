@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { getDb } from '@/db';
 import { scriptureVerses, studyNotes, studyCollections } from '@/db/schema';
+import { seedDatabase } from '@/db/seed';
 import { sql } from 'drizzle-orm';
 import { isDatabaseConfigured } from '@/lib/answers';
 
@@ -61,10 +62,23 @@ export async function GET() {
   const dbStart = Date.now();
   try {
     const db = await getDb();
-    const verseCountRes = await db
+    let verseCountRes = await db
       .select({ count: sql<number>`count(*)` })
       .from(scriptureVerses);
-    const verseCount = Number(verseCountRes[0]?.count || 0);
+    let verseCount = Number(verseCountRes[0]?.count || 0);
+
+    // Auto-seed starter scripture, cross-references, and commentaries on first boot if empty
+    if (verseCount === 0) {
+      try {
+        await seedDatabase();
+        verseCountRes = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(scriptureVerses);
+        verseCount = Number(verseCountRes[0]?.count || 0);
+      } catch (seedErr) {
+        console.warn('[Diagnostics] Auto-seed skipped:', seedErr);
+      }
+    }
 
     const notesCountRes = await db
       .select({ count: sql<number>`count(*)` })

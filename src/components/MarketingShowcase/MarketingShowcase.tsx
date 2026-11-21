@@ -19,8 +19,6 @@ import {
   CheckCircle2,
   XCircle,
   Compass,
-  Download,
-  Share2,
 } from 'lucide-react';
 import styles from './MarketingShowcase.module.css';
 
@@ -123,7 +121,6 @@ const FAQS = [
 export default function MarketingShowcase() {
   const [activeDemo, setActiveDemo] = useState<DemoQuery>(DEMO_QUERIES[0]);
   const [activeDimension, setActiveDimension] = useState<keyof DemoQuery['dimensions']>('originalLanguage');
-  const [annualBilling, setAnnualBilling] = useState(true);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (

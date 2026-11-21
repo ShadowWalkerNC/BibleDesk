@@ -13,7 +13,6 @@ import {
   X,
   Layers,
   Heart,
-  Wrench,
 } from 'lucide-react';
 import type { TranslationId } from '@/types';
 import styles from './OnboardingModal.module.css';

@@ -27,6 +27,7 @@ CREATE TABLE "canonical_answers" (
 	"question_hash" text NOT NULL,
 	"question" text NOT NULL,
 	"answer_json" jsonb NOT NULL,
+	"embedding" text,
 	"approved_by" text,
 	"vote_count" integer DEFAULT 0,
 	"updated_at" timestamp with time zone DEFAULT now(),
@@ -303,6 +304,7 @@ CREATE TABLE "profiles" (
 	"stripe_customer_id" text,
 	"stripe_subscription_id" text,
 	"byok_gemini_key" text,
+	"byok_muse_key" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now()
 );
@@ -406,4 +408,8 @@ CREATE INDEX "idx_prayer_requests_category" ON "prayer_requests" USING btree ("c
 CREATE INDEX "idx_prayer_updates_request" ON "prayer_updates" USING btree ("request_id");--> statement-breakpoint
 CREATE INDEX "idx_sermon_notes_user" ON "sermon_notes" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "idx_verse_highlights_user_ref" ON "verse_highlights" USING btree ("user_id","reference");--> statement-breakpoint
-CREATE UNIQUE INDEX "idx_verse_notes_user_ref" ON "verse_notes" USING btree ("user_id","reference");
+CREATE UNIQUE INDEX "idx_verse_notes_user_ref" ON "verse_notes" USING btree ("user_id","reference");--> statement-breakpoint
+ALTER TABLE "profiles" ADD COLUMN IF NOT EXISTS "byok_muse_key" text;--> statement-breakpoint
+ALTER TABLE "canonical_answers" ADD COLUMN IF NOT EXISTS "embedding" text;--> statement-breakpoint
+DELETE FROM "cross_references" a USING "cross_references" b WHERE a.id > b.id AND a.from_book = b.from_book AND a.from_chapter = b.from_chapter AND a.from_verse = b.from_verse AND a.to_book = b.to_book AND a.to_chapter = b.to_chapter AND a.to_verse = b.to_verse;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "idx_crossref_unique" ON "cross_references" USING btree ("from_book","from_chapter","from_verse","to_book","to_chapter","to_verse");

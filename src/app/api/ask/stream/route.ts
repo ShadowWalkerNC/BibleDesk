@@ -24,7 +24,7 @@ import { eq } from 'drizzle-orm';
 import { checkAutoFlag, saveFlag } from '@/lib/moderation';
 import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
 import { getAuthenticatedUser } from '@/lib/auth';
-import { getUserTier, getTierAiDailyQuota, type SubscriptionTier } from '@/lib/tiers';
+import { decryptByokKey } from '@/lib/byok-crypto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -96,14 +96,15 @@ export async function POST(req: NextRequest) {
   }
 
   // Authenticate user & validate AI permissions.
-  // BYOK keys travel by header ONLY (x-gemini-api-key) — never the request body.
+  // BYOK keys travel by header ONLY (x-gemini-api-key / x-muse-api-key) — never the request body.
   const user = await getAuthenticatedUser(req);
   const userApiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
+  const userMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
 
-  if (!user && !userApiKey) {
+  if (!user && !userApiKey && !userMuseKey) {
     return new Response(
       sse('error', {
-        message: 'Please sign in or enter a free Gemini API key to use the 5-Dimension AI Assistant.',
+        message: 'Please sign in or enter a free Gemini or Muse AI key to use the 5-Dimension AI Assistant.',
         code: 'AUTH_REQUIRED',
       }),
       { status: 401, headers: { 'Content-Type': 'text/event-stream' } }
@@ -124,19 +125,22 @@ export async function POST(req: NextRequest) {
         .from(profiles)
         .where(eq(profiles.id, user.id))
         .limit(1);
-      storedGeminiKey = rows[0]?.byokGeminiKey || null;
-      storedMuseKey = rows[0]?.byokMuseKey || null;
+      storedGeminiKey = decryptByokKey(rows[0]?.byokGeminiKey);
+      storedMuseKey = decryptByokKey(rows[0]?.byokMuseKey);
     } catch {
       // Fall back gracefully
     }
   }
 
-  const effectiveApiKey = userApiKey || storedGeminiKey || undefined;
-  const hasMuseConnection = Boolean(storedMuseKey);
+  const effectiveGeminiKey = userApiKey || storedGeminiKey || undefined;
+  const effectiveMuseKey = userMuseKey || storedMuseKey || undefined;
+  const effectiveApiKey =
+    effectiveGeminiKey ||
+    (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined);
 
-  // If user has provided their own Gemini key OR connected their Muse AI account, quota is unlimited.
-  // Otherwise, users get 5 free AI answers per day.
-  const isUnlimited = Boolean(effectiveApiKey || hasMuseConnection);
+  // Unlimited quota when caller supplies their own Gemini or Muse AI key.
+  // Otherwise, users get 5 free server-managed AI answers per day.
+  const isUnlimited = Boolean(effectiveGeminiKey || effectiveMuseKey);
   const dailyLimit = isUnlimited ? 10000 : 5;
 
   // Rate limit check before opening stream (keyed by user ID if authenticated, else IP)
@@ -166,6 +170,25 @@ export async function POST(req: NextRequest) {
       }
       try {
         const ragResult = await runRAG(question).catch(() => null);
+        if (ragResult?.exactMatch && ragResult.exactAnswer) {
+          const exactAns = ragResult.exactAnswer;
+          const shareSlug = exactAns.id.slice(0, 8);
+          emit('rate_limit', {
+            remaining: rateLimit.remaining,
+            limit: dailyLimit,
+          });
+          emit('answer', {
+            answer: exactAns,
+            ...exactAns,
+            shareSlug,
+            rateLimit: {
+              remaining: rateLimit.remaining,
+              limit: dailyLimit,
+            },
+          });
+          emit('done', {});
+          return;
+        }
         const ragContext = ragResult?.contextPrompt || '';
 
         // Authenticated users automatically use the server's hidden GEMINI_API_KEY
@@ -192,6 +215,10 @@ export async function POST(req: NextRequest) {
           );
 
         const shareSlug = answer.id.slice(0, 8);
+        emit('rate_limit', {
+          remaining: rateLimit.remaining,
+          limit: dailyLimit,
+        });
         emit('answer', {
           answer,
           ...answer,
@@ -201,6 +228,7 @@ export async function POST(req: NextRequest) {
             limit: dailyLimit,
           },
         });
+        emit('done', {});
       } catch (err: unknown) {
         const message =
           err instanceof Error ? err.message : 'An unexpected error occurred';

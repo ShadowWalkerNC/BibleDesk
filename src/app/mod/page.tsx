@@ -341,17 +341,18 @@ function InvitePanel() {
   );
 }
 
-function SystemPanel({ queueCount }: { queueCount: number }) {
+function SystemPanel({ queue }: { queue: FlagItem[] }) {
   const [downloading, setDownloading] = useState(false);
 
   function handleExportAudit() {
     setDownloading(true);
     const data = {
       timestamp: new Date().toISOString(),
-      queueRemaining: queueCount,
+      queueRemaining: queue.length,
       environment: process.env.NODE_ENV || 'development',
       sigilIntegration: 'HMAC-Active',
       fiveDimensions: ['Scripture', 'Historical', 'Language', 'Theological', 'Practical Application'],
+      records: queue,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -755,7 +756,7 @@ export default function ModDashboard() {
 
         {tab === 'approve' && <ApprovePanel />}
         {tab === 'invite' && <InvitePanel />}
-        {tab === 'system' && <SystemPanel queueCount={queue.length} />}
+        {tab === 'system' && <SystemPanel queue={queue} />}
       </div>
     </main>
   );

@@ -1,14 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, scriptureVerses, commentaries, studyNotes } from '@/db';
-import { ilike, or } from 'drizzle-orm';
+import { and, eq, ilike, or } from 'drizzle-orm';
+import { getAuthenticatedUser } from '@/lib/auth';
+import { searchLocalBible } from '@/lib/bible-local';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const DEFAULT_USER_ID = 'user_demo_01';
+
+function isCloudProductionGuest(hasAuthUser: boolean): boolean {
+  return (
+    !hasAuthUser &&
+    process.env.NODE_ENV === 'production' &&
+    Boolean(process.env.DATABASE_URL) &&
+    process.env.NEXT_PUBLIC_SELF_HOSTED !== 'true' &&
+    process.env.NEXT_PUBLIC_COMMUNITY_MODE !== 'true'
+  );
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get('q')?.trim();
-  const scope = searchParams.get('scope') || 'all'; // 'all' | 'scripture' | 'commentary' | 'notes'
+  const scope = searchParams.get('scope') || searchParams.get('type') || 'all'; // 'all' | 'scripture' | 'commentary' | 'notes'
   const limit = Math.min(50, parseInt(searchParams.get('limit') || '20', 10));
 
   if (!q) {
@@ -34,7 +48,7 @@ export async function GET(req: NextRequest) {
       totalCount: 0,
     };
 
-    // 1. Scripture search
+    // 1. Scripture search (DB + full 66-book bundled local module merge)
     if (scope === 'all' || scope === 'scripture') {
       const verses = await db
         .select()
@@ -42,16 +56,44 @@ export async function GET(req: NextRequest) {
         .where(ilike(scriptureVerses.text, pattern))
         .limit(limit);
 
-      results.scripture = verses.map((v: any) => ({
-        type: 'scripture',
-        id: v.id,
-        reference: `${v.book} ${v.chapter}:${v.verse}`,
-        book: v.book,
-        chapter: v.chapter,
-        verse: v.verse,
-        text: v.text,
-        translation: v.translation,
-      }));
+      const seenRefs = new Set<string>();
+      const combinedScripture: any[] = [];
+
+      for (const v of verses) {
+        const reference = `${v.book} ${v.chapter}:${v.verse}`;
+        seenRefs.add(reference);
+        combinedScripture.push({
+          type: 'scripture',
+          id: v.id,
+          reference,
+          book: v.book,
+          chapter: v.chapter,
+          verse: v.verse,
+          text: v.text,
+          translation: v.translation,
+        });
+      }
+
+      if (combinedScripture.length < limit) {
+        const localSearch = searchLocalBible(q, 'web', limit);
+        for (const item of localSearch.results) {
+          if (combinedScripture.length >= limit) break;
+          if (seenRefs.has(item.reference)) continue;
+          seenRefs.add(item.reference);
+          combinedScripture.push({
+            type: 'scripture',
+            id: `local_${item.book}_${item.chapter}_${item.verse}`,
+            reference: item.reference,
+            book: item.book,
+            chapter: item.chapter,
+            verse: item.verse,
+            text: item.text,
+            translation: 'web',
+          });
+        }
+      }
+
+      results.scripture = combinedScripture;
     }
 
     // 2. Commentary search
@@ -79,29 +121,37 @@ export async function GET(req: NextRequest) {
       }));
     }
 
-    // 3. Notes search
+    // 3. Notes search (strictly scoped to caller's userId so private notes never leak across users)
     if (scope === 'all' || scope === 'notes') {
-      const notes = await db
-        .select()
-        .from(studyNotes)
-        .where(
-          or(
-            ilike(studyNotes.title, pattern),
-            ilike(studyNotes.content, pattern),
-            ilike(studyNotes.verseRef, pattern)
-          )
-        )
-        .limit(limit);
+      const authUser = await getAuthenticatedUser(req);
+      if (!isCloudProductionGuest(Boolean(authUser))) {
+        const ownerId = authUser?.id || DEFAULT_USER_ID;
 
-      results.notes = notes.map((n: any) => ({
-        type: 'note',
-        id: n.id,
-        verseRef: n.verseRef,
-        title: n.title,
-        content: n.content,
-        tags: n.tags,
-        updatedAt: n.updatedAt,
-      }));
+        const notes = await db
+          .select()
+          .from(studyNotes)
+          .where(
+            and(
+              eq(studyNotes.userId, ownerId),
+              or(
+                ilike(studyNotes.title, pattern),
+                ilike(studyNotes.content, pattern),
+                ilike(studyNotes.verseRef, pattern)
+              )
+            )
+          )
+          .limit(limit);
+
+        results.notes = notes.map((n: any) => ({
+          type: 'note',
+          id: n.id,
+          verseRef: n.verseRef,
+          title: n.title,
+          content: n.content,
+          tags: n.tags,
+          updatedAt: n.updatedAt,
+        }));
+      }
     }
 
     results.totalCount =

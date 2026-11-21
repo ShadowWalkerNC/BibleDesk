@@ -15,11 +15,11 @@ import {
   Upload,
   ChevronDown,
   ChevronUp,
-  Cpu,
   Layers,
   Wrench,
   RotateCcw,
 } from 'lucide-react';
+import { authHeaders } from '@/lib/client-auth';
 import styles from './page.module.css';
 
 interface DiagnosticReport {
@@ -89,7 +89,7 @@ export default function SystemHealthPage() {
       const res = await fetch('/api/system/diagnostics', { cache: 'no-store' });
       const data = await res.json();
       setReport(data);
-    } catch (err: any) {
+    } catch {
       setNotice({
         type: 'error',
         text: 'Unable to reach the diagnostic service. Your local study data remains completely intact.',
@@ -109,7 +109,7 @@ export default function SystemHealthPage() {
     try {
       const res = await fetch('/api/system/repair', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
@@ -119,7 +119,7 @@ export default function SystemHealthPage() {
       } else {
         setNotice({ type: 'error', text: data.error || 'Maintenance action did not succeed.' });
       }
-    } catch (err: any) {
+    } catch {
       setNotice({ type: 'error', text: 'Communication error during repair action.' });
     } finally {
       setRepairing(null);
@@ -145,19 +145,37 @@ export default function SystemHealthPage() {
 
   async function handleExportFullBackup() {
     try {
-      // Collect local-first storage items
-      const localNotes = localStorage.getItem('bibledesk_verse_notes') || '{}';
+      // Collect local-first storage items using the canonical keys from /bible and /prayer
+      const localNotesMap: Record<string, string> = {};
+      try {
+        const legacyNotes = JSON.parse(localStorage.getItem('bibledesk_verse_notes') || '{}');
+        if (legacyNotes && typeof legacyNotes === 'object') {
+          Object.assign(localNotesMap, legacyNotes);
+        }
+      } catch {}
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('biblenote:')) {
+          const val = localStorage.getItem(k);
+          if (val) localNotesMap[k.slice('biblenote:'.length)] = val;
+        }
+      }
+
       const localPrayers = localStorage.getItem('bibledesk_prayer_care_store') || '{}';
-      const localHighlights = localStorage.getItem('bibledesk_highlights') || '{}';
+      const localHighlights =
+        localStorage.getItem('bibledesk_verse_highlights') ||
+        localStorage.getItem('bibledesk_highlights') ||
+        '{}';
       const localPlanProgress = localStorage.getItem('bibledesk_plan_progress') || '{}';
 
       // Fetch server records if available
       let serverNotes: any[] = [];
       let serverCollections: any[] = [];
       try {
-        const notesRes = await fetch('/api/notes').then((r) => r.json());
+        const headers = authHeaders();
+        const notesRes = await fetch('/api/notes', { headers }).then((r) => r.json());
         if (notesRes.success) serverNotes = notesRes.notes || [];
-        const collRes = await fetch('/api/collections').then((r) => r.json());
+        const collRes = await fetch('/api/collections', { headers }).then((r) => r.json());
         if (collRes.success) serverCollections = collRes.collections || [];
       } catch {
         // Continue with local data
@@ -170,7 +188,7 @@ export default function SystemHealthPage() {
           exportedAt: new Date().toISOString(),
           type: 'full_backup',
         },
-        localNotes: JSON.parse(localNotes),
+        localNotes: localNotesMap,
         localPrayers: JSON.parse(localPrayers),
         localHighlights: JSON.parse(localHighlights),
         localPlanProgress: JSON.parse(localPlanProgress),
@@ -226,26 +244,64 @@ export default function SystemHealthPage() {
     reader.readAsText(file);
   }
 
-  function confirmRestore() {
+  async function confirmRestore() {
     if (!pendingRestore) return;
     try {
       const data = pendingRestore.data;
-      if (data.localNotes) {
+      if (data.localNotes && typeof data.localNotes === 'object') {
         localStorage.setItem('bibledesk_verse_notes', JSON.stringify(data.localNotes));
+        for (const [ref, content] of Object.entries(data.localNotes)) {
+          if (typeof content === 'string') {
+            localStorage.setItem(`biblenote:${ref}`, content);
+          }
+        }
       }
       if (data.localPrayers) {
         localStorage.setItem('bibledesk_prayer_care_store', JSON.stringify(data.localPrayers));
       }
       if (data.localHighlights) {
-        localStorage.setItem('bibledesk_highlights', JSON.stringify(data.localHighlights));
+        const serialized = JSON.stringify(data.localHighlights);
+        localStorage.setItem('bibledesk_verse_highlights', serialized);
+        localStorage.setItem('bibledesk_highlights', serialized);
       }
       if (data.localPlanProgress) {
         localStorage.setItem('bibledesk_plan_progress', JSON.stringify(data.localPlanProgress));
       }
 
+      const headers = { 'Content-Type': 'application/json', ...authHeaders() };
+      if (Array.isArray(data.serverNotes)) {
+        for (const n of data.serverNotes) {
+          await fetch('/api/notes', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              id: n.id,
+              verseRef: n.verseRef || n.reference || 'General',
+              title: n.title || 'Restored Note',
+              content: n.content || '',
+              tags: n.tags || [],
+            }),
+          }).catch(() => {});
+        }
+      }
+      if (Array.isArray(data.serverCollections)) {
+        for (const c of data.serverCollections) {
+          await fetch('/api/collections', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              id: c.id,
+              name: c.name,
+              description: c.description,
+              color: c.color,
+            }),
+          }).catch(() => {});
+        }
+      }
+
       setNotice({
         type: 'success',
-        text: 'Data restored successfully from backup! Your notes and study plans are up to date.',
+        text: 'Data restored successfully from backup! Your notes, collections, and study plans are up to date.',
       });
       setPendingRestore(null);
       runDiagnostics();

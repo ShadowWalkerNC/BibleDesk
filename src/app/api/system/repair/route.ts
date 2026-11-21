@@ -1,11 +1,24 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/db';
 import { seedDatabase } from '@/db/seed';
+import { sql } from 'drizzle-orm';
+import { getAuthenticatedUser } from '@/lib/auth';
+import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const rateLimit = await checkRateLimit(getClientIp(req), {
+      namespace: RateLimitNamespace.systemRepair,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many maintenance requests. Please wait before trying again.' },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
     const action = body.action;
 
@@ -13,6 +26,19 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { success: false, error: 'No repair action specified. Please choose a valid action.' },
         { status: 400 }
+      );
+    }
+
+    const user = await getAuthenticatedUser(req);
+    const isLocalOrSelfHosted =
+      process.env.NODE_ENV !== 'production' ||
+      process.env.NEXT_PUBLIC_SELF_HOSTED === 'true' ||
+      process.env.NEXT_PUBLIC_COMMUNITY_MODE === 'true';
+
+    if ((action === 'seed_sample_data' || action === 'rebuild_database') && !user && !isLocalOrSelfHosted) {
+      return NextResponse.json(
+        { success: false, error: 'Sign in required to run database maintenance in cloud production.' },
+        { status: 401 }
       );
     }
 
@@ -27,8 +53,7 @@ export async function POST(req: Request) {
 
     if (action === 'rebuild_database') {
       const db = await getDb();
-      // Test basic database responsiveness
-      await db.execute?.('SELECT 1;') || null;
+      await db.execute(sql`SELECT 1`);
       return NextResponse.json({
         success: true,
         message: 'Database connection verified and core tables confirmed active.',
@@ -37,7 +62,7 @@ export async function POST(req: Request) {
     }
 
     if (action === 'test_ai') {
-      const geminiKey = body.geminiKey || process.env.GEMINI_API_KEY;
+      const geminiKey = body.geminiKey || (user || isLocalOrSelfHosted ? process.env.GEMINI_API_KEY : undefined);
       if (!geminiKey) {
         return NextResponse.json({
           success: true,
@@ -64,7 +89,7 @@ export async function POST(req: Request) {
             message: 'Could not connect to Google Gemini with this key. Please check for typos or extra spaces.',
           });
         }
-      } catch (err: any) {
+      } catch {
         return NextResponse.json({
           success: false,
           status: 'network_error',

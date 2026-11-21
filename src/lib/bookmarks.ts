@@ -30,6 +30,7 @@ export async function addBookmark(
   confidence: string | null,
   userId?: string | null
 ): Promise<Bookmark | null> {
+  if (!userId) return null;
   try {
     const db = await getDb();
     const id = uuidv4();
@@ -38,7 +39,7 @@ export async function addBookmark(
       .insert(bookmarksTable)
       .values({
         id,
-        userId: userId ?? null,
+        userId,
         answerId,
         shareSlug,
         question,
@@ -47,9 +48,7 @@ export async function addBookmark(
         confidence,
       })
       .onConflictDoUpdate({
-        target: userId
-          ? [bookmarksTable.userId, bookmarksTable.answerId]
-          : [bookmarksTable.answerId],
+        target: [bookmarksTable.userId, bookmarksTable.answerId],
         set: {
           shareSlug,
           question,
@@ -81,22 +80,17 @@ export async function addBookmark(
 }
 
 export async function removeBookmark(answerId: string, userId?: string | null): Promise<boolean> {
+  if (!userId) return false;
   try {
     const db = await getDb();
-    if (userId) {
-      await db
-        .delete(bookmarksTable)
-        .where(
-          and(
-            eq(bookmarksTable.answerId, answerId),
-            eq(bookmarksTable.userId, userId)
-          )
-        );
-    } else {
-      await db
-        .delete(bookmarksTable)
-        .where(eq(bookmarksTable.answerId, answerId));
-    }
+    await db
+      .delete(bookmarksTable)
+      .where(
+        and(
+          eq(bookmarksTable.answerId, answerId),
+          eq(bookmarksTable.userId, userId)
+        )
+      );
     return true;
   } catch (err) {
     console.error('removeBookmark error:', err);
@@ -105,19 +99,14 @@ export async function removeBookmark(answerId: string, userId?: string | null): 
 }
 
 export async function isBookmarked(answerId: string, userId?: string | null): Promise<boolean> {
+  if (!userId) return false;
   try {
     const db = await getDb();
-    const rows = userId
-      ? await db
-          .select({ id: bookmarksTable.id })
-          .from(bookmarksTable)
-          .where(and(eq(bookmarksTable.answerId, answerId), eq(bookmarksTable.userId, userId)))
-          .limit(1)
-      : await db
-          .select({ id: bookmarksTable.id })
-          .from(bookmarksTable)
-          .where(eq(bookmarksTable.answerId, answerId))
-          .limit(1);
+    const rows = await db
+      .select({ id: bookmarksTable.id })
+      .from(bookmarksTable)
+      .where(and(eq(bookmarksTable.answerId, answerId), eq(bookmarksTable.userId, userId)))
+      .limit(1);
     return rows.length > 0;
   } catch {
     return false;

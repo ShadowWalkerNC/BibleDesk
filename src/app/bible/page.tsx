@@ -38,7 +38,6 @@ import { BIBLE_BOOKS, getBookChapters, getNextChapter, getPrevChapter, parseRefe
 import { READING_PLANS } from '@/lib/plansData';
 import { TRANSLATIONS, type TranslationId, type BibleVerse, type BibleAnswer } from '@/types';
 import { authHeaders, getAuthToken, getAuthUser, subscribeAuth } from '@/lib/client-auth';
-import { getUserTier, type SubscriptionTier } from '@/lib/tiers';
 import styles from './page.module.css';
 
 function BibleReaderContent() {
@@ -467,6 +466,7 @@ function BibleReaderContent() {
       setStudyShareSlug(null);
       try {
         const userGeminiKey = typeof window !== 'undefined' ? localStorage.getItem('bibledesk_gemini_key') : null;
+        const userMuseKey = typeof window !== 'undefined' ? localStorage.getItem('bibledesk_muse_key') : null;
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         const token = getAuthToken();
         if (token) {
@@ -474,6 +474,9 @@ function BibleReaderContent() {
         }
         if (userGeminiKey) {
           headers['x-gemini-api-key'] = userGeminiKey;
+        }
+        if (userMuseKey) {
+          headers['x-muse-api-key'] = userMuseKey;
         }
 
         const reference = `${verse.book_name} ${verse.chapter}:${verse.verse}`;
@@ -615,33 +618,20 @@ function BibleReaderContent() {
     };
   }, [selectedVerse, activeTab]);
 
-  // User authentication and subscription tier state
+  // User authentication state
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [userTier, setUserTier] = useState<SubscriptionTier>('free');
 
   useEffect(() => {
     function checkUser() {
       const sessionUser = getAuthUser();
       setCurrentUser(sessionUser);
-      if (sessionUser) {
-        fetch('/api/auth/me', { headers: authHeaders(), cache: 'no-store' })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            const tier = data?.tier;
-            setUserTier(
-              tier === 'pro' || tier === 'ministry' || tier === 'lifetime' ? tier : getUserTier(null)
-            );
-          })
-          .catch(() => setUserTier(getUserTier(null)));
-      } else {
-        setUserTier(getUserTier(null));
-      }
     }
     checkUser();
     return subscribeAuth(checkUser);
   }, []);
 
-  const hasCloudSync = userTier === 'pro' || userTier === 'ministry' || userTier === 'lifetime' || process.env.NEXT_PUBLIC_SELF_HOSTED === 'true';
+  const hasCloudSync = Boolean(currentUser) || process.env.NEXT_PUBLIC_SELF_HOSTED === 'true';
+  const noteSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 4. Load Personal Notes (Local + Cloud Sync)
   useEffect(() => {
@@ -652,8 +642,8 @@ function BibleReaderContent() {
 
     const ref = `${selectedVerse.book_name} ${selectedVerse.chapter}:${selectedVerse.verse}`;
 
-    // Load from local PostgreSQL database if available
-    fetch(`/api/notes?reference=${encodeURIComponent(ref)}`)
+    // Load from PostgreSQL database if available
+    fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, { headers: authHeaders() })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.notes) && data.notes.length > 0) {
@@ -666,30 +656,43 @@ function BibleReaderContent() {
 
   }, [selectedVerse, currentUser, hasCloudSync]);
 
-  // 5. Save Note Helper (Local + Database + Cloud Sync)
+  // 5. Save Note Helper (Local + Debounced Database Upsert & Delete)
   const handleSaveNote = (val: string) => {
     if (!selectedVerse) return;
     setNotes(val);
     const key = `biblenote:${selectedVerse.book_name}:${selectedVerse.chapter}:${selectedVerse.verse}`;
     const ref = `${selectedVerse.book_name} ${selectedVerse.chapter}:${selectedVerse.verse}`;
 
-    // Always update local cache for instant offline responsiveness (Rule 8: Local-first)
+    // Always update local cache immediately for instant offline responsiveness (Rule 8: Local-first)
     if (val.trim()) {
       localStorage.setItem(key, val);
-      // Persist to local PostgreSQL database
-      fetch('/api/notes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          reference: ref,
-          title: `Notes on ${ref}`,
-          content: val.trim(),
-        }),
-      }).catch((err) => console.warn('[notes] Database sync failed:', err));
     } else {
       localStorage.removeItem(key);
     }
 
+    if (noteSaveTimerRef.current) {
+      clearTimeout(noteSaveTimerRef.current);
+    }
+
+    noteSaveTimerRef.current = setTimeout(() => {
+      if (val.trim()) {
+        fetch('/api/notes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({
+            verseRef: ref,
+            reference: ref,
+            title: `Notes on ${ref}`,
+            content: val.trim(),
+          }),
+        }).catch((err) => console.warn('[notes] Database sync failed:', err));
+      } else {
+        fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, {
+          method: 'DELETE',
+          headers: authHeaders(),
+        }).catch((err) => console.warn('[notes] Database delete failed:', err));
+      }
+    }, 450);
   };
 
   // Toast helper
@@ -1939,7 +1942,11 @@ function BibleReaderContent() {
         verses={verses}
         notes={notes}
         crossRefs={crossRefs.map(r => ({ to: r.reference }))}
-        strongsData={[]}
+        strongsData={
+          strongsDef
+            ? [{ code: strongsDef.number, lemma: strongsDef.lemma, definition: strongsDef.strongs_def }]
+            : []
+        }
       />
 
       <OnboardingModal

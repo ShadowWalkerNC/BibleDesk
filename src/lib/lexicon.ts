@@ -174,3 +174,49 @@ export function getCrossReferences(verseRef: string): string[] {
   const norm = normalizeVerseRef(verseRef);
   return map[norm] || map[verseRef.trim()] || [];
 }
+
+
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'that', 'with', 'from', 'unto', 'shall', 'will', 'have',
+  'this', 'they', 'their', 'them', 'which', 'were', 'been', 'into', 'upon',
+  'your', 'when', 'what', 'there', 'also', 'even', 'only', 'then', 'than',
+]);
+
+/**
+ * Resolve Strong's lexicon entries matching English content words in a verse.
+ * Never fabricates unrelated Strong's codes when no match or verse text exists.
+ */
+export function findStrongsForText(
+  verseText: string,
+  isOldTestament: boolean,
+  limit = 4
+): StrongsDefinition[] {
+  if (!verseText || !verseText.trim()) return [];
+  const words = Array.from(
+    new Set(
+      verseText
+        .toLowerCase()
+        .replace(/[^a-z\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4 && !STOP_WORDS.has(w))
+    )
+  );
+  if (words.length === 0) return [];
+
+  const dict = isOldTestament ? loadHebrew() : loadGreek();
+  const matches: StrongsDefinition[] = [];
+  const entries = Object.values(dict);
+
+  for (const word of words) {
+    if (matches.length >= limit) break;
+    const wordRegex = new RegExp(`\\b${word}\\b`, 'i');
+    const found = entries.find(
+      (def) =>
+        !matches.some((m) => m.number === def.number) &&
+        (wordRegex.test(def.kjv_def || '') || wordRegex.test(def.strongs_def || ''))
+    );
+    if (found) matches.push(found);
+  }
+
+  return matches;
+}

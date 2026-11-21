@@ -12,7 +12,6 @@ import {
   LogOut,
   User,
   Sparkles,
-  Share2,
   Download,
   Menu,
   X,
@@ -28,7 +27,6 @@ import { authHeaders, getAuthUser, isLocalStudyProfileEnabled, signOutLocal, sub
 import { getUserTier, type SubscriptionTier } from '@/lib/tiers';
 import QuickJumpModal from '@/components/QuickJumpModal/QuickJumpModal';
 import ApiKeyModal from '@/components/ApiKeyModal/ApiKeyModal';
-import IntegrationsModal from '@/components/IntegrationsModal/IntegrationsModal';
 import styles from './Sidebar.module.css';
 
 const STUDY_LINKS = [
@@ -67,7 +65,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const [user, setUser] = useState<any>(null);
   const [isJumpOpen, setIsJumpOpen] = useState(false);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
-  const [isIntegrationsOpen, setIsIntegrationsOpen] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [userTier, setUserTier] = useState<SubscriptionTier>('free');
@@ -212,16 +209,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
           {!collapsed && <p className={styles.sectionLabel}>Moderation</p>}
           {MOD_LINKS.map(link => <NavItem key={link.href} {...link} />)}
-          
-          <button
-            className={styles.navItem}
-            onClick={() => setIsIntegrationsOpen(true)}
-            title={collapsed ? 'WhatsApp' : undefined}
-            style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-          >
-            <Share2 size={18} className={styles.navIcon} />
-            {!collapsed && <span className={styles.navLabel}>WhatsApp Sharing</span>}
-          </button>
 
           <button
             className={styles.navItem}
@@ -449,17 +436,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 <span>{user ? 'Gemini AI: Included' : hasApiKey ? 'AI Key: Active' : 'Sign in for AI Assistant'}</span>
               </button>
 
-              <button
-                className={styles.mobileActionBtn}
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setIsIntegrationsOpen(true);
-                }}
-              >
-                <Share2 size={16} />
-                <span>WhatsApp Connect</span>
-              </button>
-
               {user ? (
                 <div className={styles.mobileUserRow}>
                   <div className={styles.userAvatar}><User size={14} /></div>
@@ -495,7 +471,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       <QuickJumpModal isOpen={isJumpOpen} onClose={() => setIsJumpOpen(false)} />
       <ApiKeyModal isOpen={isKeyModalOpen} onClose={() => setIsKeyModalOpen(false)} />
-      <IntegrationsModal isOpen={isIntegrationsOpen} onClose={() => setIsIntegrationsOpen(false)} />
     </>
   );
 }

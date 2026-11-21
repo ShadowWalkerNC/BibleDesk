@@ -23,9 +23,8 @@ import { getFullGraph } from '@/lib/graph';
 import type { GraphNode, GraphEdge } from '@/lib/graph';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { isDatabaseConfigured } from '@/lib/answers';
-import { getUserTier } from '@/lib/tiers';
 import { getDb } from '@/db';
-import { profiles, verseNotes } from '@/db/schema';
+import { studyNotes } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 
 const GRAPH_WRITE_SECRET = process.env.GRAPH_WRITE_SECRET;
@@ -264,30 +263,33 @@ export async function GET(req: NextRequest) {
       files.push({ name: filename, content: `${fm}\n\n${body}` });
     }
 
-    // Attach personal verse notes if exporting for an authenticated user
-    if (user && isDatabaseConfigured()) {
+    // Attach personal study notes if exporting for an authenticated user or self-hosted instance
+    if ((user || isSelfHosted) && isDatabaseConfigured()) {
       try {
         const db = await getDb();
+        const ownerId = user?.id || 'user_demo_01';
         const notesList = await db
           .select({
-            reference: verseNotes.reference,
-            content: verseNotes.content,
-            createdAt: verseNotes.createdAt,
+            verseRef: studyNotes.verseRef,
+            title: studyNotes.title,
+            content: studyNotes.content,
+            createdAt: studyNotes.createdAt,
           })
-          .from(verseNotes)
-          .where(eq(verseNotes.userId, user.id));
+          .from(studyNotes)
+          .where(eq(studyNotes.userId, ownerId));
 
         if (notesList && notesList.length > 0) {
           for (const note of notesList) {
-            const safeRef = note.reference.replace(/[:\/\\?%*|"<>]/g, '-');
+            const safeRef = (note.verseRef || note.title || 'note').replace(/[:\/\\?%*|"<>]/g, '-');
             const noteFm = [
               '---',
-              `reference: "${note.reference}"`,
+              `reference: "${note.verseRef}"`,
+              `title: "${(note.title || '').replace(/"/g, "'")}"`,
               `created_at: "${note.createdAt.toISOString()}"`,
               'tags: [bibledesk, personal-note]',
               '---',
             ].join('\n');
-            const noteBody = `# ${note.reference} — Study Note\n\n${note.content}\n\n---\n*Personal study note from BibleDesk*`;
+            const noteBody = `# ${note.title || `${note.verseRef} — Study Note`}\n\n${note.content}\n\n---\n*Personal study note from BibleDesk*`;
             files.push({
               name: `Personal Notes/${safeRef}.md`,
               content: `${noteFm}\n\n${noteBody}`,

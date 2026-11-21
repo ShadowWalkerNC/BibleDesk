@@ -84,10 +84,19 @@ async function callClaude(
 }
 
 function tryParseJSON<T>(text: string): T | null {
+  const stripped = text.replace(/^```json?\n?/i, '').replace(/\n?```$/, '').trim();
   try {
-    const stripped = text.replace(/^```json?\n?/, '').replace(/\n?```$/, '').trim();
     return JSON.parse(stripped) as T;
   } catch {
+    const firstBrace = stripped.indexOf('{');
+    const lastBrace = stripped.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(stripped.slice(firstBrace, lastBrace + 1)) as T;
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 }

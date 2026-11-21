@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, studyCollections, collectionItems, users } from '@/db';
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, sql } from 'drizzle-orm';
+import { getAuthenticatedUser } from '@/lib/auth';
 import { v4 as uuidv4 } from 'uuid';
 
 export const runtime = 'nodejs';
@@ -8,10 +9,74 @@ export const dynamic = 'force-dynamic';
 
 const DEFAULT_USER_ID = 'user_demo_01';
 
+function isCloudProductionGuest(hasAuthUser: boolean): boolean {
+  return (
+    !hasAuthUser &&
+    process.env.NODE_ENV === 'production' &&
+    Boolean(process.env.DATABASE_URL) &&
+    process.env.NEXT_PUBLIC_SELF_HOSTED !== 'true' &&
+    process.env.NEXT_PUBLIC_COMMUNITY_MODE !== 'true'
+  );
+}
+
+async function resolveOwnerId(
+  req: NextRequest,
+  requestedUserId?: string | null,
+  isWrite = false
+): Promise<{ userId: string; localOnly?: boolean } | { error: NextResponse }> {
+  const authUser = await getAuthenticatedUser(req);
+  const trimmedReq = requestedUserId?.trim();
+
+  if (authUser) {
+    if (trimmedReq && trimmedReq !== authUser.id) {
+      return {
+        error: NextResponse.json(
+          { error: 'Cross-user access denied' },
+          { status: 403 }
+        ),
+      };
+    }
+    return { userId: authUser.id };
+  }
+
+  if (trimmedReq && trimmedReq !== DEFAULT_USER_ID) {
+    return {
+      error: NextResponse.json(
+        { error: 'Authentication required to access user collections' },
+        { status: 403 }
+      ),
+    };
+  }
+
+  if (isCloudProductionGuest(false)) {
+    if (isWrite) {
+      return {
+        error: NextResponse.json(
+          { error: 'Sign in required to sync study collections to cloud', localOnly: true },
+          { status: 401 }
+        ),
+      };
+    }
+    return { userId: '', localOnly: true };
+  }
+
+  return { userId: DEFAULT_USER_ID };
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get('userId') || DEFAULT_USER_ID;
+    const resolved = await resolveOwnerId(req, searchParams.get('userId'), false);
+    if ('error' in resolved) return resolved.error;
+    if (resolved.localOnly) {
+      return NextResponse.json({
+        success: true,
+        collections: [],
+        localOnly: true,
+      });
+    }
+    const { userId } = resolved;
+
     const collectionId = searchParams.get('id');
 
     const db = await getDb();
@@ -24,6 +89,10 @@ export async function GET(req: NextRequest) {
 
       if (!coll) {
         return NextResponse.json({ error: 'Collection not found' }, { status: 404 });
+      }
+
+      if (coll.userId !== userId) {
+        return NextResponse.json({ error: 'Cross-user collection access denied' }, { status: 403 });
       }
 
       const items = await db
@@ -45,18 +114,23 @@ export async function GET(req: NextRequest) {
       .where(eq(studyCollections.userId, userId))
       .orderBy(desc(studyCollections.createdAt));
 
-    // Get item counts for each collection
-    const result = [];
-    for (const c of colls) {
-      const items = await db
-        .select()
-        .from(collectionItems)
-        .where(eq(collectionItems.collectionId, c.id));
-      result.push({
-        ...c,
-        itemCount: items.length,
-      });
-    }
+    // Fetch item counts in a single grouped query instead of N+1 selects
+    const counts = await db
+      .select({
+        collectionId: collectionItems.collectionId,
+        count: sql<number>`count(*)`,
+      })
+      .from(collectionItems)
+      .groupBy(collectionItems.collectionId);
+
+    const countByColl = new Map(
+      counts.map((row) => [row.collectionId, Number(row.count || 0)])
+    );
+
+    const result = colls.map((c) => ({
+      ...c,
+      itemCount: countByColl.get(c.id) ?? 0,
+    }));
 
     return NextResponse.json({
       success: true,
@@ -75,7 +149,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = body.action || 'create_collection'; // 'create_collection' | 'add_item'
-    const userId = body.userId?.trim() || DEFAULT_USER_ID;
+    const resolved = await resolveOwnerId(req, body.userId, true);
+    if ('error' in resolved) return resolved.error;
+    const { userId } = resolved;
 
     const db = await getDb();
 
@@ -96,6 +172,19 @@ export async function POST(req: NextRequest) {
           { error: 'collectionId, itemType, and itemRef are required to add an item' },
           { status: 400 }
         );
+      }
+
+      const [coll] = await db
+        .select({ userId: studyCollections.userId })
+        .from(studyCollections)
+        .where(eq(studyCollections.id, collectionId))
+        .limit(1);
+
+      if (!coll) {
+        return NextResponse.json({ error: 'Collection not found' }, { status: 404 });
+      }
+      if (coll.userId !== userId) {
+        return NextResponse.json({ error: 'Cross-user collection modification denied' }, { status: 403 });
       }
 
       const itemId = `ci_${uuidv4().slice(0, 8)}`;

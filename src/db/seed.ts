@@ -10,12 +10,22 @@ import {
   studyCollections,
   collectionItems,
   researchFindings,
+  rateLimits,
 } from './schema';
 import { calculateConfidence, type FiveDimensionEvidence } from '../lib/evidence';
 
 export async function seedDatabase() {
   console.log('[Seed] Starting BibleDesk database seed...');
   const db = await getDb();
+
+  // Reset rate limits in non-production so automated test suites start with a fresh window
+  if (process.env.NODE_ENV !== 'production') {
+    try {
+      await db.delete(rateLimits);
+    } catch {
+      // Ignore if table has not been created yet
+    }
+  }
 
   // 1. Seed Demo User
   console.log('[Seed] Seeding demo user...');
@@ -116,7 +126,7 @@ export async function seedDatabase() {
     const BATCH_SIZE = 100;
     for (let i = 0; i < crossRefsToInsert.length; i += BATCH_SIZE) {
       const batch = crossRefsToInsert.slice(i, i + BATCH_SIZE);
-      await db.insert(crossReferences).values(batch);
+      await db.insert(crossReferences).values(batch).onConflictDoNothing();
     }
   }
 

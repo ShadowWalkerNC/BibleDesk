@@ -2,7 +2,7 @@
 
 > **Extends:** `ShadowWalkerNC/.github/AGENTS.md` — all global rules apply unconditionally.  
 > **Auto-loaded by:** Claude Code · GitHub Copilot · OpenAI Codex · Cursor · Windsurf  
-> **Updated:** 2026-09-19
+> **Updated:** 2026-11-21
 
 ---
 
@@ -25,7 +25,7 @@ Phase:        Phase 0 — Local-first Bible foundation
 Language:     TypeScript
 Framework:    Next.js 16 (App Router) · React 19
 Database:     Railway PostgreSQL + pgvector (Drizzle ORM) · stateless JWT auth
-AI Engine:    Google Gemini (gemini-2.5-flash) — BYOK x-gemini-api-key or server fallback
+AI Engine:    Google Gemini Flash (gemini-3.5-flash with fallback chain) — BYOK x-gemini-api-key / x-muse-api-key or server fallback
 Embeddings:   OpenAI text-embedding-3-small — server-only (pgvector RAG)
 Bible data:   Local public domain modules (KJV, ASV, WEB, BBE, Darby, YLT) + Strong's Lexicons + TSK
 Integrations: MCP · Sigil · direct per-user Google OAuth for Prayer Care · wa.me sharing
@@ -96,14 +96,16 @@ Active work (Phase 0 Complete):
   ✓ Private Prayer Care first increment with Calendar/ICS and reviewed Gmail draft/compose exports
   ✓ Relational PostgreSQL database layer with Drizzle ORM and dual-mode embedded PGlite
   ✓ Five-dimension evidence model and transparent multi-factor confidence rating system
-  ✓ Anthropic Claude 3.5 Sonnet research assistant with web search and verifiable citations
-  ✓ Dedicated Research Assistant workbench (`/research`) and Study Desk tab (`/bible`)
-  ✓ Pure Railway PostgreSQL via Drizzle (35 tables, `drizzle/0001_railway-migration`) + stateless JWT auth (`/api/auth/*`); Supabase dependency removed
-  ✓ 33 automated tests passing across unit, database, API, security-boundary, and E2E critical path suites
+  ✓ Anthropic Claude 3.5 Sonnet or Gemini Flash research assistant with verifiable citations
+  ✓ Dedicated Research Assistant workbench (`/research`) with Collections management and Study Desk tab (`/bible`)
+  ✓ Ten-foot Bible reader route (`/tv`) and Android TV Leanback shell (`apps/tv/`)
+  ✓ Pure Railway PostgreSQL via Drizzle (35 tables, `drizzle/0001_railway-migration`) + stateless JWT auth (`/api/auth/*`) + AES-256-GCM BYOK encryption at rest; Supabase dependency removed
+  ✓ Production guest isolation (`localStorage` for guests, private PostgreSQL sync for signed-in users), debounced note upsert/delete, hybrid 66-book `/api/search`, and auto-seeded Railway starter data
+  ✓ 59 automated tests passing across unit, database, API, security-boundary, TV, VOTD, and E2E critical path suites
 
 Release gates:
-  □ Apply and validate Drizzle migrations (`drizzle-kit migrate`) on Railway PostgreSQL + enable pgvector for RAG
-  □ Verify server-side ownership checks with cross-user denial tests
+  ✓ Apply and validate Drizzle migrations (`drizzle-kit migrate`) on Railway PostgreSQL + enable pgvector for RAG
+  ✓ Verify server-side ownership checks with cross-user denial tests
   ✓ Deploy to Railway (https://bibledesk.up.railway.app) with unified Next.js API & database container
 ```
 
@@ -138,7 +140,7 @@ TODO.md · README.md · ARCHITECTURE.md · .env.example
 
 ---
 
-*Updated: 2026-09-30 | Extends: ShadowWalkerNC/.github/AGENTS.md | Repo: [BibleDesk](https://github.com/ShadowWalkerNC/BibleDesk)*
+*Updated: 2026-11-21 | Extends: ShadowWalkerNC/.github/AGENTS.md | Repo: [BibleDesk](https://github.com/ShadowWalkerNC/BibleDesk)*
 
 <!-- BEGIN:nextjs-agent-rules -->
 

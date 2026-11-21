@@ -44,3 +44,8 @@ next-env.d.ts
 # local database & scratch
 /data/
 /scratch/
+
+# Android TV shell (local SDK path + build outputs)
+apps/tv/local.properties
+apps/tv/.gradle/
+apps/tv/app/build/
