@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useRef, FormEvent } from 'react';
-import { Sparkles, BookOpen, Search } from 'lucide-react';
+import { useState, useRef, useEffect, FormEvent } from 'react';
+import { Sparkles, BookOpen, Search, Key, Clock } from 'lucide-react';
 import { TRANSLATIONS, type TranslationId } from '@/types';
 import styles from './SearchBar.module.css';
 
@@ -18,14 +18,59 @@ interface SearchBarProps {
   onSubmit: (question: string, translation: TranslationId, isNonAI?: boolean) => void;
   isLoading: boolean;
   placeholder?: string;
+  rateLimit?: {
+    remaining: number;
+    limit: number;
+    resetAt?: string;
+  } | null;
+  onOpenApiKeyModal?: () => void;
 }
 
-export default function SearchBar({ onSubmit, isLoading, placeholder }: SearchBarProps) {
-  const [question,    setQuestion]    = useState('');
+export default function SearchBar({
+  onSubmit,
+  isLoading,
+  placeholder,
+  rateLimit,
+  onOpenApiKeyModal,
+}: SearchBarProps) {
+  const [question, setQuestion] = useState('');
   const [translation, setTranslation] = useState<TranslationId>('web');
-  const [isNonAI,      setIsNonAI]     = useState(false);
+  const [isNonAI, setIsNonAI] = useState(false);
+  const [countdown, setCountdown] = useState<string>('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const MAX = 500;
+
+  const isRateLimited = Boolean(
+    rateLimit && rateLimit.remaining === 0 && !isNonAI
+  );
+
+  useEffect(() => {
+    if (!isRateLimited) {
+      setCountdown('');
+      return;
+    }
+
+    function updateTimer() {
+      const target = rateLimit?.resetAt
+        ? new Date(rateLimit.resetAt).getTime()
+        : Date.now() + 3600 * 1000;
+      const diff = Math.max(0, target - Date.now());
+      if (diff <= 0) {
+        setCountdown('Ready');
+        return;
+      }
+      const h = Math.floor(diff / (1000 * 60 * 60));
+      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const s = Math.floor((diff % (1000 * 60)) / 1000);
+      setCountdown(
+        `${h.toString().padStart(2, '0')}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`
+      );
+    }
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [isRateLimited, rateLimit?.resetAt]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -50,19 +95,52 @@ export default function SearchBar({ onSubmit, isLoading, placeholder }: SearchBa
             <textarea
               ref={textareaRef}
               id="bible-question"
-              className={styles.textarea}
+              className={`${styles.textarea} ${isRateLimited ? styles.textareaDisabled : ''}`}
               value={question}
               onChange={(e) => setQuestion(e.target.value.slice(0, MAX))}
-              placeholder={placeholder || "Ask anything about the Bible… What does God say about forgiveness? Who wrote the Psalms? What is the Great Commission?"}
+              placeholder={
+                isRateLimited
+                  ? `Daily free AI limit reached (0/${rateLimit?.limit || 5}). Resets in ${countdown || 'calculating...'}`
+                  : placeholder || "Ask anything about the Bible… What does God say about forgiveness? Who wrote the Psalms? What is the Great Commission?"
+              }
               rows={3}
               maxLength={MAX}
               aria-label="Your Bible question"
               aria-describedby="question-hint"
-              disabled={isLoading}
+              disabled={isLoading || isRateLimited}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handleSubmit(e as unknown as FormEvent);
               }}
             />
+            {isRateLimited && (
+              <div className={styles.rateLimitOverlay}>
+                <div className={styles.rateLimitBadge}>
+                  <Clock size={15} className={styles.clockIcon} />
+                  <span>Daily Free AI Limit Reached</span>
+                  <span className={styles.timerBadge}>{countdown || '1h 00m 00s'}</span>
+                </div>
+                <div className={styles.rateLimitActions}>
+                  {onOpenApiKeyModal && (
+                    <button
+                      type="button"
+                      className={styles.unlockBtn}
+                      onClick={onOpenApiKeyModal}
+                    >
+                      <Key size={13} />
+                      <span>Add Free Key for Unlimited Answers</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.concordanceBtn}
+                    onClick={() => setIsNonAI(true)}
+                  >
+                    <BookOpen size={13} />
+                    <span>Concordance Search (Always Free)</span>
+                  </button>
+                </div>
+              </div>
+            )}
             <span className={`${styles.charCount} ${isWarn ? styles.warn : ''}`} aria-live="polite">
               {remaining}
             </span>

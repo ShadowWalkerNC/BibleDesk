@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Key, Sparkles, BookOpen, ExternalLink, Check, Trash2, X, ShieldCheck, UserCheck, LogIn, ChevronDown, ChevronUp } from 'lucide-react';
+import { Key, Sparkles, BookOpen, ExternalLink, Check, Trash2, X, ShieldCheck, UserCheck, LogIn, ChevronDown, ChevronUp, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { getAuthUser } from '@/lib/client-auth';
 import styles from './ApiKeyModal.module.css';
 
@@ -19,6 +19,12 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
   const [hasExistingMuseKey, setHasExistingMuseKey] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [showOverride, setShowOverride] = useState(true);
+  const [validating, setValidating] = useState(false);
+  const [validationResult, setValidationResult] = useState<{
+    valid: boolean;
+    provider: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && isOpen) {
@@ -102,6 +108,44 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ geminiKey: null, museKey: null }),
       }).catch(() => {});
+    }
+  }
+
+  async function handleValidate(provider: 'gemini' | 'muse') {
+    const keyToValidate = provider === 'gemini' ? apiKey.trim() : museKey.trim();
+    if (!keyToValidate) return;
+
+    setValidating(true);
+    setValidationResult(null);
+
+    try {
+      const res = await fetch('/api/byok/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: keyToValidate, provider }),
+      });
+      const data = await res.json();
+      if (res.ok && data.valid) {
+        setValidationResult({
+          valid: true,
+          provider,
+          message: data.message || `Key verified successfully with ${provider === 'gemini' ? 'Google Gemini 3.5 Flash' : 'Muse AI'}.`,
+        });
+      } else {
+        setValidationResult({
+          valid: false,
+          provider,
+          message: data.error || 'Key validation failed. Please check your credentials.',
+        });
+      }
+    } catch (err: unknown) {
+      setValidationResult({
+        valid: false,
+        provider,
+        message: err instanceof Error ? err.message : 'Network error validating key.',
+      });
+    } finally {
+      setValidating(false);
     }
   }
 
@@ -268,6 +312,31 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
               </p>
             </div>
 
+            {validationResult && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  padding: '0.65rem 0.85rem',
+                  borderRadius: 'var(--radius-xs, 6px)',
+                  fontSize: '0.82rem',
+                  lineHeight: 1.4,
+                  background: validationResult.valid ? 'rgba(52, 211, 153, 0.12)' : 'rgba(239, 68, 68, 0.1)',
+                  border: `1px solid ${validationResult.valid ? 'rgba(52, 211, 153, 0.35)' : 'rgba(239, 68, 68, 0.3)'}`,
+                  color: validationResult.valid ? '#047857' : '#b91c1c',
+                  marginBottom: '1rem',
+                }}
+              >
+                {validationResult.valid ? (
+                  <CheckCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                ) : (
+                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                )}
+                <span>{validationResult.message}</span>
+              </div>
+            )}
+
             <div className={styles.linkRow}>
               <a
                 href="https://aistudio.google.com/app/apikey"
@@ -299,6 +368,28 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
                 </button>
               )}
               <div className={styles.rightActions}>
+                <button
+                  type="button"
+                  onClick={() => handleValidate(apiKey.trim() ? 'gemini' : 'muse')}
+                  disabled={validating || (!apiKey.trim() && !museKey.trim())}
+                  className={styles.cancelBtn}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    borderColor: 'var(--gold-500, #b58414)',
+                    color: 'var(--gold-700, #8f650b)',
+                  }}
+                >
+                  {validating ? (
+                    <>
+                      <Loader2 size={13} className={styles.spinner} style={{ animation: 'spin 1s linear infinite' }} />
+                      <span>Testing...</span>
+                    </>
+                  ) : (
+                    <span>Test &amp; Validate</span>
+                  )}
+                </button>
                 <button type="button" onClick={onClose} className={styles.cancelBtn}>
                   Cancel
                 </button>

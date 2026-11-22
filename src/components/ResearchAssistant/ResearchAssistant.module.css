@@ -457,3 +457,34 @@
   }
 }
 
+/* ── Print Study Sheet Styling ───────────────────────────────── */
+@media print {
+  .headerRow,
+  .searchForm,
+  .actionsRow,
+  .dimensionTabs {
+    display: none !important;
+  }
+
+  .container {
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .resultCard {
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .dimContent {
+    background: #ffffff !important;
+    border: 1px solid #d5cebf !important;
+    break-inside: avoid;
+    margin-bottom: 1.5rem;
+  }
+}
+
+

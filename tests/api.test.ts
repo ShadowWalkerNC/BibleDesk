@@ -8,6 +8,7 @@ import { POST as postResearch } from '../src/app/api/research/route';
 import { GET as getNotes, POST as postNote, DELETE as deleteNote } from '../src/app/api/notes/route';
 import { GET as getCollections, POST as postCollection } from '../src/app/api/collections/route';
 import { GET as getSearch } from '../src/app/api/search/route';
+import { POST as postValidateByok } from '../src/app/api/byok/validate/route';
 import { seedDatabase } from '../src/db/seed';
 import { signAuthToken } from '../src/lib/auth';
 import { encryptByokKey, decryptByokKey } from '../src/lib/byok-crypto';
@@ -461,5 +462,32 @@ describe('BibleDesk Core Backend API Routes', () => {
       if (prevCommunityMode === undefined) delete env.NEXT_PUBLIC_COMMUNITY_MODE;
       else env.NEXT_PUBLIC_COMMUNITY_MODE = prevCommunityMode;
     }
+  });
+
+  test('POST /api/byok/validate verifies API key format and rejecting invalid input', async () => {
+    // 1. Rejects short/empty key
+    const resBad = await postValidateByok(
+      new NextRequest('http://localhost:3000/api/byok/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: 'short', provider: 'gemini' }),
+      })
+    );
+    assert.strictEqual(resBad.status, 400);
+    const dataBad = await resBad.json();
+    assert.strictEqual(dataBad.valid, false);
+
+    // 2. Accepts Muse token format
+    const resMuse = await postValidateByok(
+      new NextRequest('http://localhost:3000/api/byok/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: 'muse_test_token_valid_1234567890', provider: 'muse' }),
+      })
+    );
+    assert.strictEqual(resMuse.status, 200);
+    const dataMuse = await resMuse.json();
+    assert.strictEqual(dataMuse.valid, true);
+    assert.strictEqual(dataMuse.provider, 'muse');
   });
 });

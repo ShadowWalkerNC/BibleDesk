@@ -345,3 +345,98 @@
   font-size: 0.8rem;
   color: #7b6f59;
 }
+
+/* ── Rate Limit Disabled & Countdown Overlay ── */
+.textareaDisabled {
+  opacity: 0.55;
+  background: rgba(240, 238, 233, 0.7) !important;
+  cursor: not-allowed;
+  filter: grayscale(40%);
+}
+
+.rateLimitOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  z-index: 10;
+  gap: 0.5rem;
+}
+
+.rateLimitBadge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.clockIcon {
+  color: #b58414;
+}
+
+.timerBadge {
+  font-family: monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  background: #fdf3d8;
+  color: #8f650b;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid rgba(181, 132, 20, 0.3);
+}
+
+.rateLimitActions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.unlockBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  background: #b58414;
+  color: #ffffff;
+  border: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.unlockBtn:hover {
+  background: #966b0a;
+}
+
+.concordanceBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid rgba(107, 142, 123, 0.4);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.concordanceBtn:hover {
+  background: rgba(107, 142, 123, 0.1);
+  color: var(--text-primary);
+}
+

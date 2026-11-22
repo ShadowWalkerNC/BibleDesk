@@ -15,6 +15,9 @@ import {
   HelpCircle,
   Check,
   AlertCircle,
+  Download,
+  Printer,
+  Copy,
 } from 'lucide-react';
 import { useToast } from '@/components/Toast/Toast';
 import { authHeaders, getAuthToken } from '@/lib/client-auth';
@@ -318,6 +321,98 @@ export default function ResearchAssistant({
     }
   }
 
+  function handleExportMarkdown() {
+    if (!finding) return;
+    const dateStr = new Date().toISOString().split('T')[0];
+    const md = [
+      '---',
+      `title: "Theological Research: ${finding.query}"`,
+      `date: ${dateStr}`,
+      `confidence: ${finding.confidence}`,
+      `score: ${finding.confidenceScore}`,
+      'tags: [bibledesk, research, theology, scripture]',
+      '---',
+      '',
+      `# ${finding.query}`,
+      '',
+      `> **Executive Synthesis:** ${finding.summary}`,
+      '',
+      `**Confidence Score:** ${Math.round((finding.confidenceScore || 1) * 100)}% (${finding.confidence.toUpperCase()})  `,
+      `*Rationale:* ${finding.confidenceDerivation?.rationale || 'Evidence grounded across 5 hermeneutical dimensions'}`,
+      '',
+      '---',
+      '',
+      '## 1. 📖 Scripture Analysis',
+      finding.dimensions.scripture?.content || '',
+      '',
+      finding.dimensions.scripture?.key_points?.length
+        ? '### Key Insights\n' + finding.dimensions.scripture.key_points.map((kp: string) => `- ${kp}`).join('\n')
+        : '',
+      '',
+      finding.dimensions.scripture?.citations?.length
+        ? '### Citations\n' + finding.dimensions.scripture.citations.map((c: string) => `- [[${c}]]`).join('\n')
+        : '',
+      '',
+      '## 2. 🏛️ Historical & Cultural Horizon',
+      finding.dimensions.historical?.content || '',
+      '',
+      '## 3. 🔤 Original Language & Lexicon (Hebrew / Greek)',
+      finding.dimensions.original_language?.content || '',
+      '',
+      '## 4. ✝️ Theological Traditions & Coherence',
+      finding.dimensions.theological?.content || '',
+      '',
+      '## 5. 🌱 Practical Discipleship & Study Prompts',
+      finding.dimensions.practical?.content || '',
+      '',
+      '---',
+      '',
+      '## 📚 Literature Sources',
+      finding.sources?.length
+        ? finding.sources.map((s: any) => `- [${s.title}](${s.url})${s.snippet ? `: *${s.snippet}*` : ''}`).join('\n')
+        : '*(Direct primary scriptural and lexical corpus)*',
+      '',
+      '---',
+      '*Exported from BibleDesk (https://bibledesk.up.railway.app)*',
+    ].join('\n');
+
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeTitle = finding.query.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+    link.href = url;
+    link.download = `bibledesk-${safeTitle}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast('Downloaded Obsidian-compatible Markdown!');
+  }
+
+  function handleCopyFormatted() {
+    if (!finding) return;
+    const text = [
+      `THEOLOGICAL RESEARCH: ${finding.query}`,
+      `Confidence: ${finding.confidence.toUpperCase()} (${Math.round((finding.confidenceScore || 1) * 100)}%)`,
+      '',
+      `Executive Summary: ${finding.summary}`,
+      '',
+      `1. SCRIPTURE: ${finding.dimensions.scripture?.content || ''}`,
+      `2. HISTORICAL: ${finding.dimensions.historical?.content || ''}`,
+      `3. ORIGINAL LANGUAGE: ${finding.dimensions.original_language?.content || ''}`,
+      `4. THEOLOGICAL: ${finding.dimensions.theological?.content || ''}`,
+      `5. PRACTICAL: ${finding.dimensions.practical?.content || ''}`,
+      '',
+      `Citations: ${(finding.dimensions.scripture?.citations || []).join(', ')}`,
+      'Grounded via BibleDesk — https://bibledesk.up.railway.app',
+    ].join('\n\n');
+
+    navigator.clipboard.writeText(text);
+    toast('Copied formatted study finding with citations to clipboard!');
+  }
+
+  function handlePrint() {
+    window.print();
+  }
+
   return (
     <div className={styles.container} role="region" aria-label="Research Assistant">
       <div className={styles.headerRow}>
@@ -610,6 +705,36 @@ export default function ResearchAssistant({
             >
               {savedCollection ? <Check size={14} color="#0b7a54" /> : <FolderPlus size={14} />}
               <span>{savedCollection ? 'Added to Collection' : 'Add to Collection'}</span>
+            </button>
+
+            <button
+              type="button"
+              className={styles.actionBtn}
+              onClick={handleExportMarkdown}
+              title="Download Obsidian-ready Markdown with backlinks"
+            >
+              <Download size={14} />
+              <span>Export .MD</span>
+            </button>
+
+            <button
+              type="button"
+              className={styles.actionBtn}
+              onClick={handleCopyFormatted}
+              title="Copy formatted 5-dimension research and citations to clipboard"
+            >
+              <Copy size={14} />
+              <span>Copy</span>
+            </button>
+
+            <button
+              type="button"
+              className={styles.actionBtn}
+              onClick={handlePrint}
+              title="Print clean study sheet or save as PDF"
+            >
+              <Printer size={14} />
+              <span>Print / PDF</span>
             </button>
           </div>
         </div>

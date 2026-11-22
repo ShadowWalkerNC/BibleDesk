@@ -265,6 +265,29 @@ export async function syncGuestDataToAccount(): Promise<SyncSummary> {
       }
     }
 
+    // 5. Sync Guest Study Collections
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const rawCols = localStorage.getItem('bibledesk_local_collections');
+        if (rawCols) {
+          const collections: Array<{ name: string; description?: string }> = JSON.parse(rawCols);
+          if (Array.isArray(collections) && collections.length > 0) {
+            for (const col of collections) {
+              if (col && col.name) {
+                await postJson('/api/collections', {
+                  name: col.name,
+                  description: col.description || 'Imported study collection',
+                });
+              }
+            }
+            localStorage.removeItem('bibledesk_local_collections');
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to sync guest study collections:', e);
+      }
+    }
+
     // Finalize
     const finalQueue = [...stillQueued, ...newFailures];
     saveRetryQueue(finalQueue);

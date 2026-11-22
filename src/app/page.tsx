@@ -16,6 +16,7 @@ import DimensionPanel from '@/components/DimensionPanel/DimensionPanel';
 import StreamingProgress from '@/components/StreamingProgress/StreamingProgress';
 import RateLimitBar from '@/components/RateLimitBar/RateLimitBar';
 import SacredHaloCanvas from '@/components/SacredHaloCanvas/SacredHaloCanvas';
+import ApiKeyModal from '@/components/ApiKeyModal/ApiKeyModal';
 import { ErrorState } from '@/components/LoadingState/LoadingState';
 import { useStreamingAsk } from '@/hooks/useStreamingAsk';
 import { getAuthUser, subscribeAuth } from '@/lib/client-auth';
@@ -53,6 +54,7 @@ export default function HomePage() {
   const answerRef = useRef<HTMLDivElement>(null);
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
   const [user, setUser] = useState<any>(undefined);
+  const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
 
   useEffect(() => {
     setUser(getAuthUser());
@@ -143,6 +145,8 @@ export default function HomePage() {
             onSubmit={handleAsk}
             isLoading={isLoading}
             placeholder={PLACEHOLDERS[placeholderIdx]}
+            rateLimit={rateLimit}
+            onOpenApiKeyModal={() => setApiKeyModalOpen(true)}
           />
           {rateLimit && (
             <div className={styles.rateLimitWrapper}>
@@ -175,6 +179,11 @@ export default function HomePage() {
         </div>
 
       </section>
+
+      <ApiKeyModal
+        isOpen={apiKeyModalOpen}
+        onClose={() => setApiKeyModalOpen(false)}
+      />
     </div>
   );
 }
