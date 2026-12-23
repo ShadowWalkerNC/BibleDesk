@@ -110,7 +110,7 @@ pub(super) fn panel(
         ui.label("STEP index unavailable. Verify and rebuild the local data pack.");
         return None;
     };
-    ui.small("STEP | 66 books | NRSV numbering. English links by number only.").on_hover_text("447,743 source rows including variants. ASV 31,085 and WEB 31,094 matching verse numbers. No English word alignment.");
+
 
     if !matches!(p.edition.as_str(), "ASV" | "WEB") {
         ui.label("Choose ASV or WEB for source links.");
@@ -139,31 +139,19 @@ pub(super) fn panel(
     }
     let english = state.english.clone().filter(|selection| &selection.passage == p);
     if let Some(selection) = &english {
-        ui.label(RichText::new("WORD STUDY").size(11.).strong().color(egui::Color32::from_rgb(225,190,126)));
         ui.label(RichText::new(format!("English word: {}", selection.word)).size(25.).strong());
-        ui.small("Contextual STEP gloss match, not verified English-to-source alignment.");
-        if let Some(i)=state.selected.filter(|i| selection.candidates.contains(i)) {
-            let fields: Vec<_>=ix.line(i).split('\t').collect();
-            let greek=ix.address(i)>>24>=39;
-            let form=fields[1].split(" (").next().unwrap_or(fields[1]);
-            ui.label(RichText::new(display(form)).size(30.));
-            ui.strong(if greek {"Greek source"} else {"Hebrew / Aramaic source"});
-        }
+        ui.label(RichText::new("Contextual source-gloss candidate. Not a verified English alignment.").size(14.).color(ui.visuals().text_color()));
         if selection.candidates.is_empty() {
             ui.label("No exact source gloss match. Use verse context below; no original word inferred.");
-        } else if selection.candidates.len() == 1 {
-            ui.strong("One contextual gloss candidate (not a verified alignment)");
-        } else {
+        } else if selection.candidates.len() > 1 {
             ui.strong(format!("{} contextual gloss candidates; choose an original token", selection.candidates.len()));
         }
         for &i in &selection.candidates {
             let row: Vec<_> = ix.line(i).split('\t').collect();
             let nt = ix.address(i) >> 24 >= 39;
-            let gloss = row.get(if nt { 2 } else { 3 }).copied().unwrap_or("");
             let tag = row.get(if nt { 3 } else { 4 }).copied().unwrap_or("");
             let key = ids(tag).join(" / ");
-            let transliteration = if nt { row[1].rsplit_once(" (").map(|(_,t)| t.trim_end_matches(')')).unwrap_or("") } else { row[2] };
-            if ui.selectable_label(state.selected == Some(i), format!("Candidate {} | {} | {} | {}", row[0], key, transliteration, gloss)).clicked() {
+            if ui.selectable_label(state.selected == Some(i), format!("Candidate {} · {}", row[0], key)).clicked() {
                 state.selected = Some(i);
                 state.key.clear();
                 state.page = 0;
@@ -171,6 +159,7 @@ pub(super) fn panel(
             }
         }
     }
+    let has_selected_source=state.selected.is_some();
     let mut row = |ui: &mut egui::Ui| {
         ui.spacing_mut().button_padding = egui::vec2(3., 2.);
         ui.spacing_mut().item_spacing = egui::vec2(3., 3.);
@@ -215,7 +204,7 @@ pub(super) fn panel(
                 );
             });
     };
-    if english.is_some() {
+    if english.is_some() || has_selected_source {
         ui.collapsing("Other source words in this verse (context only)", &mut source_forms);
     } else {
         source_forms(ui);
@@ -242,18 +231,15 @@ pub(super) fn panel(
         if keys.len() > 1 {
             ui.label("Compound or multi-tag source row. Choose one source identifier; none is automatically mapped to the English word.");
         }
-        ui.strong(format!(
-            "{} | {tr}",
+        ui.label(RichText::new(display(form)).size(30.));
+        ui.label(RichText::new(format!(
+            "{} · {tr}",
             if state.key.is_empty() {
                 "Untagged"
             } else {
                 &state.key
             }
-        ));
-        ui.label(format!("Source gloss: {} | Morphology: {morph}", if nt { a[2] } else { a[3] }));
-        ui.label(RichText::new(display(form)).size(script_size));
-        ui.small("The pointed source form is available under Source and variants.");
-        ui.small(format!("{} | {}", a[0], if nt { a[5] } else { tag }));
+        )).size(19.).strong());
         if keys.len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 for key in keys {
@@ -282,12 +268,29 @@ pub(super) fn panel(
                     if let Some(dest) = ix.passage(address, &p.edition).filter(|dest| c.lookup(dest).is_some()) { next = Some((j, dest)); }
                 }
             }
-            ui.small(format!("{} source rows | {distinct} distinct source reference numbers", span[1]));
+            ui.label(RichText::new(format!("{} source rows · {distinct} distinct references",span[1])).size(14.).strong());
             if let Some((j, dest)) = next {
                 if ui.button(format!("Next passage {} {}:{}", dest.book, dest.chapter, dest.verse)).clicked() {
                     state.selected = Some(j);
                     state.page = 0;
                     return Some(dest);
+                }
+            }
+        }
+        if state.book.is_none() {
+            let span=if state.key.contains(':'){ix.queries().get(&state.key)}else{ix.keys.get(&state.key)};
+            if let Some(&span)=span {
+                let next_book=(ix.address(i)>>24)+1;
+                let (mut lo,mut hi)=(0,span[1]);
+                while lo<hi {
+                    let m=(lo+hi)/2;
+                    if ix.address(ix.post(span,m))>>24 < next_book {lo=m+1;}else{hi=m;}
+                }
+                if lo<span[1] {
+                    let j=ix.post(span,lo);
+                    if let Some(dest)=ix.passage(ix.address(j),&p.edition).filter(|p|c.lookup(p).is_some()) {
+                        if ui.button(format!("Next book: {}",dest.book)).clicked(){state.selected=Some(j);state.page=lo/16;return Some(dest);}
+                    }
                 }
             }
         }
@@ -312,15 +315,10 @@ pub(super) fn panel(
         if entry.is_empty() {
             ui.label("Choose a source identifier to see its definition and occurrences.");
         } else if let Some(lex) = ix.dictionary(entry) {
+            ui.label(RichText::new("Definition").size(16.).strong());
             for line in lex.lines() {
                 let x: Vec<_> = line.split('\t').collect();
-                ui.label(format!(
-                    "{} | {} | {} | {}",
-                    display(x[3]),
-                    x[4],
-                    x[5],
-                    x[6]
-                ));
+                ui.label(RichText::new(format!("{} · {}",x[6],x[5])).size(15.));
                 ui.collapsing(format!("Lexicon entry {}", x[0]), |ui| {
                     ui.label(line.replace("<BR>", "\n").replace("<BR />", "\n"));
                 });
@@ -328,6 +326,11 @@ pub(super) fn panel(
         } else {
             ui.label("No exact brief lexicon entry for this ID.");
         }
+        ui.label(format!("Source gloss: {} | Morphology: {morph}", if nt { a[2] } else { a[3] }));
+        ui.collapsing("Source token and morphology details", |ui| {
+            ui.label("The pointed source form can be copied in Source and variants.");
+            ui.label(format!("{} | {}", a[0], if nt { a[5] } else { tag }));
+        });
         ui.collapsing("Source and variants", |ui| {
             ui.label(raw);
             if ui.button("Copy source form").clicked() {
@@ -335,6 +338,10 @@ pub(super) fn panel(
             }
         });
     }
+    ui.collapsing("Source scope and confidence",|ui| {
+        ui.label("STEP · 66 books · NRSV numbering. English links use equal verse numbers only; no verified English token alignment.");
+        ui.label("447,743 source rows including variants. ASV 31,085 and WEB 31,094 matching verse numbers.");
+    });
     ui.horizontal_wrapped(|ui| {
         let entry = ui.add(
             egui::TextEdit::singleline(&mut state.query)
@@ -409,22 +416,6 @@ pub(super) fn panel(
                 }
                 lo
             };
-            if let Some(i) = state.selected.filter(|i| range.contains(i)) {
-                let n = bound((ix.address(i) >> 24) + 1);
-                if n < a[1] && state.book.is_none() {
-                    let j = ix.post(a, n);
-                    if let Some(dest) = ix
-                        .passage(ix.address(j), &p.edition)
-                        .filter(|p| c.lookup(p).is_some())
-                    {
-                        if ui.button(format!("Next book: {}", dest.book)).clicked() {
-                            state.selected = Some(j);
-                            state.page = n / 16;
-                            jump = Some(dest);
-                        }
-                    }
-                }
-            }
             ui.label("Book");
             egui::ComboBox::from_id_salt("limit")
                 .selected_text(state.book.map_or("All books", |b| ix.books[b].as_str()))
@@ -453,7 +444,7 @@ pub(super) fn panel(
             ui.small("Only references available in this English edition can be visited.");
             state.page = state.page.min(count.saturating_sub(1) / 16);
             ui.horizontal_wrapped(|ui| {
-                ui.small(format!("{count} indexed source rows (includes variants) | page {}", state.page + 1));
+                ui.label(format!("{count} source rows (includes variants) · page {}",state.page+1));
                 if state.page > 0 && ui.button("Prev").clicked() {
                     state.page -= 1;
                 }

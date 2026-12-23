@@ -151,14 +151,14 @@ impl eframe::App for Reader {
 
 impl Reader {
     fn query_controls(&mut self, ui: &mut egui::Ui, compact: bool) {
-        let label = ui.label("Find / jump");
+        let label = ui.label(if self.workspace.nav_rail { "Find" } else { "Find / jump" });
         let entry = ui
             .add(
                 egui::TextEdit::singleline(&mut self.query)
                     .id(egui::Id::unique("reader-query"))
                     .hint_text("Words or John 3:16")
                     .char_limit(160)
-                    .desired_width(if compact { 165. } else { 270. }),
+                    .desired_width(if compact { 165. } else if self.workspace.nav_rail { 220. } else { 270. }),
             )
             .labelled_by(label.id);
         if ui.input_mut(|i| {
@@ -189,7 +189,7 @@ impl Reader {
                     .unwrap_or_else(|| self.catalog.search(self.query.trim_start_matches('='))),
             );
         }
-        if ui.button("Clear").clicked() {
+        if (!self.workspace.nav_rail || !self.query.is_empty()) && ui.button("Clear").clicked() {
             self.query.clear();
             self.error = None;
             self.results = None;
@@ -245,72 +245,175 @@ impl Reader {
             self.navigate(p);
         }
     }
+    fn destination(&self) -> &'static str {
+        if self.preferences.draft.is_some() { "Settings" }
+        else if self.study.visible || self.study.palette.visible { "Notebook" }
+        else if self.library.visible { "Library" }
+        else if self.atlas.visible { "Prayer Atlas" }
+        else if self.documents.visible { "Documents" }
+        else { "Read" }
+    }
+    fn nav_locked(&self) -> bool {
+        self.study.palette.visible || self.study.nav_dirty(&self.current)
+        || (self.atlas.visible && self.atlas.dirty())
+        || (self.documents.visible && self.documents.dirty())
+        || self.preferences.draft.as_ref().is_some_and(|d| d != &self.preferences.active)
+    }
+    fn change_destination(&mut self, name: &str) {
+        if name == self.destination() || self.nav_locked() { return; }
+        self.preferences.draft = None;
+        self.study.visible = false;
+        self.study.palette.visible = false;
+        self.library.visible = false;
+        self.atlas.visible = false;
+        self.documents.visible = false;
+        self.workspace.focus = false;
+        match name {
+            "Read" => { self.workspace.drawer = false; self.workspace.reveal(); }
+            "Notebook" => self.show_study(),
+            "Prayer Atlas" => self.atlas.open(&self.journal),
+            "Library" => self.library.visible = true,
+            "Settings" => self.preferences.begin(),
+            "Documents" => self.documents.open(&self.journal),
+            _ => {}
+        }
+    }
     fn primary_navigation(&mut self, ui: &mut egui::Ui) {
-        let navy = egui::Color32::from_rgb(20, 34, 52);
-        let gold = egui::Color32::from_rgb(225, 190, 126);
-        let light = egui::Color32::from_rgb(229, 235, 243);
+        let navy = egui::Color32::from_rgb(20,34,52);
+        let gold = egui::Color32::from_rgb(225,190,126);
+        let light = egui::Color32::from_rgb(229,235,243);
+        let active=self.destination();
+        let locked=self.nav_locked();
+        let mut next=None;
         egui::Panel::left("main-navigation").resizable(false).exact_size(180.)
             .frame(egui::Frame::new().fill(navy).inner_margin(12.))
             .show(ui, |ui| {
+                ui.style_mut().visuals=egui::Visuals::dark();
                 ui.spacing_mut().item_spacing.y = 9.;
                 ui.add_space(9.);
                 ui.label(RichText::new("BibleDesk").size(24.).strong().color(light));
-                ui.label(RichText::new("LOCAL STUDY").size(10.).strong().color(gold));
+                ui.label(RichText::new("LOCAL STUDY").size(12.).strong().color(gold));
                 ui.add_space(18.);
-                let dest = |ui: &mut egui::Ui, name: &str, active: bool| {
-                    let button = Button::new(RichText::new(name).size(15.).color(light)).fill(if active { egui::Color32::from_rgb(46, 67, 89) } else { navy });
-                    ui.add_sized([ui.available_width(),36.],button).clicked()
-                };
-                if dest(ui,"Read",true) { self.workspace.drawer=false; self.workspace.reveal(); }
-                if dest(ui,"Notebook",false) { self.show_study(); }
-                if dest(ui,"Prayer Atlas",false) { self.atlas.open(&self.journal); }
-                ui.add_enabled(false,Button::new("Church · preview")).on_hover_text("Church workspace is planned, not available in this local build.");
-                if dest(ui,"Library",false) { self.library.visible=true; }
-                if dest(ui,"Settings",false) { self.preferences.begin(); }
-                ui.separator();
-                if dest(ui,"Documents",false) { self.documents.open(&self.journal); }
+                for name in ["Read","Notebook","Prayer Atlas","Church preview","Library","Settings","Documents"] {
+                    let selected = active == name;
+                    let button=Button::new(RichText::new(name).size(15.).color(if selected {gold} else {light}))
+                        .fill(if selected {egui::Color32::from_rgb(46,67,89)} else {navy})
+                        .min_size(egui::vec2(ui.available_width(),38.));
+                    let response=ui.add_enabled(name!="Church preview" && (!locked || selected),button);
+                    if locked && !selected { response.clone().on_hover_text("Save or discard changes before switching pages."); }
+                    if response.clicked(){next=Some(name);}
+                }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT),|ui| {
-                    ui.label(RichText::new("Your study stays local").size(11.).color(light));
-                    ui.label(RichText::new("PRIVATE WORKSPACE").size(10.).color(gold));
+                    ui.label(RichText::new("Your study stays local").size(12.).color(light));
+                    ui.label(RichText::new("PRIVATE WORKSPACE").size(11.).color(gold));
                 });
             });
+        if let Some(name)=next {self.change_destination(name);}
+    }
+    fn content_page(&mut self, ui: &mut egui::Ui) {
+        self.apply_surface(ui);
+        let w=ui.available_width();
+        let h=ui.available_height();
+        egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(24.).show(ui,|ui|{
+            ui.set_min_size(egui::vec2((w-48.).max(0.),(h-48.).max(0.)));
+            ui.horizontal_top(|ui|{
+                let width=ui.available_width().min(960.);
+                ui.add_space(((ui.available_width()-width)/2.).max(0.));
+                ui.allocate_ui_with_layout(egui::vec2(width,ui.available_height()),egui::Layout::top_down(egui::Align::Min),|ui|{
+                    ui.set_width(width);
+                    if self.nav_locked(){ui.label("Save or discard changes before switching pages.");}
+                    if self.settings_panel(ui) || self.tags_panel(ui) || self.study_panel(ui) || self.library_panel(ui) {return;}
+                    if self.atlas.panel(ui,&self.current,&self.catalog){
+                        if let Some(target)=self.atlas.take_jump(){self.atlas=prayer::Atlas::default();self.navigate(target);}
+                        return;
+                    }
+                    self.documents_panel(ui);
+                });
+            });
+        });
+    }
+    fn menu_bar(&mut self,ui:&mut egui::Ui){
+        let mut destination=None;
+        let mut changed=false;
+        egui::Panel::top("application-menu").resizable(false).exact_size(38.)
+            .frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(25,33,44)}else{egui::Color32::from_rgb(255,253,247)}).inner_margin(5.))
+            .show(ui,|ui|{
+                surface_style(ui,self.preferences.active.night);
+                ui.spacing_mut().button_padding=egui::vec2(12.,4.);
+                ui.spacing_mut().interact_size.y=28.;
+                ui.horizontal(|ui|{
+                    ui.menu_button("File",|ui|{
+                        if ui.add_enabled(!self.nav_locked(),Button::new("Open Library")).clicked(){destination=Some("Library");ui.close();}
+                        if ui.add_enabled(!self.nav_locked(),Button::new("Local backup and restore")).clicked(){destination=Some("Settings");ui.close();}
+                    });
+                    ui.menu_button("View",|ui|{
+                        if ui.add_enabled(self.preferences.draft.is_none(),Button::new(if self.preferences.active.night {"Day theme"}else{"Night theme"})).clicked(){self.preferences.active.night=!self.preferences.active.night;changed=true;ui.close();}
+                        if ui.add_enabled(self.preferences.draft.is_none() && self.font_size>16.,Button::new("Smaller reading text")).clicked(){self.font_size-=2.;changed=true;}
+                        if ui.add_enabled(self.preferences.draft.is_none() && self.font_size<32.,Button::new("Larger reading text")).clicked(){self.font_size+=2.;changed=true;}
+                        if ui.toggle_value(&mut self.workspace.controls,"Advanced reading tools").clicked(){ui.close();}
+                        if ui.add_enabled(self.destination()=="Read",Button::new(if self.workspace.focus {"Exit focus"}else{"Focus reading"})).clicked(){self.workspace.focus=!self.workspace.focus;ui.close();}
+                    });
+                    ui.menu_button("Study",|ui|{
+                        if ui.add_enabled(self.destination()=="Read",Button::new("Toggle study panel")).clicked(){self.workspace.drawer=!self.workspace.drawer;ui.close();}
+                        for (name,dest) in [("Open Notebook","Notebook"),("Open Prayer Atlas","Prayer Atlas"),("Study documents","Documents")]{
+                            if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){destination=Some(dest);ui.close();}
+                        }
+                    });
+                    ui.menu_button("Preferences",|ui|{
+                        if ui.add_enabled(!self.nav_locked(),Button::new("Open reading settings")).clicked(){destination=Some("Settings");ui.close();}
+                    });
+                    if self.destination()=="Read" {
+                        if let Some(prev)=self.refs.history.last().cloned(){
+                            if ui.button("←").on_hover_text("Back to previous passage").clicked(){self.visit(prev,false);}
+                        }
+                    }
+                });
+            });
+        if changed { self.preferences.active.size=self.font_size; if let Err(e)=self.preferences.persist_active(&self.journal){self.error=Some(format!("Could not save reading settings: {e}"));} }
+        if let Some(name)=destination {self.change_destination(name);}
+    }
+    fn apply_surface(&self, ui: &mut egui::Ui) {
+        surface_style(ui,self.preferences.active.night);
     }
     fn render(&mut self, ui: &mut egui::Ui) {
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::from_rgb(28, 43, 60)).inner_margin(8.)).show(ui, |ui| {
-            ui.style_mut().visuals = egui::Visuals::dark();
-            self.workspace.nav_rail = false;
-            ui.spacing_mut().button_padding = egui::vec2(7., 4.);
-            if self.settings_panel(ui)
-                || self.tags_panel(ui)
-                || self.study_panel(ui)
-                || self.library_panel(ui)
-            {
-                return;
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(30,39,51)}else{egui::Color32::from_rgb(247,243,235)}).inner_margin(0.)).show(ui, |ui| {
+            surface_style(ui,self.preferences.active.night);
+            self.menu_bar(ui);
+            ui.spacing_mut().button_padding=egui::vec2(9.,7.);
+            ui.spacing_mut().interact_size.y=32.;
+            let page=self.destination()!="Read";
+            self.workspace.nav_rail=ui.available_width()>=1080. && (page || (!self.workspace.focus && !self.workspace.desk));
+            if self.workspace.nav_rail {self.primary_navigation(ui);}
+            else if page {
+                let active=self.destination();
+                ui.menu_button(format!("Navigate: {active}"),|ui|{
+                    for name in ["Read","Notebook","Prayer Atlas","Library","Settings","Documents"]{
+                        if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){self.change_destination(name);ui.close();}
+                    }
+                });
             }
-            if self.atlas.panel(ui, &self.current, &self.catalog) {
-                if let Some(target) = self.atlas.take_jump() {
-                    self.atlas = prayer::Atlas::default();
-                    self.navigate(target);
-                }
-                return;
-            }
-            if self.documents_panel(ui) || self.desk(ui) {
-                return;
-            }
-            self.workspace.nav_rail = ui.available_width() >= 1080. && !self.workspace.focus;
-            if self.workspace.nav_rail { self.primary_navigation(ui); }
+            if self.destination()!="Read" {self.content_page(ui);return;}
+            if self.desk(ui) {return;}
+            ui.add_space(8.);
             let compact = ui.available_width() < 740.;
             ui.horizontal_wrapped(|ui| {
                 self.query_controls(ui, compact);
                 ui.separator();
-                ui.label("Edition");
-                ui.strong(&self.current.edition);
-                let asv = ui.button("Read ASV").clicked();
-                let web = ui.button("Read WEB").clicked();
-                ui.toggle_value(&mut self.files, "Add translation");
+                let (mut asv,mut web)=(false,false);
+                if self.workspace.nav_rail {
+                    ui.menu_button(format!("Edition: {}",self.current.edition), |ui| {
+                        if ui.button("Read ASV").clicked(){asv=true;ui.close();}
+                        if ui.button("Read WEB").clicked(){web=true;ui.close();}
+                    });
+                    ui.toggle_value(&mut self.workspace.drawer,"Study panel");
+                } else {
+                    ui.label("Edition");ui.strong(&self.current.edition);
+                    asv=ui.button("Read ASV").clicked();web=ui.button("Read WEB").clicked();
+                }
+                if !self.workspace.nav_rail || self.workspace.controls { ui.toggle_value(&mut self.files,"Add translation"); }
                 let mut import = false;
                 let mut demo = false;
-                if self.files {
+                if self.files && (!self.workspace.nav_rail || self.workspace.controls) {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.source)
                             .hint_text("Translation .tsv path")
@@ -359,12 +462,49 @@ impl Reader {
             }
             ui.separator();
             self.query_results(ui, compact);
-            ui.separator();
-            self.references(ui);
+            if !self.workspace.nav_rail || self.workspace.controls {
+                ui.separator();
+                self.references(ui);
+            }
             self.inspect(ui);
             self.chapter_view(ui);
         });
     }
+}
+
+fn surface_style(ui:&mut egui::Ui, night:bool) {
+    let c=egui::Color32::from_rgb;
+    let mut v=if night {egui::Visuals::dark()} else {egui::Visuals::light()};
+    let (paper,card,ink,muted,border,accent,hover,selected)=if night{
+        (c(30,39,51),c(41,52,65),c(239,235,226),c(186,194,200),c(83,97,110),c(225,190,126),c(58,72,85),c(76,64,43))
+    }else{
+        (c(247,243,235),c(255,253,247),c(47,43,37),c(93,83,69),c(209,199,181),c(122,77,27),c(239,229,208),c(231,210,166))
+    };
+    v.panel_fill=paper;v.window_fill=card;v.extreme_bg_color=card;v.faint_bg_color=card;
+    v.override_text_color=Some(ink);
+    v.widgets.noninteractive.fg_stroke.color=muted;
+    v.widgets.noninteractive.bg_stroke=egui::Stroke::new(1.,border);
+    v.widgets.noninteractive.bg_fill=paper;
+    for w in [&mut v.widgets.inactive,&mut v.widgets.hovered,&mut v.widgets.active,&mut v.widgets.open]{
+        w.fg_stroke=egui::Stroke::new(1.,ink);w.bg_stroke=egui::Stroke::new(1.,border);w.bg_fill=card;w.weak_bg_fill=card;
+        w.corner_radius=egui::CornerRadius::same(6);
+    }
+    v.widgets.hovered.bg_fill=hover;v.widgets.hovered.weak_bg_fill=hover;
+    v.widgets.active.bg_fill=selected;v.widgets.active.weak_bg_fill=selected;
+    v.selection.bg_fill=selected;v.selection.stroke=egui::Stroke::new(1.,ink);
+    v.hyperlink_color=accent;
+    ui.style_mut().visuals=v;
+    let style=ui.style_mut();
+    style.spacing.item_spacing=egui::vec2(9.,9.);
+    style.spacing.button_padding=egui::vec2(11.,7.);
+    style.spacing.interact_size.y=32.;
+    style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(15.));
+    style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(15.));
+    style.text_styles.insert(egui::TextStyle::Small,egui::FontId::proportional(13.));
+}
+fn surface_card(ui:&egui::Ui)->egui::Frame {
+    egui::Frame::new().fill(ui.visuals().window_fill()).stroke(egui::Stroke::new(1.,ui.visuals().widgets.noninteractive.bg_stroke.color))
+        .inner_margin(16.).corner_radius(8.)
 }
 
 // Reader is replaced on edition changes. The session owns the lock across them.
@@ -524,7 +664,7 @@ fn import_search_click_and_resume() {
                 _ => None,
             })
             .or_else(|| {
-                let alias = match label { "Imports" => "Library", "Bookmarks and notes" => "Notebook", _ => return None };
+                let alias = match label { "Imports" => "Library", "Bookmarks and notes" => "Notebook", "Compare / size" => "Study tools", "Inspect" => "Study panel", "Word study" => "Word", "Links" => "References", _ => return None };
                 output.shapes.iter().find_map(|shape| match &shape.shape {
                     egui::Shape::Text(t) if t.galley.text() == alias => Some(t.pos+t.galley.size()*0.5), _=>None,
                 })
@@ -628,6 +768,7 @@ fn import_search_click_and_resume() {
     assert_eq!(reader.current.edition, "Workshop");
     assert_eq!(reader.refs.links.len(), 2);
     click(&mut reader, "Imports");
+    click(&mut reader, "References");
     click(&mut reader, "Reload links Workshop");
     assert_eq!(reader.refs.links.len(), 2);
     click(&mut reader, "Bookmarks and notes");
@@ -685,6 +826,7 @@ fn import_search_click_and_resume() {
         0,
         concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/commentary.tsv"),
     );
+    click(&mut reader, "Study resources");
     click(&mut reader, "Load commentary");
     reader.modules.fixture_path(
         1,
@@ -712,7 +854,7 @@ fn import_search_click_and_resume() {
     click(&mut reader, "Return to reader");
     wide.set(true);
     if !reader.workspace.controls {
-        click(&mut reader, "Compare / size");
+        if wide.get() { click(&mut reader, "View"); click(&mut reader, "Advanced reading tools"); } else {click(&mut reader, "Compare / size");}
     }
     click(&mut reader, "Study workspace");
     click(&mut reader, "Edited synthetic note");
@@ -729,6 +871,7 @@ fn import_search_click_and_resume() {
     click(&mut reader, "Close workspace");
     wide.set(false);
     click(&mut reader, "Imports");
+    click(&mut reader, "Study resources");
     click(&mut reader, "Browse commentary");
     click(&mut reader, "Find a reference or comment");
     let mut filter = RawInput::default();
@@ -744,6 +887,7 @@ fn import_search_click_and_resume() {
     assert_eq!(reader.current, saved);
     click(&mut reader, "Imports");
     let position = std::fs::read(&journal).unwrap();
+    click(&mut reader, "Study resources");
     click(&mut reader, "Open glossary");
     click(&mut reader, "A lightweight frame");
     click(&mut reader, "Back to reader");
@@ -761,8 +905,10 @@ fn import_search_click_and_resume() {
     let study_path = journal.with_extension("state.study");
     let snapshot = std::fs::read(&study_path).unwrap();
     click(&mut reader, "Imports");
+    click(&mut reader, "References");
     click(&mut reader, "Forget links Workshop");
     assert!(reader.refs.links.is_empty());
+    click(&mut reader, "Local imports");
     click(&mut reader, "Forget edition Workshop");
     assert_eq!(reader.current.edition, "ASV");
     assert_eq!(
@@ -780,6 +926,7 @@ fn import_search_click_and_resume() {
     assert_eq!(snapshot, std::fs::read(&study_path).unwrap());
     click(&mut reader, "Read WEB");
     click(&mut reader, "Imports");
+    click(&mut reader, "Local imports");
     click(&mut reader, "Open Workshop");
     assert_eq!(reader.current, saved);
     std::fs::remove_file(study_path).unwrap();
@@ -797,7 +944,7 @@ fn import_search_click_and_resume() {
     assert_eq!(reader.results.as_ref().unwrap().len(), 12);
     click(&mut reader, "Clear");
     if !reader.files {
-        click(&mut reader, "Compare / size");
+        if wide.get() { click(&mut reader, "View"); click(&mut reader, "Advanced reading tools"); } else {click(&mut reader, "Compare / size");}
     }
     click(&mut reader, "WEB");
     assert_eq!(
@@ -814,7 +961,7 @@ fn import_search_click_and_resume() {
     );
     wide.set(true);
     if !reader.workspace.controls {
-        click(&mut reader, "Compare / size");
+        if wide.get() { click(&mut reader, "View"); click(&mut reader, "Advanced reading tools"); } else {click(&mut reader, "Compare / size");}
     }
     click(&mut reader, "Study workspace");
     assert!(Reader::startup(journal.clone()).unwrap().workspace.desk);
@@ -836,7 +983,7 @@ fn import_search_click_and_resume() {
     click(&mut reader, "G3056 |");
     click(&mut reader, "Word study");
     click(&mut reader, "\u{05dd}\u{05d9}\u{05d4}\u{05dc}\u{05d0}");
-    click(&mut reader, "H0430G |");
+    click(&mut reader, "H0430G ·");
     click(&mut reader, "Next hit Gen.1.2#10");
     assert_eq!(reader.current.verse, 2);
     assert!(reader.workspace.words.selected.is_some());
@@ -929,12 +1076,18 @@ fn first_launch_layout_and_shortcuts() {
                         "Notebook",
                         "Library",
                         "Read WEB",
+                        "Edition: ASV",
                         "Search",
                         "Go to verse",
                         "Cross-references",
                         "Later chapter",
                         "Compare / size",
+                        "View",
+                        "File",
+                        "Study",
+                        "Preferences",
                         "Inspect",
+                        "Study panel",
                         "Genesis 1:1",
                     ]
                     .contains(&text)
@@ -956,8 +1109,10 @@ fn first_launch_layout_and_shortcuts() {
                 }
             }
         }
-        assert_eq!(seen.len(), 10, "{seen:?}");
-        if width >= 1080. { assert!(seen.iter().any(|s| s=="Notebook") && seen.iter().any(|s| s=="Library")); }
+        if width >= 1080. {
+            for name in ["Notebook","Library","Edition: ASV","View","File","Study","Preferences","Study panel","Go to verse","Search","Later chapter","Genesis 1:1"] { assert!(seen.iter().any(|s|s==name),"Missing {name}: {seen:?}"); }
+            assert!(!seen.iter().any(|s|s=="Cross-references" || s=="Compare / size"),"Advanced tools exposed at first launch");
+        } else { assert_eq!(seen.len(),14,"{seen:?}"); }
         assert!(first_token,"First visible verse word must be rendered");
         output.drop_without_applying_deltas();
         for (k, ch, v) in [
@@ -1162,7 +1317,7 @@ fn test_clicks(ctx: egui::Context, wide: std::cell::Cell<bool>) -> impl Fn(&mut 
                 _ => None,
             })
             .or_else(|| {
-                let alias = match label { "Imports" => "Library", "Bookmarks and notes" => "Notebook", _ => return None };
+                let alias = match label { "Imports" => "Library", "Bookmarks and notes" => "Notebook", "Compare / size" => "Study tools", "Inspect" => "Study panel", "Word study" => "Word", "Links" => "References", _ => return None };
                 output.shapes.iter().find_map(|shape| match &shape.shape {
                     egui::Shape::Text(t) if t.galley.text() == alias => Some(t.pos+t.galley.size()*0.5), _=>None,
                 })

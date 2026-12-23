@@ -106,10 +106,15 @@ impl Editor {
                     self.end.clear();
                 }
             });
-            ui.label(&self.notice);
+            ui.label(RichText::new("PRIVATE STUDY").size(12.).strong().color(ui.visuals().hyperlink_color));
+            ui.label(RichText::new("Study documents").size(28.).strong());
+            ui.label("Prepare and save sermons, devotionals and study notes on this device.");
+            if !self.notice.is_empty(){ui.label(&self.notice);}
             if self.blocked {
                 return;
             }
+            ui.separator();
+            ui.label(RichText::new("Find a document").size(15.).strong());
             ui.add(
                 egui::TextEdit::singleline(&mut self.search)
                     .hint_text("Search title, type, text or citation"),
@@ -163,9 +168,7 @@ impl Editor {
                     Err(e) => self.notice = e.to_string(),
                 }
             }
-            if self.dirty() {
-                ui.label("Unsaved");
-            }
+            ui.label(if self.dirty(){"Unsaved"}else{"Saved locally"});
         });
         if ui
             .button(if self.dirty() {
@@ -190,6 +193,7 @@ impl Editor {
         egui::ScrollArea::vertical()
             .id_salt(("editor", d.id))
             .show(ui, |ui| {
+                ui.label(RichText::new("Document title").size(20.).strong());
                 ui.add(
                     egui::TextEdit::singleline(&mut d.title)
                         .hint_text("Document title")
@@ -202,6 +206,7 @@ impl Editor {
                     }
                 });
                 ui.separator();
+                ui.label(RichText::new("Scripture").size(18.).strong());
                 ui.label(format!(
                     "{} {}:{} ({})",
                     p.book, p.chapter, p.verse, p.edition

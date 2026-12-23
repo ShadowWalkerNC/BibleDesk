@@ -17,6 +17,8 @@ pub(super) struct Library {
     saved: Settings,
     pub(super) visible: bool,
     show_provenance: bool,
+    import_path: String,
+    tab: usize,
     blocked: Option<String>,
 }
 
@@ -306,73 +308,156 @@ impl Reader {
         if ui.button("Return to reader").clicked() {
             self.library.visible = false;
         }
-        ui.heading(format!("Imports  |  Reading {}", self.current.edition));
-        ui.label("Translation labels do not establish redistribution rights. Imported TSV files stay local.");
-        if ui.button("Translation source and rights").clicked() {
-            self.library.show_provenance = !self.library.show_provenance;
-        }
-        if self.library.show_provenance {
-            for line in self.translation_details() { ui.label(line); }
-        }
-        ui.label(
-            "Forget removes only the registration. Your files, notes and bookmarks stay on disk.",
-        );
+        ui.add_space(8.);
+        ui.label(egui::RichText::new("Library").size(27.).strong());
+        ui.label(egui::RichText::new("Manage the translations and study resources kept on this device.").size(15.));
+        ui.add_space(10.);
         if let Some(msg) = self.library.blocked.as_ref().or(self.error.as_ref()) {
             ui.colored_label(ui.visuals().error_fg_color, msg);
         }
+        let gold = if ui.visuals().dark_mode {
+            egui::Color32::from_rgb(225, 190, 126)
+        } else {
+            egui::Color32::from_rgb(125, 83, 40)
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.library.tab, 0, "Translations");
+            ui.selectable_value(&mut self.library.tab, 3, "Local imports");
+            ui.selectable_value(&mut self.library.tab, 1, "Study resources");
+            ui.selectable_value(&mut self.library.tab, 2, "References");
+        });
+        ui.separator();
         let mut action = None;
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            self.resource_actions(ui);
-            self.modules
-                .library(ui, &self.catalog, &self.current.edition);
-            for (links, items) in [
-                (false, &self.library.saved.editions),
-                (true, &self.library.saved.collections),
-            ] {
-                ui.heading(if links {
-                    "Reference collections"
-                } else {
-                    "Imported editions"
-                });
-                if items.is_empty() {
-                    ui.weak("None registered");
+        let mut import = false;
+        egui::ScrollArea::vertical().id_salt(("library",self.library.tab)).auto_shrink([false, false]).show(ui, |ui| {
+            if self.library.tab == 0 {
+            ui.label(egui::RichText::new("BIBLE TRANSLATIONS").size(13.).color(gold).strong());
+            ui.label(egui::RichText::new("Installed editions").size(21.).strong());
+            ui.add_space(5.);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Translation source and rights").clicked() {
+                    self.library.show_provenance = !self.library.show_provenance;
                 }
-                for (id, path) in items {
-                    ui.separator();
-                    ui.strong(id);
-                    ui.label(path);
-                    if !links { ui.weak("Private local import. Open to inspect the loaded file hash and rights status."); }
-                    if !Path::new(path).is_file() {
-                        ui.colored_label(
-                            ui.visuals().error_fg_color,
-                            "Unavailable. Restore this file or reimport it.",
-                        );
+                ui.weak(format!("Current translation: {}", self.current.edition));
+            });
+            if self.library.show_provenance {
+                surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                    for line in self.translation_details() { ui.label(line); }
+                });
+            }
+            for (id, title, detail) in [
+                ("ASV", "American Standard Version", "1901 · Historical English translation"),
+                ("WEB", "World English Bible", "Modern English · Public-domain translation"),
+            ] {
+                surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(id).size(18.).color(gold).strong());
+                        ui.label(egui::RichText::new(title).size(16.).strong());
+                        ui.label(egui::RichText::new(if self.current.edition == id { "READING" } else { "INSTALLED" }).size(11.).color(gold).strong());
+                    });
+                    ui.label(detail);
+                    match bundled::provenance(id) {
+                        Ok(p) => { ui.weak(format!("{} readable verses • Offline • Bundled source", p.verses)); }
+                        Err(_) => { ui.colored_label(ui.visuals().error_fg_color, "Source metadata unavailable"); }
                     }
-                    ui.horizontal(|ui| {
-                        if ui
-                            .button(if links {
-                                format!("Reload links {id}")
-                            } else {
-                                format!("Open {id}")
-                            })
-                            .clicked()
-                        {
-                            action = Some((id.clone(), path.clone(), links, false));
+                    if ui.add_enabled(self.current.edition != id, egui::Button::new(format!("Read {id}"))).clicked() {
+                        action = Some((id.to_owned(), id.to_owned(), false, false));
+                    }
+                });
+                ui.add_space(5.);
+            }
+            }
+            if self.library.tab == 3 {
+            ui.add_space(6.);
+            ui.label(egui::RichText::new("YOUR TRANSLATIONS").size(13.).color(gold).strong());
+            ui.label(egui::RichText::new("Local imports").size(21.).strong());
+            ui.label("Add a licensed TSV that you already own. This does not establish redistribution rights.");
+            if self.library.saved.editions.is_empty() {
+                ui.weak("No local translations registered.");
+            }
+            for (id, path) in &self.library.saved.editions {
+                surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(id).size(16.).strong());
+                        ui.weak(if id == &self.current.edition { "READING" } else { "LOCAL FILE" });
+                    });
+                    ui.weak("Private local import. Source edition and rights not independently verified.");
+                    if !Path::new(path).is_file() {
+                        ui.colored_label(ui.visuals().error_fg_color, "Unavailable. Restore this file or reimport it.");
+                    }
+                    egui::CollapsingHeader::new("File location").id_salt(("edition-path",id)).show(ui, |ui| { ui.label(path); });
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(format!("Open {id}")).clicked() {
+                            action = Some((id.clone(), path.clone(), false, false));
                         }
-                        if ui
-                            .button(if links {
-                                format!("Forget links {id}")
-                            } else {
-                                format!("Forget edition {id}")
-                            })
-                            .clicked()
-                        {
-                            action = Some((id.clone(), path.clone(), links, true));
+                        if ui.button(format!("Forget edition {id}")).clicked() {
+                            action = Some((id.clone(), path.clone(), false, true));
                         }
                     });
-                }
+                });
             }
+            surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                ui.label(egui::RichText::new("Import a local translation").strong());
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.library.import_path)
+                        .hint_text("Local translation .tsv path").desired_width(280.));
+                    import = ui.button("Import local translation").clicked();
+                });
+            });
+            ui.add_space(8.);
+            }
+            if self.library.tab == 1 {
+            ui.add_space(6.);
+            ui.label(egui::RichText::new("STUDY TOOLS").size(13.).color(gold).strong());
+            ui.label(egui::RichText::new("Commentaries and glossary").size(21.).strong());
+            ui.label("Commentary is edition-specific; glossaries can be shared across editions.");
+            surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                self.resource_actions(ui);
+                self.modules.library(ui, &self.catalog, &self.current.edition);
+            });
+            }
+            if self.library.tab == 2 {
+            ui.add_space(6.);
+            ui.label(egui::RichText::new("Reference collections").size(21.).strong());
+            ui.label("Manage local cross-reference collections for each translation.");
+            if self.library.saved.collections.is_empty() { ui.weak("No local reference collections registered."); }
+            for (id, path) in &self.library.saved.collections {
+                surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                    ui.label(egui::RichText::new(id).size(16.).strong());
+                    if !Path::new(path).is_file() {
+                        ui.colored_label(ui.visuals().error_fg_color, "Unavailable. Restore this file or reimport it.");
+                    }
+                    egui::CollapsingHeader::new("File location").id_salt(("collection-path",id)).show(ui, |ui| { ui.label(path); });
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(format!("Reload links {id}")).clicked() {
+                            action = Some((id.clone(), path.clone(), true, false));
+                        }
+                        if ui.button(format!("Forget links {id}")).clicked() {
+                            action = Some((id.clone(), path.clone(), true, true));
+                        }
+                    });
+                });
+            }
+            }
+            ui.add_space(14.);
+            ui.weak("Forget removes only the registration. Your files, notes and bookmarks stay on disk.");
         });
+        if import {
+            self.error = None;
+            let path = self.library.import_path.trim().trim_matches('"').to_owned();
+            if path.is_empty() {
+                self.error = Some("Choose a local TSV first".into());
+            } else {
+                let result = Self::load(self.journal.clone(), path).and_then(|reader| self.select(reader));
+                if let Err(err) = result { self.error = Some(format!("Could not import. {err}")); }
+            }
+        }
         if let Some((id, path, links, remove)) = action {
             self.error = None;
             let result = if remove {

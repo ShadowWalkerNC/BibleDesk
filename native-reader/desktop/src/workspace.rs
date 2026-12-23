@@ -79,20 +79,30 @@ impl Reader {
             .resizable(true)
             .default_size(305.)
             .size_range(220. ..=(w * 0.37).max(245.))
-            .frame(egui::Frame::new().fill(egui::Color32::from_rgb(20,34,52)).inner_margin(10.))
+            .frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(30,39,51)}else{egui::Color32::from_rgb(255,253,247)}).inner_margin(16.))
             .show(ui, |ui| {
-                if (!self.workspace.desk || self.workspace.drawer) && ui.button("Dismiss").clicked()
-                {
-                    self.workspace.drawer = false;
-                }
+                surface_style(ui,self.preferences.active.night);
+                ui.spacing_mut().item_spacing.y=5.;
+                ui.spacing_mut().button_padding=egui::vec2(8.,4.);
+                ui.spacing_mut().interact_size.y=25.;
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Study panel").size(18.).strong());
+                    if (!self.workspace.desk || self.workspace.drawer) && ui.button("Dismiss").on_hover_text("Close study panel").clicked(){self.workspace.drawer=false;}
+                });
                 if let Some(prev) = self.refs.history.last().cloned() {
-                    if ui.button("Back one passage").clicked() {
-                        self.visit(prev, false);
-                    }
+                    if ui.button("Back one passage").clicked() { self.visit(prev,false); }
                 }
                 let p = &self.current;
                 let anchor = format!("{} {}:{}", p.book, p.chapter, p.verse);
-                ui.heading(format!("{} · {anchor}", p.edition));
+                ui.label(RichText::new(format!("{} · {anchor}",p.edition)).size(15.).strong());
+                if self.workspace.nav_rail && !self.workspace.desk {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i,name) in [(6,"Word"),(1,"References"),(0,"Notes")] { ui.selectable_value(&mut self.workspace.tab,i,name); }
+                    });
+                    ui.collapsing("More study tools", |ui| {
+                        for (i,name) in [(9,"Reading plan"),(11,"Study context"),(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")] { ui.selectable_value(&mut self.workspace.tab,i,name); }
+                    });
+                } else {
                 ui.horizontal_wrapped(|ui| {
                     for (i, name) in [
                         "Notes",
@@ -122,6 +132,7 @@ impl Reader {
                             ui.selectable_value(&mut self.workspace.tab, i, name);
                         }
                     });
+                }
                 }
                 ui.separator();
                 let mut jump = None;
@@ -350,7 +361,8 @@ impl Reader {
         if key(egui::Key::PageDown) && index + 1 < starts.len() {
             jump = Some(first(index + 1).clone());
         }
-        if !self.workspace.focus {
+        let simple_page = self.workspace.nav_rail && !in_desk && !self.workspace.controls;
+        if !self.workspace.focus && !simple_page {
             if !in_desk {
                 let can_open_desk = ui.available_width() >= 850.;
                 ui.horizontal_wrapped(|ui| {
@@ -361,12 +373,11 @@ impl Reader {
                     if can_open_desk && (self.workspace.controls || !matches!(p.edition.as_str(), "ASV" | "WEB")) && ui.button("Study workspace").clicked() {
                         desk = true;
                     }
-                    ui.toggle_value(&mut self.workspace.focus, "Focus");
-                    ui.toggle_value(&mut self.workspace.drawer, "Inspect")
-                        .on_hover_text(
-                            "Ctrl+I | Notes, links and original words. Escape dismisses.",
-                        );
-                    ui.toggle_value(&mut self.workspace.controls, "Compare / size");
+                    ui.toggle_value(&mut self.workspace.focus,"Focus");
+                    if !self.workspace.nav_rail {
+                        ui.toggle_value(&mut self.workspace.drawer,"Inspect").on_hover_text("Ctrl+I | Notes, links and original words. Escape dismisses.");
+                        ui.toggle_value(&mut self.workspace.controls,"Compare / size");
+                    }
                 });
             }
             ui.horizontal_wrapped(|ui| {
@@ -526,7 +537,7 @@ impl Reader {
             .workspace
             .comparison
             .as_ref()
-            .filter(|_| !parallel && !self.workspace.focus)
+            .filter(|_| !parallel && !self.workspace.focus && (!self.workspace.nav_rail || self.workspace.controls || in_desk))
         {
             let id = &c.first().unwrap().address.edition;
             let key = Passage {
@@ -598,8 +609,22 @@ impl Reader {
                     ui.add_space(15.);
                     ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));
                     ui.label(RichText::new(&p.book).size(38.).family(reading_font.clone()).color(ink));
-                    ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(13.).color(ink));
-                    ui.add_space(12.);
+                    ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(15.).color(ink));
+                    ui.add_space(10.);
+                    if simple_page {
+                        ui.separator();
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.add_enabled(index>0,Button::new(RichText::new("Earlier chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index-1).clone());}
+                            ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(15.).strong().color(ink));
+                            if ui.add_enabled(index+1<starts.len(),Button::new(RichText::new("Later chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index+1).clone());}
+                        });
+                        ui.horizontal(|ui| {
+                            if ui.add_enabled(self.catalog.previous(p).is_some(),Button::new(RichText::new("Previous verse").color(ink)).frame(false)).clicked(){jump= self.catalog.previous(p).map(|r|r.address.clone());}
+                            if ui.add_enabled(self.catalog.next(p).is_some(),Button::new(RichText::new("Next verse").color(ink)).frame(false)).clicked(){jump=self.catalog.next(p).map(|r|r.address.clone());}
+                        });
+                        ui.separator();
+                    }
+                    ui.add_space(10.);
                 }
                 let chapter = &rows[starts[index]..end];
                 if self.workspace.flowing && in_desk && !parallel {
@@ -686,7 +711,7 @@ impl Reader {
                             for (position,word) in r.text.split_whitespace().enumerate() {
                                 let mut styled = RichText::new(word).family(family.clone()).size(self.font_size).color(ink);
                                 if let Some(color) = self.study.color(&r.address) { styled = styled.background_color(color).color(egui::Color32::BLACK); }
-                                if self.workspace.words.selected_english_position(&r.address,position) {
+                                if active && self.workspace.words.selected_english_position(&r.address,position) {
                                     styled = styled.background_color(egui::Color32::from_rgb(231,207,151)).color(egui::Color32::from_rgb(49,44,38)).strong();
                                 }
                                 if ui.add(Button::new(styled).frame(false)).on_hover_text("Study this English word in its source-verse context").clicked() {

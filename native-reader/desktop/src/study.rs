@@ -17,7 +17,7 @@ pub(super) struct Study {
     restored: Option<(Passage, String)>,
     search: String,
     bookmarks_only: bool,
-    visible: bool,
+    pub(super) visible: bool,
     unavailable: Option<String>,
 }
 
@@ -102,6 +102,7 @@ impl Study {
     pub(super) fn margin(&self, p: &Passage) -> String {
         self.entry(p).note
     }
+    pub(super) fn nav_dirty(&self,p:&Passage)->bool {self.visible && self.draft!=self.entry(p).note}
     fn entry(&self, p: &Passage) -> Entry {
         self.repository
             .as_ref()
@@ -174,10 +175,10 @@ impl Reader {
         {
             self.study.visible = false;
         }
-        ui.heading(format!(
-            "{} {}:{} ({})",
-            p.book, p.chapter, p.verse, p.edition
-        ));
+        ui.label(RichText::new("PRIVATE NOTEBOOK").size(12.).strong().color(ui.visuals().hyperlink_color));
+        ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(29.).strong());
+        ui.label(RichText::new(format!("Reading {} · Notes, bookmarks and study context",p.edition)).size(15.));
+        ui.separator();
         if self
             .modules
             .study(ui, p, &self.catalog.lookup(p).unwrap().text, dirty)
@@ -192,7 +193,9 @@ impl Reader {
             .id_salt("context")
             .max_height(70.)
             .show(ui, |ui| {
-                ui.label(&self.catalog.lookup(p).unwrap().text);
+                egui::Frame::new().fill(egui::Color32::from_rgb(250,247,237)).inner_margin(12.).show(ui,|ui| {
+                    ui.label(RichText::new(&self.catalog.lookup(p).unwrap().text).size(18.).color(egui::Color32::from_rgb(49,44,38)));
+                });
             });
         ui.horizontal_wrapped(|ui| {
             if ui

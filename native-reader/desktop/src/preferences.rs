@@ -148,7 +148,7 @@ impl Reader {
         };
         let (mut apply, mut cancel) = (false, false);
         ui.horizontal_wrapped(|ui| {
-            ui.heading("Reading settings");
+            ui.label(RichText::new("Reading settings").size(27.).strong());
             apply = ui.button("Apply settings").clicked();
             cancel = ui.button("Cancel").clicked();
             if ui.button("Reset preferences").clicked() {

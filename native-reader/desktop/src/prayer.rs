@@ -15,7 +15,7 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct Atlas {
-    visible: bool,
+    pub(super) visible: bool,
     blocked: bool,
     repository: Option<PrayerRepository>,
     jump: Option<Passage>,
@@ -34,6 +34,7 @@ impl Atlas {
     pub fn open(&mut self, journal: &Path) {
         *self = Self {
             visible: true,
+            map_visible: true,
 
             ..Default::default()
         };
@@ -45,7 +46,7 @@ impl Atlas {
             }
         }
     }
-    fn dirty(&self) -> bool {
+    pub(super) fn dirty(&self) -> bool {
         self.draft.is_some()
             && (!self.entry.trim().is_empty()
                 || self.editing.and_then(|i| self.requests().get(i)) != self.draft.as_ref())
@@ -128,9 +129,11 @@ impl Atlas {
             "{mapped} mapped requests | {unknown} unplaced requests"
         ));
         let width = ui.available_width().max(40.0);
-        let height = (width / 2.0).clamp(110.0, 320.0);
+        let height = (width / 2.0).clamp(100.0, 235.0);
         let (resp, painter) = ui.allocate_painter(egui::vec2(width, height), egui::Sense::click());
-        let rect = resp.rect.shrink(4.0);
+        let inner=resp.rect.shrink(4.0);
+        let map_width=inner.width().min(inner.height()*2.0);
+        let rect=egui::Rect::from_center_size(inner.center(),egui::vec2(map_width,map_width*0.5));
         let project = |lon: f32, lat: f32| {
             egui::pos2(
                 rect.left() + (lon + 180.0) / 360.0 * rect.width(),
@@ -138,7 +141,7 @@ impl Atlas {
             )
         };
         painter.rect_filled(resp.rect, 3.0, ui.visuals().faint_bg_color);
-        let line = egui::Stroke::new(0.8, ui.visuals().weak_text_color());
+        let line = egui::Stroke::new(0.8, ui.visuals().text_color().gamma_multiply(0.90));
         for ring in outlines() {
             for pair in ring.windows(2) {
                 if (pair[1].0 - pair[0].0).abs() <= 180.0 {
@@ -192,24 +195,39 @@ impl Atlas {
         if self.blocked {
             return;
         }
+        ui.label(RichText::new("Find a prayer request").size(15.).strong());
         ui.add(
             egui::TextEdit::singleline(&mut self.query)
                 .hint_text("Search requests, regions, journal or verse")
                 .desired_width(350.),
         );
         ui.horizontal_wrapped(|ui| {
+            ui.label("Status");
             ui.selectable_value(&mut self.answered, None, "All statuses");
             ui.selectable_value(&mut self.answered, Some(false), "Active");
             ui.selectable_value(&mut self.answered, Some(true), "Answered");
         });
         ui.horizontal_wrapped(|ui| {
+            ui.label("Category");
             ui.selectable_value(&mut self.filter, None, "All categories");
             for (i, c) in CATEGORIES.iter().enumerate() {
                 ui.selectable_value(&mut self.filter, Some(i), *c);
             }
         });
-        self.map_panel(ui);
+        ui.add_space(6.);
+        if ui.available_width() >= 650. {
+            ui.columns(2,|cols| {
+                surface_card(&cols[0]).show(&mut cols[0],|ui| {ui.set_min_width((ui.available_width()-32.).max(0.));self.map_panel(ui);});
+                self.request_list(&mut cols[1]);
+            });
+        } else {
+            surface_card(ui).show(ui,|ui| {ui.set_min_width((ui.available_width()-32.).max(0.));self.map_panel(ui);});
+            self.request_list(ui);
+        }
+    }
+    fn request_list(&mut self,ui:&mut egui::Ui) {
         let hits = self.results();
+        ui.label(RichText::new(format!("Prayer requests · {}",hits.len())).size(18.).strong());
         if hits.is_empty() {
             ui.label("No matching requests.");
         }
@@ -254,8 +272,10 @@ impl Atlas {
         if !self.visible {
             return false;
         }
-        ui.heading("Prayer Atlas");
-        ui.small("Private local file, unencrypted. No sharing. Grouped by typed region. Optional offline country map.");
+        ui.label(RichText::new("PRIVATE JOURNAL").size(12.).strong().color(ui.visuals().hyperlink_color));
+        ui.label(RichText::new("Prayer Atlas").size(30.).strong());
+        ui.label("Private local file, unencrypted. No sharing. Grouped by region with optional offline country map.");
+        ui.separator();
         if !self.notice.is_empty() {
             ui.label(&self.notice);
         }
@@ -299,6 +319,8 @@ impl Atlas {
         egui::ScrollArea::vertical()
             .id_salt(("request", self.editing))
             .show(ui, |ui| {
+                ui.label(RichText::new("Request details").size(20.).strong());
+                ui.label("Name");
                 ui.add(
                     egui::TextEdit::singleline(&mut r.name)
                         .hint_text("Request name")
@@ -309,6 +331,7 @@ impl Atlas {
                         ui.selectable_value(&mut r.category, i, *c);
                     }
                 });
+                ui.label("Country or region (optional)");
                 ui.add(
                     egui::TextEdit::singleline(&mut r.region)
                         .hint_text("Country name/code or broad region (optional)")
@@ -455,7 +478,7 @@ fn prayer_atlas_offline_map_workflow() {
         draft.category = category;
         click(&mut r, "Save request");
     }
-    click(&mut r, "World map (offline)");
+    if !r.atlas.map_visible {click(&mut r, "World map (offline)");}
     assert!(r.atlas.map_visible);
     assert_eq!(r.atlas.results().len(), 3);
     r.atlas.map_filter = prayer_map::Filter::Country("CAN");
