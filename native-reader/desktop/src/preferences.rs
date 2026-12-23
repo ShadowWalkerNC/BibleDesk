@@ -57,8 +57,10 @@ fn family(mono: bool) -> egui::FontFamily {
     }
 }
 impl Options {
-    pub fn reading(&self) -> egui::FontFamily {
-        family(self.mono)
+    pub fn reading(&self, ctx: &egui::Context) -> egui::FontFamily {
+        if self.mono { return egui::FontFamily::Monospace; }
+        let serif=egui::FontFamily::Name("reading-serif".into());
+        if ctx.fonts(|fonts| fonts.families().contains(&serif)) { serif } else { egui::FontFamily::Proportional }
     }
     pub fn note_font(&self) -> egui::FontId {
         egui::FontId::new(self.editor, family(self.editor_mono))
@@ -200,9 +202,9 @@ impl Reader {
             let paper=if d.night{egui::Color32::from_rgb(32,36,41)}else{egui::Color32::from_rgb(250,247,237)};
             egui::Frame::new().fill(paper).inner_margin(8.).show(ui,|ui|{
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Reading preview").size(d.size).family(d.reading()).color(ink));
+                ui.label(RichText::new("Reading preview").size(d.size).family(d.reading(ui.ctx())).color(ink));
                 ui.add_space(d.space);
-                ui.label(RichText::new(self.catalog.lookup(&self.current).unwrap().text.chars().take(90).collect::<String>()).size(d.size).family(d.reading()).color(ink));
+                ui.label(RichText::new(self.catalog.lookup(&self.current).unwrap().text.chars().take(90).collect::<String>()).size(d.size).family(d.reading(ui.ctx())).color(ink));
             });
             if show("reading font size spacing theme night paper monospace"){
                 ui.horizontal_wrapped(|ui|{

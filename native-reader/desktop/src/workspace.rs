@@ -26,6 +26,7 @@ pub(super) struct Workspace {
     evidence: evidence::Browser,
     plan: Option<Result<bibledesk_native_reader::reading_plan::ReadingPlanRepository, String>>,
     pub(super) drawer: bool,
+    pub(super) nav_rail: bool,
     pub(super) controls: bool,
     pub(super) words: words::State,
     pub(super) resources: words::resources::Browser,
@@ -56,6 +57,7 @@ impl Workspace {
             evidence: Default::default(),
             plan: None,
             drawer: false,
+            nav_rail: false,
             controls: false,
             words: Default::default(),
             resources: Default::default(),
@@ -75,8 +77,9 @@ impl Reader {
     fn margin_panel(&mut self, ui: &mut egui::Ui, w: f32) {
         egui::Panel::right("margin")
             .resizable(true)
-            .default_size(255.)
-            .size_range(200. ..=(w * 0.32).max(245.))
+            .default_size(305.)
+            .size_range(220. ..=(w * 0.37).max(245.))
+            .frame(egui::Frame::new().fill(egui::Color32::from_rgb(20,34,52)).inner_margin(10.))
             .show(ui, |ui| {
                 if (!self.workspace.desk || self.workspace.drawer) && ui.button("Dismiss").clicked()
                 {
@@ -351,11 +354,9 @@ impl Reader {
             if !in_desk {
                 let can_open_desk = ui.available_width() >= 850.;
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Prayer Atlas").clicked() {
-                        self.atlas.open(&self.journal);
-                    }
-                    if ui.button("Documents").clicked() {
-                        self.documents.open(&self.journal);
+                    if !self.workspace.nav_rail {
+                        if ui.button("Prayer Atlas").clicked() { self.atlas.open(&self.journal); }
+                        if ui.button("Documents").clicked() { self.documents.open(&self.journal); }
                     }
                     if can_open_desk && (self.workspace.controls || !matches!(p.edition.as_str(), "ASV" | "WEB")) && ui.button("Study workspace").clicked() {
                         desk = true;
@@ -589,6 +590,17 @@ impl Reader {
                     ui.style_mut().visuals.selection.stroke.color =
                         egui::Color32::from_rgb(20, 70, 64);
                 }
+                let mut render_body = |ui: &mut egui::Ui| {
+                let reading_font = self.preferences.active.reading(ui.ctx());
+                if !in_desk && !parallel {
+                    let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49,44,38) };
+                    let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
+                    ui.add_space(15.);
+                    ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));
+                    ui.label(RichText::new(&p.book).size(38.).family(reading_font.clone()).color(ink));
+                    ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(13.).color(ink));
+                    ui.add_space(12.);
+                }
                 let chapter = &rows[starts[index]..end];
                 if self.workspace.flowing && in_desk && !parallel {
                     ui.horizontal_wrapped(|ui| {
@@ -598,7 +610,7 @@ impl Reader {
                             let number =
                                 ui.selectable_label(active, format!("v{}", r.address.verse));
                             let mut t = RichText::new(&r.text)
-                                .family(self.preferences.active.reading())
+                                .family(reading_font.clone())
                                 .size(self.font_size);
                             if active {
                                 t = t.strong().underline().color(ui.visuals().hyperlink_color);
@@ -651,7 +663,7 @@ impl Reader {
                             if let Some(other) = row.secondary {
                                 cols[1].add(
                                     egui::Label::new(RichText::new(&other.text)
-                                        .family(self.preferences.active.reading())
+                                        .family(reading_font.clone())
                                         .size(self.font_size)).wrap(),
                                 );
                             }
@@ -662,29 +674,34 @@ impl Reader {
                     if !in_desk && !parallel && matches!(p.edition.as_str(), "ASV" | "WEB") {
                         let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49, 44, 38) };
                         let row_ui = ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = egui::vec2(4., 3.);
+                            ui.spacing_mut().item_spacing = egui::vec2(4., 4.);
                             ui.spacing_mut().button_padding = egui::vec2(1., 1.);
-                            let number = ui.add(Button::new(RichText::new(format!("{}", r.address.verse)).color(ink).strong()).selected(active).frame_when_inactive(false));
+                            let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
+                            let number = ui.add(Button::new(RichText::new(format!("{}", r.address.verse)).size(13.).color(accent).strong()).selected(active).frame_when_inactive(false));
                             if number.clicked() {
                                 self.workspace.drawer = self.preferences.active.inspect;
                                 jump = Some(r.address.clone());
                             }
-                            for word in r.text.split_whitespace() {
-                                let mut styled = RichText::new(word).family(self.preferences.active.reading()).size(self.font_size).color(ink);
-                                if active { styled = styled.strong().underline(); }
+                            let family = self.preferences.active.reading(ui.ctx());
+                            for (position,word) in r.text.split_whitespace().enumerate() {
+                                let mut styled = RichText::new(word).family(family.clone()).size(self.font_size).color(ink);
                                 if let Some(color) = self.study.color(&r.address) { styled = styled.background_color(color).color(egui::Color32::BLACK); }
+                                if self.workspace.words.selected_english_position(&r.address,position) {
+                                    styled = styled.background_color(egui::Color32::from_rgb(231,207,151)).color(egui::Color32::from_rgb(49,44,38)).strong();
+                                }
                                 if ui.add(Button::new(styled).frame(false)).on_hover_text("Study this English word in its source-verse context").clicked() {
                                     jump = Some(r.address.clone());
-                                    word_click = Some(word.to_owned());
+                                    word_click = Some((word.to_owned(),position));
                                 }
                             }
                         });
-                        if active && self.workspace.reveal { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
+                        if active && self.workspace.reveal && r.address.verse != 1 { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
+                        ui.add_space(self.preferences.active.space);
                         if !self.workspace.focus && self.study.annotated(&r.address) { ui.small(format!("Annotation | {}:{}", r.address.chapter, r.address.verse)); }
                         continue;
                     }
                     let text = RichText::new(format!("{}   {}", r.address.verse, r.text))
-                        .family(self.preferences.active.reading())
+                        .family(reading_font.clone())
                         .size(self.font_size);
                     let display = |ui: &mut egui::Ui| {
                         let mut rich = if let Some(color) = self.study.color(&r.address) {
@@ -722,7 +739,7 @@ impl Reader {
                                         .map(|v| v.text.as_str())
                                         .unwrap_or("Verse unavailable"),
                                 )
-                                .family(self.preferences.active.reading())
+                                .family(reading_font.clone())
                                 .size(self.font_size)).wrap(),
                             );
                             response
@@ -746,6 +763,15 @@ impl Reader {
                         response.scroll_to_me(Some(egui::Align::Center));
                     }
                 }
+                };
+                if !in_desk && !parallel {
+                    let available = ui.available_width();
+                    let width = (available - 28.).min(740.).max(1.);
+                    ui.horizontal(|ui| {
+                        ui.add_space(((available - width)/2.).max(0.));
+                        ui.allocate_ui_with_layout(egui::vec2(width,0.),egui::Layout::top_down(egui::Align::LEFT), |ui| { ui.set_width(width); render_body(ui); });
+                    });
+                } else { render_body(ui); }
             });
         self.workspace.reveal = false;
         if desk {
@@ -753,8 +779,8 @@ impl Reader {
         }
         if let Some(a) = jump {
             self.navigate(a);
-            if let Some(word) = word_click {
-                self.workspace.words.choose_english(&self.current, &word);
+            if let Some((word,position)) = word_click {
+                self.workspace.words.choose_english_at(&self.current, &word, position);
                 self.workspace.drawer = true;
                 self.workspace.tab = 6;
             }

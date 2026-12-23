@@ -19,6 +19,7 @@ struct EnglishSelection {
     passage: Passage,
     word: String,
     candidates: Vec<usize>,
+    position: Option<usize>,
 }
 
 fn english_parts(text: &str) -> impl Iterator<Item = &str> {
@@ -42,10 +43,15 @@ fn gloss_candidates(ix: &Index, p: &Passage, word: &str) -> Vec<usize> {
     }).collect()
 }
 impl State {
-    pub(super) fn choose_english(&mut self, p: &Passage, word: &str) {
+    #[cfg(test)]
+    pub(super) fn choose_english(&mut self, p: &Passage, word: &str) { self.choose_english_at(p,word,0); }
+    pub(super) fn selected_english_position(&self,p:&Passage,position:usize)->bool {
+        self.english.as_ref().is_some_and(|s| &s.passage==p && s.position==Some(position))
+    }
+    pub(super) fn choose_english_at(&mut self, p: &Passage, word: &str, position: usize) {
         let candidates = index().map_or_else(Vec::new, |ix| gloss_candidates(ix, p, word));
         let selected = if candidates.len() == 1 { candidates.first().copied() } else { None };
-        *self = State { selected, english: Some(EnglishSelection { passage: p.clone(), word: word.to_owned(), candidates }), ..Default::default() };
+        *self = State { selected, english: Some(EnglishSelection { passage: p.clone(), word: word.to_owned(), candidates, position: Some(position) }), ..Default::default() };
     }
 }
 fn normalized(s: &str) -> String {
@@ -73,8 +79,8 @@ fn display(s: &str) -> String {
     }
 }
 pub(super) fn fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
     if let Ok(bytes) = std::fs::read("C:/Windows/Fonts/times.ttf") {
-        let mut fonts = egui::FontDefinitions::default();
         fonts
             .font_data
             .insert("script".into(), egui::FontData::from_owned(bytes).into());
@@ -83,8 +89,15 @@ pub(super) fn fonts(ctx: &egui::Context) {
             .get_mut(&egui::FontFamily::Proportional)
             .unwrap()
             .push("script".into());
-        ctx.set_fonts(fonts);
     }
+    // Use a locally available reading serif; never bundle or download system fonts.
+    if let Ok(bytes) = std::fs::read("C:/Windows/Fonts/georgia.ttf").or_else(|_| std::fs::read("C:/Windows/Fonts/times.ttf")) {
+        fonts.font_data.insert("reading-serif".into(),egui::FontData::from_owned(bytes).into());
+        let mut family=vec!["reading-serif".into()];
+        family.extend(fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default());
+        fonts.families.insert(egui::FontFamily::Name("reading-serif".into()),family);
+    }
+    ctx.set_fonts(fonts);
 }
 pub(super) fn panel(
     ui: &mut egui::Ui,
@@ -104,14 +117,15 @@ pub(super) fn panel(
         return None;
     }
     let mut jump = None;
-    ui.horizontal_wrapped(|ui| {
+    let anchored = state.english.as_ref().is_some_and(|s| &s.passage==p);
+    if !anchored { ui.horizontal_wrapped(|ui| {
         for b in ["Genesis", "John"] {
             if ui.button(format!("{b} 1:1")).clicked() {
                 jump = Passage::new(b, 1, 1, &p.edition).ok();
                 *state = State::default();
             }
         }
-    });
+    }); }
     let range = ix.range(p);
     let nt = range.start < range.end && ix.address(range.start) >> 24 >= 39;
     if range.is_empty() {
@@ -125,8 +139,16 @@ pub(super) fn panel(
     }
     let english = state.english.clone().filter(|selection| &selection.passage == p);
     if let Some(selection) = &english {
-        ui.heading(format!("English word: {}", selection.word));
-        ui.label("Same-reference STEP gloss candidates. ASV and WEB English words are not aligned to the source tokens.");
+        ui.label(RichText::new("WORD STUDY").size(11.).strong().color(egui::Color32::from_rgb(225,190,126)));
+        ui.label(RichText::new(format!("English word: {}", selection.word)).size(25.).strong());
+        ui.small("Contextual STEP gloss match, not verified English-to-source alignment.");
+        if let Some(i)=state.selected.filter(|i| selection.candidates.contains(i)) {
+            let fields: Vec<_>=ix.line(i).split('\t').collect();
+            let greek=ix.address(i)>>24>=39;
+            let form=fields[1].split(" (").next().unwrap_or(fields[1]);
+            ui.label(RichText::new(display(form)).size(30.));
+            ui.strong(if greek {"Greek source"} else {"Hebrew / Aramaic source"});
+        }
         if selection.candidates.is_empty() {
             ui.label("No exact source gloss match. Use verse context below; no original word inferred.");
         } else if selection.candidates.len() == 1 {

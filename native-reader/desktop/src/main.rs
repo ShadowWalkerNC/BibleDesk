@@ -245,8 +245,40 @@ impl Reader {
             self.navigate(p);
         }
     }
+    fn primary_navigation(&mut self, ui: &mut egui::Ui) {
+        let navy = egui::Color32::from_rgb(20, 34, 52);
+        let gold = egui::Color32::from_rgb(225, 190, 126);
+        let light = egui::Color32::from_rgb(229, 235, 243);
+        egui::Panel::left("main-navigation").resizable(false).exact_size(180.)
+            .frame(egui::Frame::new().fill(navy).inner_margin(12.))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 9.;
+                ui.add_space(9.);
+                ui.label(RichText::new("BibleDesk").size(24.).strong().color(light));
+                ui.label(RichText::new("LOCAL STUDY").size(10.).strong().color(gold));
+                ui.add_space(18.);
+                let dest = |ui: &mut egui::Ui, name: &str, active: bool| {
+                    let button = Button::new(RichText::new(name).size(15.).color(light)).fill(if active { egui::Color32::from_rgb(46, 67, 89) } else { navy });
+                    ui.add_sized([ui.available_width(),36.],button).clicked()
+                };
+                if dest(ui,"Read",true) { self.workspace.drawer=false; self.workspace.reveal(); }
+                if dest(ui,"Notebook",false) { self.show_study(); }
+                if dest(ui,"Prayer Atlas",false) { self.atlas.open(&self.journal); }
+                ui.add_enabled(false,Button::new("Church · preview")).on_hover_text("Church workspace is planned, not available in this local build.");
+                if dest(ui,"Library",false) { self.library.visible=true; }
+                if dest(ui,"Settings",false) { self.preferences.begin(); }
+                ui.separator();
+                if dest(ui,"Documents",false) { self.documents.open(&self.journal); }
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT),|ui| {
+                    ui.label(RichText::new("Your study stays local").size(11.).color(light));
+                    ui.label(RichText::new("PRIVATE WORKSPACE").size(10.).color(gold));
+                });
+            });
+    }
     fn render(&mut self, ui: &mut egui::Ui) {
-        egui::CentralPanel::default().show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::from_rgb(28, 43, 60)).inner_margin(8.)).show(ui, |ui| {
+            ui.style_mut().visuals = egui::Visuals::dark();
+            self.workspace.nav_rail = false;
             ui.spacing_mut().button_padding = egui::vec2(7., 4.);
             if self.settings_panel(ui)
                 || self.tags_panel(ui)
@@ -265,17 +297,14 @@ impl Reader {
             if self.documents_panel(ui) || self.desk(ui) {
                 return;
             }
+            self.workspace.nav_rail = ui.available_width() >= 1080. && !self.workspace.focus;
+            if self.workspace.nav_rail { self.primary_navigation(ui); }
             let compact = ui.available_width() < 740.;
             ui.horizontal_wrapped(|ui| {
                 self.query_controls(ui, compact);
                 ui.separator();
-                ui.label("Translation");
-                ui.strong(match self.current.edition.as_str() {
-                    "ASV" => "American Standard Version (ASV)",
-                    "WEB" => "World English Bible (WEB)",
-                    "demo" => "Fictional demo",
-                    other => other,
-                });
+                ui.label("Edition");
+                ui.strong(&self.current.edition);
                 let asv = ui.button("Read ASV").clicked();
                 let web = ui.button("Read WEB").clicked();
                 ui.toggle_value(&mut self.files, "Add translation");
@@ -290,7 +319,7 @@ impl Reader {
                     import = ui.button("Import").clicked();
                     demo = ui.button("Demo").clicked();
                 }
-                if ui.button("Imports").clicked() {
+                if !self.workspace.nav_rail && ui.button("Imports").clicked() {
                     self.library.visible = true;
                 }
                 if import || demo || asv || web {
@@ -320,11 +349,9 @@ impl Reader {
                     }
                 }
                 ui.separator();
-                if ui.button("Bookmarks and notes").clicked() {
-                    self.show_study();
-                }
-                if ui.button("Settings").clicked() {
-                    self.preferences.begin();
+                if !self.workspace.nav_rail {
+                    if ui.button("Bookmarks and notes").clicked() { self.show_study(); }
+                    if ui.button("Settings").clicked() { self.preferences.begin(); }
                 }
             });
             if let Some(message) = &self.error {
@@ -495,6 +522,12 @@ fn import_search_click_and_resume() {
                     Some(t.pos + t.galley.size() * 0.5)
                 }
                 _ => None,
+            })
+            .or_else(|| {
+                let alias = match label { "Imports" => "Library", "Bookmarks and notes" => "Notebook", _ => return None };
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == alias => Some(t.pos+t.galley.size()*0.5), _=>None,
+                })
             })
             .unwrap_or_else(|| panic!("Missing control {label}"));
         output.drop_without_applying_deltas();
@@ -893,6 +926,8 @@ fn first_launch_layout_and_shortcuts() {
                 if [
                         "Bookmarks and notes",
                         "Imports",
+                        "Notebook",
+                        "Library",
                         "Read WEB",
                         "Search",
                         "Go to verse",
@@ -922,6 +957,7 @@ fn first_launch_layout_and_shortcuts() {
             }
         }
         assert_eq!(seen.len(), 10, "{seen:?}");
+        if width >= 1080. { assert!(seen.iter().any(|s| s=="Notebook") && seen.iter().any(|s| s=="Library")); }
         assert!(first_token,"First visible verse word must be rendered");
         output.drop_without_applying_deltas();
         for (k, ch, v) in [
@@ -1124,6 +1160,12 @@ fn test_clicks(ctx: egui::Context, wide: std::cell::Cell<bool>) -> impl Fn(&mut 
                     Some(t.pos + t.galley.size() * 0.5)
                 }
                 _ => None,
+            })
+            .or_else(|| {
+                let alias = match label { "Imports" => "Library", "Bookmarks and notes" => "Notebook", _ => return None };
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == alias => Some(t.pos+t.galley.size()*0.5), _=>None,
+                })
             })
             .unwrap_or_else(|| panic!("Missing control {label}"));
         output.drop_without_applying_deltas();
