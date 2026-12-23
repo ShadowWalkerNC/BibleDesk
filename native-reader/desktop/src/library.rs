@@ -346,10 +346,11 @@ impl Reader {
                     for line in self.translation_details() { ui.label(line); }
                 });
             }
-            for (id, title, detail) in [
+            let entries = [
                 ("ASV", "American Standard Version", "1901 · Historical English translation"),
                 ("WEB", "World English Bible", "Modern English · Public-domain translation"),
-            ] {
+            ];
+            let mut card=|ui:&mut egui::Ui,(id,title,detail):(&str,&str,&str)|{
                 surface_card(ui).show(ui, |ui| {
                     ui.set_min_width((ui.available_width()-32.).max(0.));
                     ui.horizontal_wrapped(|ui| {
@@ -366,8 +367,9 @@ impl Reader {
                         action = Some((id.to_owned(), id.to_owned(), false, false));
                     }
                 });
-                ui.add_space(5.);
-            }
+            };
+            if ui.available_width()>=620. {ui.columns(2,|cols| {card(&mut cols[0],entries[0]);card(&mut cols[1],entries[1]);});}
+            else {for entry in entries {card(ui,entry);ui.add_space(4.);}}
             }
             if self.library.tab == 3 {
             ui.add_space(6.);

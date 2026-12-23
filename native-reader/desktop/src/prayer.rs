@@ -100,7 +100,7 @@ impl Atlas {
         if !self.map_visible {
             return;
         }
-        ui.small("Country-level aggregate counts only. Labels use exact country names or three-letter codes. Region-only or unknown entries remain unplaced; nothing is sent online.");
+
         let mut selected = self.map_filter.clone();
         egui::ComboBox::from_id_salt("atlas-location-filter")
             .selected_text(selected.label().to_owned())
@@ -129,7 +129,7 @@ impl Atlas {
             "{mapped} mapped requests | {unknown} unplaced requests"
         ));
         let width = ui.available_width().max(40.0);
-        let height = (width / 2.0).clamp(100.0, 235.0);
+        let height = (width / 2.0).min((ui.available_height()-45.).max(90.)).clamp(90.,235.);
         let (resp, painter) = ui.allocate_painter(egui::vec2(width, height), egui::Sense::click());
         let inner=resp.rect.shrink(4.0);
         let map_width=inner.width().min(inner.height()*2.0);
@@ -177,7 +177,7 @@ impl Atlas {
                 self.map_filter = Filter::Country(code);
             }
         }
-        ui.small("Natural Earth v5.1.2, public domain. Generalized de facto boundaries and country label points, not residence coordinates. Tiny countries may be unplaced at this scale.");
+        ui.collapsing("Map sources and privacy",|ui|{ui.label("Natural Earth v5.1.2, public domain. Generalized de facto boundaries and country label points, not residence coordinates. Country aggregate counts only. Exact country names or three-letter codes; region-only, unknown or tiny countries may be unplaced. Nothing is sent online.");});
     }
 
     fn list(&mut self, ui: &mut egui::Ui) {
@@ -195,12 +195,12 @@ impl Atlas {
         if self.blocked {
             return;
         }
-        ui.label(RichText::new("Find a prayer request").size(15.).strong());
-        ui.add(
+        ui.horizontal_wrapped(|ui| { ui.label("Find a prayer request"); ui.add(
             egui::TextEdit::singleline(&mut self.query)
                 .hint_text("Search requests, regions, journal or verse")
-                .desired_width(350.),
+                .desired_width(280.),
         );
+        });
         ui.horizontal_wrapped(|ui| {
             ui.label("Status");
             ui.selectable_value(&mut self.answered, None, "All statuses");
@@ -272,9 +272,8 @@ impl Atlas {
         if !self.visible {
             return false;
         }
-        ui.label(RichText::new("PRIVATE JOURNAL").size(12.).strong().color(ui.visuals().hyperlink_color));
-        ui.label(RichText::new("Prayer Atlas").size(30.).strong());
-        ui.label("Private local file, unencrypted. No sharing. Grouped by region with optional offline country map.");
+        ui.horizontal_wrapped(|ui|{ui.label(RichText::new("Prayer Atlas").size(28.).strong());ui.label(RichText::new("PRIVATE JOURNAL").size(12.).strong().color(ui.visuals().hyperlink_color));});
+        ui.collapsing("About this private journal",|ui|{ui.label("Local file, unencrypted. No sharing. Grouped by region with offline country map.");});
         ui.separator();
         if !self.notice.is_empty() {
             ui.label(&self.notice);

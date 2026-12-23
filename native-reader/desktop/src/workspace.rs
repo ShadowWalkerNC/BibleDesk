@@ -568,8 +568,9 @@ impl Reader {
         // central UI clip may still span it. Bound every reader paint to
         // the remaining allocated reader viewport, not that inherited clip.
         let reader_viewport = ui.available_rect_before_wrap().intersect(ui.clip_rect());
-        egui::ScrollArea::vertical()
-            .id_salt("chapter")
+        let mut chapter_scroll=egui::ScrollArea::vertical().id_salt("chapter");
+        if self.workspace.reveal && !in_desk && p.verse<=4 {chapter_scroll=chapter_scroll.vertical_scroll_offset(0.);}
+        chapter_scroll
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let reader_clip = ui.clip_rect().intersect(reader_viewport);
@@ -606,25 +607,22 @@ impl Reader {
                 if !in_desk && !parallel {
                     let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49,44,38) };
                     let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
-                    ui.add_space(15.);
-                    ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));
-                    ui.label(RichText::new(&p.book).size(38.).family(reading_font.clone()).color(ink));
+                    ui.add_space(8.);
+                    ui.horizontal(|ui| {ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));});
                     ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(15.).color(ink));
-                    ui.add_space(10.);
+                    ui.add_space(3.);
                     if simple_page {
                         ui.separator();
                         ui.horizontal_wrapped(|ui| {
                             if ui.add_enabled(index>0,Button::new(RichText::new("Earlier chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index-1).clone());}
                             ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(15.).strong().color(ink));
                             if ui.add_enabled(index+1<starts.len(),Button::new(RichText::new("Later chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index+1).clone());}
-                        });
-                        ui.horizontal(|ui| {
                             if ui.add_enabled(self.catalog.previous(p).is_some(),Button::new(RichText::new("Previous verse").color(ink)).frame(false)).clicked(){jump= self.catalog.previous(p).map(|r|r.address.clone());}
                             if ui.add_enabled(self.catalog.next(p).is_some(),Button::new(RichText::new("Next verse").color(ink)).frame(false)).clicked(){jump=self.catalog.next(p).map(|r|r.address.clone());}
                         });
                         ui.separator();
                     }
-                    ui.add_space(10.);
+                    ui.add_space(4.);
                 }
                 let chapter = &rows[starts[index]..end];
                 if self.workspace.flowing && in_desk && !parallel {
@@ -699,8 +697,9 @@ impl Reader {
                     if !in_desk && !parallel && matches!(p.edition.as_str(), "ASV" | "WEB") {
                         let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49, 44, 38) };
                         let row_ui = ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = egui::vec2(4., 4.);
-                            ui.spacing_mut().button_padding = egui::vec2(1., 1.);
+                            ui.spacing_mut().item_spacing = egui::vec2(3., 2.);
+                            ui.spacing_mut().button_padding = egui::vec2(1., 0.);
+                            ui.spacing_mut().interact_size.y = self.font_size + 3.;
                             let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
                             let number = ui.add(Button::new(RichText::new(format!("{}", r.address.verse)).size(13.).color(accent).strong()).selected(active).frame_when_inactive(false));
                             if number.clicked() {
@@ -720,8 +719,8 @@ impl Reader {
                                 }
                             }
                         });
-                        if active && self.workspace.reveal && r.address.verse != 1 { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
-                        ui.add_space(self.preferences.active.space);
+                        if active && self.workspace.reveal && r.address.verse > 4 { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
+                        ui.add_space(self.preferences.active.space * 0.5);
                         if !self.workspace.focus && self.study.annotated(&r.address) { ui.small(format!("Annotation | {}:{}", r.address.chapter, r.address.verse)); }
                         continue;
                     }
