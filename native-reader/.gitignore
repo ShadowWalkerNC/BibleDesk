@@ -1,0 +1,14 @@
+/target/
+/desktop/target/
+/graphify-out/
+*.study
+*.library.json
+*.modules.json
+*.highlights.json
+BibleDesk-notes-*.txt
+
+*.prayers.json
+*.prayers.*.tmp
+
+/desktop/step.pack
+/desktop/lexicon.index

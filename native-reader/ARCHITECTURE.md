@@ -1,0 +1,2 @@
+
+The desktop crate's verified STEP index adapter is now shared by the native desktop word panel and loopback binary. The web Word Study route accepts only an available selected ASV/WEB reference and renders bounded escaped public original-language rows and brief lexicon details in plain HTML. No private stores are imported, no external fetches or public/LAN binds added. Web keeps its original Host/Origin and no-store checks. The exact pack hash/build verification remains identical to native desktop.
