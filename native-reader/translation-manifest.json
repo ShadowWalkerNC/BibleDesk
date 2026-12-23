@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "repository_commit": "4817f1ebce852a4901637e7fb2ef5b77560d5c79",
+  "ingestion_commit": "36772b60bb5856b32a930f5ae31c661d94b0fb05",
+  "editions": [
+    {
+      "id": "ASV",
+      "title": "American Standard Version (1901)",
+      "path": "src/data/bibles/asv.json",
+      "sha256": "203D5E9A4C31D20493B0FACEC055765267788904FD8B244024FBC525195B2E00",
+      "bytes": 6441166,
+      "verses": 31086,
+      "repository_blob": "5f4dfa843e4064c506c3449a233e83673eb7ff35",
+      "source_url": "https://raw.githubusercontent.com/scrollmapper/bible_databases/e1b254cef86d0e65b1a5d1a94b8b112d0f296a2c/formats/json/ASV.json",
+      "source_revision": "Verified historical converter revision e1b254cef86d0e65b1a5d1a94b8b112d0f296a2c; exact official edition identity remains unverified.",
+      "license_context": "ASV 1901 identified as public domain in source metadata.",
+      "redistribution_status": "Official edition provenance review remains open; historical converter replay matches bundled bytes."
+    },
+    {
+      "id": "WEB",
+      "title": "World English Bible",
+      "path": "src/data/bibles/web.json",
+      "sha256": "D186F1AFFD7779D7FB129E0F57F6B5FE3F83FB1EEAD98F5C27C619D13BFA520E",
+      "bytes": 6302825,
+      "verses": 31098,
+      "repository_blob": "17668f23c5b408f239f23ea88610ad0fa1504328",
+      "source_url": "https://raw.githubusercontent.com/TehShrike/world-english-bible/68669ba3be9719ae4d1135b19d9e0b6587b7c356/json/{filename}.json",
+      "source_revision": "Verified historical converter revision 68669ba3be9719ae4d1135b19d9e0b6587b7c356; exact official edition identity remains unverified.",
+      "license_context": "Official WEB permits faithful public-domain copies; name is a trademark of eBible.org.",
+      "redistribution_status": "Exact official source edition and fidelity unverified; public redistribution approval not established."
+    }
+  ]
+}

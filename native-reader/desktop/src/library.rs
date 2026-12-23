@@ -1,0 +1,554 @@
+use super::*;
+use bibledesk_native_reader::evidence::LocalRegistration;
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs, io::Write, path::Path};
+
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Settings {
+    active: String,
+    editions: BTreeMap<String, String>,
+    collections: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    evidence: Option<LocalRegistration>,
+}
+#[derive(Default)]
+pub(super) struct Library {
+    saved: Settings,
+    pub(super) visible: bool,
+    show_provenance: bool,
+    blocked: Option<String>,
+}
+
+fn file(journal: &Path) -> PathBuf {
+    let mut name = journal.as_os_str().to_owned();
+    name.push(".library.json");
+    name.into()
+}
+
+pub(super) fn absolute(source: &str) -> io::Result<String> {
+    absolute_kind(source, false)
+}
+
+fn absolute_kind(source: &str, links: bool) -> io::Result<String> {
+    let path = std::path::absolute(source.trim().trim_matches('"'))?;
+    let s = path
+        .to_str()
+        .ok_or_else(|| io::Error::other("Use a Unicode path"))?;
+    if s.replace('/', "\\").starts_with("\\\\")
+        || !path.extension().is_some_and(|e| {
+            e.eq_ignore_ascii_case("tsv") || (links && e.eq_ignore_ascii_case("json"))
+        })
+    {
+        return Err(io::Error::other(if links {
+            "Use a local .tsv or .json links file"
+        } else {
+            "Use a local .tsv file"
+        }));
+    }
+    Ok(s.to_owned())
+}
+
+pub(super) fn write_settings(dest: PathBuf, next: &impl Serialize) -> io::Result<()> {
+    let temp = dest.with_extension(format!("{}.tmp", std::process::id()));
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)?;
+    serde_json::to_writer_pretty(&mut f, &next)?;
+    f.write_all(b"\n")?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(temp, dest)?;
+    Ok(())
+}
+impl Library {
+    pub(crate) fn collection(&self, edition: &str) -> Option<&str> {
+        self.saved.collections.get(edition).map(String::as_str)
+    }
+
+    fn read(journal: &Path) -> io::Result<Settings> {
+        let bytes = match fs::read(file(journal)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Settings::default()),
+            result => result?,
+        };
+        let s: Settings = serde_json::from_slice(&bytes)?;
+        for (path, links) in s
+            .editions
+            .values()
+            .map(|p| (p, false))
+            .chain(s.collections.values().map(|p| (p, true)))
+        {
+            if !Path::new(path).is_absolute() {
+                return Err(io::Error::other("Expected an absolute library path"));
+            }
+            absolute_kind(path, links)?;
+        }
+        if let Some(reg) = &s.evidence {
+            reg.validate().map_err(io::Error::other)?;
+        }
+        Ok(s)
+    }
+    pub(super) fn open(journal: &Path) -> Self {
+        match Self::read(journal) {
+            Ok(saved) => Self {
+                saved,
+                ..Default::default()
+            },
+            Err(e) => Self {
+                blocked: Some(format!(
+                    "Imports settings unreadable. Changes disabled. {e}"
+                )),
+                ..Default::default()
+            },
+        }
+    }
+    fn commit(&mut self, journal: &Path, next: Settings) -> io::Result<()> {
+        if self.blocked.is_some() || Self::read(journal)? != self.saved {
+            return Err(io::Error::other(
+                "Imports changed or unreadable. Reopen the reader.",
+            ));
+        }
+        if next == self.saved {
+            return Ok(());
+        }
+        let dest = file(journal);
+        write_settings(dest, &next)?;
+        self.saved = next;
+        Ok(())
+    }
+    pub(super) fn evidence_registration(&self) -> Result<Option<&LocalRegistration>, String> {
+        if let Some(error) = &self.blocked {
+            return Err(error.clone());
+        }
+        Ok(self.saved.evidence.as_ref())
+    }
+    pub(super) fn set_evidence(
+        &mut self,
+        journal: &Path,
+        registration: Option<LocalRegistration>,
+    ) -> io::Result<()> {
+        if let Some(reg) = &registration {
+            reg.validate().map_err(io::Error::other)?;
+            if let Some(old) = &self.saved.evidence {
+                if old.sha256 != reg.sha256
+                    || old.bytes != reg.bytes
+                    || old.source_records != reg.source_records
+                {
+                    return Err(io::Error::other(
+                        "Forget the prior evidence registration before importing a different collection.",
+                    ));
+                }
+            }
+        }
+        let mut next = self.saved.clone();
+        next.evidence = registration;
+        self.commit(journal, next)
+    }
+    pub(super) fn links(&mut self, journal: &Path, id: &str, source: &str) -> io::Result<()> {
+        let mut next = self.saved.clone();
+        next.collections
+            .insert(id.into(), absolute_kind(source, true)?);
+        self.commit(journal, next)
+    }
+}
+
+impl Reader {
+    pub(super) fn restore_links(&mut self) {
+        if let Some(path) = self.library.saved.collections.get(&self.current.edition) {
+            self.refs.path = path.clone();
+            match references::import(path, &self.catalog) {
+                Ok(links) => self.refs.links = links,
+                Err(e) => {
+                    self.error = Some(format!(
+                        "Links unavailable for {}. Check Imports or reload the local collection. {e}",
+                        self.current.edition
+                    ))
+                }
+            }
+        }
+    }
+    pub(super) fn startup(journal: PathBuf) -> io::Result<Self> {
+        let lib = Library::open(&journal);
+        let preferred = preferences::Options::read(&journal)
+            .unwrap_or_default()
+            .edition;
+        let id = if preferred == "Last used" {
+            &lib.saved.active
+        } else {
+            &preferred
+        };
+        let mut warning = lib.blocked.clone();
+        if let Some(path) = lib.saved.editions.get(id) {
+            match Self::registered(&journal, id, path) {
+                Ok(reader) => return Ok(reader),
+                Err(e) => {
+                    warning = Some(format!(
+                        "{id} unavailable. Open Imports to retry or import the corrected file. {e}"
+                    ))
+                }
+            }
+        }
+        let edition = if matches!(id.as_str(), "ASV" | "WEB") {
+            id.clone()
+        } else {
+            bibledesk_native_reader::resume(&journal, |p| {
+                matches!(p.edition.as_str(), "ASV" | "WEB")
+            })?
+            .map_or_else(|| "ASV".into(), |p| p.edition)
+        };
+        let mut reader = Self::load(journal, edition)?;
+        if warning.is_some() {
+            reader.error = warning;
+        }
+        Ok(reader)
+    }
+    fn registered(journal: &Path, id: &str, path: &str) -> io::Result<Self> {
+        let catalog = workspace::edition(path)?;
+        if catalog.first().unwrap().address.edition != id {
+            return Err(io::Error::other(
+                "File edition ID changed. Restore the original ID.",
+            ));
+        }
+        Self::from_catalog(journal.into(), path.into(), catalog)
+    }
+    pub(super) fn select(&mut self, mut reader: Self) -> io::Result<()> {
+        let id = &reader.current.edition;
+        let mut next = self.library.saved.clone();
+        if !matches!(id.as_str(), "ASV" | "WEB" | "demo") {
+            next.editions.insert(id.clone(), absolute(&reader.source)?);
+        }
+        if id != "demo" {
+            next.active = id.clone();
+        }
+        if self.library.blocked.is_none() {
+            self.library.commit(&self.journal, next)?;
+            reader.library.saved = self.library.saved.clone();
+        } else if !matches!(id.as_str(), "ASV" | "WEB" | "demo") {
+            return Err(io::Error::other(
+                "Imports unavailable. Repair settings before registering imports.",
+            ));
+        }
+        if matches!(id.as_str(), "ASV" | "WEB" | "demo") {
+            reader.source = self.source.clone();
+        }
+        reader.font_size = self.font_size;
+        reader.files = self.files;
+        *self = reader;
+        Ok(())
+    }
+    fn forget(&mut self, id: &str, links: bool) -> io::Result<()> {
+        let mut next = self.library.saved.clone();
+        if links {
+            next.collections.remove(id);
+        } else {
+            next.editions.remove(id);
+            if next.active == id {
+                next.active = "ASV".into();
+            }
+        }
+        self.library.commit(&self.journal, next)?;
+        if self.current.edition == id {
+            if links {
+                self.refs.links.clear();
+                self.refs.path.clear();
+            } else {
+                *self = Self::load(self.journal.clone(), "ASV".into())?;
+            }
+        }
+        Ok(())
+    }
+    fn translation_details(&self) -> Vec<String> {
+        match self.current.edition.as_str() {
+            "ASV" | "WEB" => match bundled::provenance(&self.current.edition) {
+                Ok(p) => vec![
+                    format!("Version label: {}", p.title),
+                    format!("Bundled repository data: {} readable verses; {} bytes", p.verses, p.bytes),
+                    format!("SHA-256: {}", p.sha256),
+                    format!("Repository Git blob: {}", p.repository_blob),
+                    format!("Recorded ingestion source: {}", p.source_url),
+                    format!("Exact source edition/revision: {}", p.source_revision),
+                    p.license_context,
+                    format!("Redistribution status: {}", p.redistribution_status),
+                ],
+                Err(e) => vec![format!("Translation provenance unavailable: {e}")],
+            },
+            "demo" => vec!["Synthetic demo text; not a Bible translation.".into()],
+            id => vec![
+                format!("User-assigned edition ID: {id}"),
+                format!("Local source: {}", self.source),
+                format!("Loaded file SHA-256: {}", self.catalog.imported_sha256().unwrap_or("Unavailable")),
+                "Exact loaded file identity only; source edition and license have not been independently verified.".into(),
+                "Private local import. Original rights remain with the source. Not approved for redistribution.".into(),
+            ],
+        }
+    }
+    pub(super) fn library_panel(&mut self, ui: &mut egui::Ui) -> bool {
+        if !self.library.visible {
+            return false;
+        }
+        if self.resource_browser(ui) {
+            return true;
+        }
+        if ui.button("Return to reader").clicked() {
+            self.library.visible = false;
+        }
+        ui.heading(format!("Imports  |  Reading {}", self.current.edition));
+        ui.label("Translation labels do not establish redistribution rights. Imported TSV files stay local.");
+        if ui.button("Translation source and rights").clicked() {
+            self.library.show_provenance = !self.library.show_provenance;
+        }
+        if self.library.show_provenance {
+            for line in self.translation_details() { ui.label(line); }
+        }
+        ui.label(
+            "Forget removes only the registration. Your files, notes and bookmarks stay on disk.",
+        );
+        if let Some(msg) = self.library.blocked.as_ref().or(self.error.as_ref()) {
+            ui.colored_label(ui.visuals().error_fg_color, msg);
+        }
+        let mut action = None;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            self.resource_actions(ui);
+            self.modules
+                .library(ui, &self.catalog, &self.current.edition);
+            for (links, items) in [
+                (false, &self.library.saved.editions),
+                (true, &self.library.saved.collections),
+            ] {
+                ui.heading(if links {
+                    "Reference collections"
+                } else {
+                    "Imported editions"
+                });
+                if items.is_empty() {
+                    ui.weak("None registered");
+                }
+                for (id, path) in items {
+                    ui.separator();
+                    ui.strong(id);
+                    ui.label(path);
+                    if !links { ui.weak("Private local import. Open to inspect the loaded file hash and rights status."); }
+                    if !Path::new(path).is_file() {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            "Unavailable. Restore this file or reimport it.",
+                        );
+                    }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .button(if links {
+                                format!("Reload links {id}")
+                            } else {
+                                format!("Open {id}")
+                            })
+                            .clicked()
+                        {
+                            action = Some((id.clone(), path.clone(), links, false));
+                        }
+                        if ui
+                            .button(if links {
+                                format!("Forget links {id}")
+                            } else {
+                                format!("Forget edition {id}")
+                            })
+                            .clicked()
+                        {
+                            action = Some((id.clone(), path.clone(), links, true));
+                        }
+                    });
+                }
+            }
+        });
+        if let Some((id, path, links, remove)) = action {
+            self.error = None;
+            let result = if remove {
+                self.forget(&id, links)
+            } else if links {
+                if id != self.current.edition {
+                    Err(io::Error::other("Open the matching edition first"))
+                } else {
+                    self.restore_links();
+                    if self.error.is_none() {
+                        self.library.visible = false;
+                    }
+                    Ok(())
+                }
+            } else {
+                Self::registered(&self.journal, &id, &path).and_then(|r| self.select(r))
+            };
+            if let Err(e) = result {
+                self.error = Some(format!("{id} unavailable. {e}"));
+            }
+        }
+        true
+    }
+}
+
+#[test]
+fn missing_and_changed_sources() {
+    let dir = env::temp_dir().join(format!(
+        "library-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let journal = dir.join("test.state");
+    let input = dir.join("local.tsv");
+    let links = dir.join("refs.tsv");
+    let fixture = include_str!("../../tests/workshop.tsv");
+    fs::write(&input, fixture).unwrap();
+    fs::write(&links, include_str!("../../tests/links.tsv")).unwrap();
+    let mut r = Reader::open(journal.clone()).unwrap();
+    r.select(Reader::load(journal.clone(), input.to_str().unwrap().into()).unwrap())
+        .unwrap();
+    r.library
+        .links(&journal, "Workshop", links.to_str().unwrap())
+        .unwrap();
+    let expected = Passage::new("Notebook", 1, 3, "Workshop").unwrap();
+    r.navigate(expected.clone());
+    let before = fs::read(file(&journal)).unwrap();
+    fs::remove_file(&input).unwrap();
+    let fallback = Reader::startup(journal.clone()).unwrap();
+    assert_eq!(fallback.current.edition, "ASV");
+    assert!(fallback.error.unwrap().contains("unavailable"));
+    fs::write(&input, fixture.replace("Workshop", "Other")).unwrap();
+    assert!(
+        Reader::startup(journal.clone())
+            .unwrap()
+            .error
+            .unwrap()
+            .contains("ID changed")
+    );
+    fs::write(&input, fixture).unwrap();
+    fs::write(&links, "bad header").unwrap();
+    let restored = Reader::startup(journal.clone()).unwrap();
+    assert_eq!(restored.current, expected);
+    assert!(restored.error.unwrap().contains("Links unavailable"));
+    fs::write(&links, include_str!("../../tests/links.tsv")).unwrap();
+    assert_eq!(
+        Reader::startup(journal.clone()).unwrap().refs.links.len(),
+        2
+    );
+    assert_eq!(before, fs::read(file(&journal)).unwrap());
+    for p in [file(&journal), journal, input, links] {
+        fs::remove_file(p).unwrap();
+    }
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+#[ignore = "explicit trusted local Darby review fixture required"]
+fn local_third_translation_import_compare_restart() {
+    let source = env::var("BD_DARBY_LOCAL").expect("Set trusted local fixture");
+    let root = env::temp_dir().join(format!(
+        "bd-darby-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&root).unwrap();
+    let journal = root.join("fixture.state");
+    let click = test_clicks(egui::Context::default(), std::cell::Cell::new(true));
+    let mut r = Reader::startup(journal.clone()).unwrap();
+    click(&mut r, "Add translation");
+    r.source = source.clone();
+    click(&mut r, "Import");
+    assert_eq!(r.current.edition, "Darby", "{:?}", r.error);
+    assert_eq!(r.catalog.readings().len(), 31099);
+    let book_count = r
+        .catalog
+        .readings()
+        .iter()
+        .map(|x| &x.address.book)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    assert_eq!(book_count, 66);
+    r.query = "light".into();
+    click(&mut r, "Search");
+    let hits = r.results.as_ref().unwrap();
+    assert!(!hits.is_empty() && hits.iter().all(|p| p.edition == "Darby"));
+    click(&mut r, "Clear");
+    r.query = "Acts 8:37".into();
+    click(&mut r, "Go to verse");
+    assert!(r.error.is_some());
+    r.query = "Romans 16:27".into();
+    click(&mut r, "Go to verse");
+    let p = Passage::new("Romans", 16, 27, "Darby").unwrap();
+    assert_eq!(r.current, p);
+    click(&mut r, "WEB");
+    let compare = r.workspace.comparison.as_ref().expect("Compare WEB");
+    assert_eq!(compare.first().unwrap().address.edition, "WEB");
+    assert!(
+        compare
+            .lookup(&Passage::new("Romans", 16, 27, "WEB").unwrap())
+            .is_none()
+    );
+    let chapter = bibledesk_native_reader::reference::chapter_alignment(
+        &r.catalog, compare, &p.book, p.chapter,
+    );
+    assert!(
+        chapter
+            .iter()
+            .any(|row| row.number == 27 && row.primary.is_some() && row.secondary.is_none())
+    );
+    drop(r);
+    let mut r = Reader::startup(journal.clone()).unwrap();
+    assert_eq!(r.current, p);
+    assert_eq!(
+        r.workspace
+            .comparison
+            .as_ref()
+            .unwrap()
+            .first()
+            .unwrap()
+            .address
+            .edition,
+        "WEB"
+    );
+    click(&mut r, "Read ASV");
+    assert_eq!(r.current.edition, "ASV");
+    click(&mut r, "Imports");
+    click(&mut r, "Open Darby");
+    assert_eq!(r.current, p);
+    eprintln!(
+        "Private local Darby third-edition import: 66 books, 31,099 verses; search, exact missing Acts8:37, Darby-only Rom16:27 versus WEB, restart, library switch/return confirmed."
+    );
+}
+
+#[test]
+fn imported_translation_provenance_is_exact_and_private() {
+    use sha2::{Digest, Sha256};
+    let dir = env::temp_dir().join(format!("bd-provenance-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&dir).unwrap();
+    let journal = dir.join("profile.state");
+    let source = dir.join("workshop.tsv");
+    let bytes = include_str!("../../tests/workshop.tsv");
+    fs::write(&source, bytes).unwrap();
+    let mut r = Reader::startup(journal.clone()).unwrap();
+    assert!(r.translation_details().join(" ").contains("Verified historical converter revision"));
+    r.select(Reader::load(journal.clone(), source.to_str().unwrap().to_owned()).unwrap()).unwrap();
+    let expected = format!("{:X}", Sha256::digest(bytes.as_bytes()));
+    assert_eq!(r.catalog.imported_sha256(), Some(expected.as_str()));
+    assert!(r.translation_details().join(" ").contains(&expected));
+    assert!(r.translation_details().join(" ").contains("Not approved for redistribution"));
+    r.library.visible = true;
+    let ctx = egui::Context::default();
+    let frame = |r: &mut Reader| ctx.run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200., 800.))), ..Default::default() }, |ui| r.render(ui));
+    let click = test_clicks(ctx.clone(), std::cell::Cell::new(true));
+    click(&mut r, "Translation source and rights");
+    assert!(r.library.show_provenance);
+    let output = frame(&mut r);
+    let visible = output.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.galley.text().to_owned()), _ => None }).collect::<Vec<_>>().join(" ");
+    assert!(visible.contains(&expected), "Loaded file identity should be visibly rendered after expanding the source details");
+    output.drop_without_applying_deltas();
+    fs::write(&source, bytes.replace("Blue", "Red")).unwrap();
+    let reopened = Reader::startup(journal.clone()).unwrap();
+    assert_ne!(reopened.catalog.imported_sha256(), Some(expected.as_str()));
+    assert!(reopened.translation_details().join(" ").contains("Private local import"));
+}

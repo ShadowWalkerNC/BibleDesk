@@ -1,0 +1,987 @@
+use super::*;
+mod context;
+mod evidence;
+
+pub(super) fn edition(source: &str) -> io::Result<Catalog> {
+    match source {
+        "" => Ok(Catalog::demo()),
+        "ASV" | "WEB" => super::bundled::edition(source),
+        _ => {
+            let c = Catalog::import(std::path::Path::new(source))?;
+            if matches!(c.first().unwrap().address.edition.as_str(), "ASV" | "WEB") {
+                return Err(io::Error::other(
+                    "ASV and WEB are reserved for bundled editions. Give the TSV a unique edition ID.",
+                ));
+            }
+            Ok(c)
+        }
+    }
+}
+
+pub(super) struct Workspace {
+    starts: Vec<usize>,
+    pub(super) desk: bool,
+    pub(super) focus: bool,
+    tab: usize,
+    evidence: evidence::Browser,
+    plan: Option<Result<bibledesk_native_reader::reading_plan::ReadingPlanRepository, String>>,
+    pub(super) drawer: bool,
+    pub(super) controls: bool,
+    pub(super) words: words::State,
+    pub(super) resources: words::resources::Browser,
+    parallel: bool,
+    flowing: bool,
+    reveal: bool,
+    pub(super) comparison: Option<Catalog>,
+    pub(super) path: String,
+}
+
+impl Workspace {
+    pub(super) fn new(catalog: &Catalog) -> Self {
+        let rows = catalog.readings();
+        let starts = (0..rows.len())
+            .filter(|&i| {
+                i == 0 || {
+                    let a = &rows[i - 1].address;
+                    let b = &rows[i].address;
+                    a.book != b.book || a.chapter != b.chapter
+                }
+            })
+            .collect();
+        Self {
+            starts,
+            desk: false,
+            focus: false,
+            tab: 0,
+            evidence: Default::default(),
+            plan: None,
+            drawer: false,
+            controls: false,
+            words: Default::default(),
+            resources: Default::default(),
+            parallel: false,
+            flowing: false,
+            reveal: true,
+            comparison: None,
+            path: String::new(),
+        }
+    }
+    pub(super) fn reveal(&mut self) {
+        self.reveal = true;
+    }
+}
+
+impl Reader {
+    fn margin_panel(&mut self, ui: &mut egui::Ui, w: f32) {
+        egui::Panel::right("margin")
+            .resizable(true)
+            .default_size(255.)
+            .size_range(200. ..=(w * 0.32).max(245.))
+            .show(ui, |ui| {
+                if (!self.workspace.desk || self.workspace.drawer) && ui.button("Dismiss").clicked()
+                {
+                    self.workspace.drawer = false;
+                }
+                if let Some(prev) = self.refs.history.last().cloned() {
+                    if ui.button("Back one passage").clicked() {
+                        self.visit(prev, false);
+                    }
+                }
+                let p = &self.current;
+                let anchor = format!("{} {}:{}", p.book, p.chapter, p.verse);
+                ui.heading(format!("{} · {anchor}", p.edition));
+                ui.horizontal_wrapped(|ui| {
+                    for (i, name) in [
+                        "Notes",
+                        "Links",
+                        "Glossary",
+                        "Commentary",
+                        "Study guide",
+                        "History",
+                        "Word study",
+                        "Lexicons",
+                        "Linked Scripture",
+                        "Reading plan",
+                        "Evidence context",
+                        "Study context",
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        ui.selectable_value(&mut self.workspace.tab, i, *name);
+                    }
+                });
+                ui.separator();
+                let mut jump = None;
+                egui::ScrollArea::vertical()
+                    .id_salt(("margin", self.workspace.tab, &anchor))
+                    .show(ui, |ui| match self.workspace.tab {
+                        0 => {
+                            if ui.button("Edit verse note").clicked() {
+                                self.modules.reset();
+                                self.show_study();
+                            }
+                            let note = self.study.margin(&self.current);
+                            ui.label(if note.is_empty() {
+                                "No saved note here."
+                            } else {
+                                &note
+                            });
+                        }
+                        7 => {
+                            jump = self
+                                .workspace
+                                .resources
+                                .panel(ui, &self.catalog, &self.current);
+                        }
+                        6 => {
+                            jump = words::panel(
+                                ui,
+                                &self.current,
+                                &mut self.workspace.words,
+                                self.preferences.active.script,
+                                &self.catalog,
+                            );
+                        }
+                        9 => jump = self.plan_panel(ui),
+                        10 => {
+                            jump = self.workspace.evidence.panel(
+                                ui,
+                                &self.catalog,
+                                &self.current,
+                                &self.journal,
+                                &mut self.library,
+                            )
+                        }
+                        11 => jump = self.context_panel(ui),
+                        8 => jump = self.linked_scripture(ui, &anchor),
+                        1 => {
+                            let targets = self.refs.links.targets(&self.catalog, &self.current);
+                            if targets.is_empty() {
+                                ui.label("No links here. Load cross-references in the reader.");
+                            }
+                            for target in targets {
+                                match target.result {
+                                    Ok((p, end)) => {
+                                        let text = if p == end {
+                                            target.label
+                                        } else {
+                                            format!("{} (range start)", target.label)
+                                        };
+                                        if ui.button(text).clicked() {
+                                            jump = Some(p);
+                                        }
+                                    }
+                                    Err(error) => {
+                                        ui.add_enabled(false, Button::new(target.label));
+                                        ui.small(error);
+                                    }
+                                }
+                            }
+                        }
+                        5 => {
+                            if self.refs.history.is_empty() {
+                                ui.label("No earlier passages this session.");
+                            }
+                            for dest in self.refs.history.iter().rev() {
+                                if ui
+                                    .button(format!(
+                                        "{} {}:{}",
+                                        dest.book, dest.chapter, dest.verse
+                                    ))
+                                    .clicked()
+                                {
+                                    jump = Some(dest.clone());
+                                }
+                            }
+                        }
+                        2 => {
+                            ui.label(
+                                "Local glossary · English terms are not original-language tokens.",
+                            );
+                            if ui.button("Look up verse words").clicked() {
+                                self.open_resources();
+                            }
+                        }
+                        3 => {
+                            ui.label(self.modules.commentary(&self.current));
+                        }
+                        _ => {
+                            ui.label("Observation · What does the passage say in context?");
+                            ui.label("Interpretation · What evidence supports your reading?");
+                            ui.label("Application · What questions remain?");
+                            if ui.button("Write a verse note").clicked() {
+                                self.modules.reset();
+                                self.show_study();
+                            }
+                        }
+                    });
+                if let Some(p) = jump {
+                    self.navigate(p);
+                }
+            });
+    }
+    pub(super) fn set_mode(&mut self, desk: bool) {
+        self.workspace.desk = desk;
+        self.workspace.drawer = false;
+        if let Err(e) =
+            library::write_settings(self.journal.with_extension("state.view.json"), &desk)
+        {
+            self.error = Some(format!("Could not save reading mode: {e}"));
+        }
+    }
+    pub(super) fn inspect(&mut self, ui: &mut egui::Ui) {
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.workspace.drawer = false;
+        }
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::I)) {
+            self.workspace.drawer = !self.workspace.drawer;
+        }
+        if self.workspace.drawer {
+            self.margin_panel(ui, ui.available_width());
+        }
+    }
+    pub(super) fn desk(&mut self, ui: &mut egui::Ui) -> bool {
+        if self.workspace.focus {
+            if ui.button("Exit focus").clicked() {
+                self.workspace.focus = false;
+            }
+            self.chapter_view(ui);
+            return true;
+        }
+        if !self.workspace.desk || ui.available_width() < 850. {
+            return false;
+        }
+        let w = ui.available_width();
+        egui::Panel::left("shelf")
+            .resizable(true)
+            .default_size(155.)
+            .size_range(125. ..=w * 0.22)
+            .show(ui, |ui| {
+                if ui.button("Close workspace").clicked() {
+                    self.set_mode(false);
+                }
+                if ui.button("Imports").clicked() {
+                    self.library.visible = true;
+                }
+                ui.heading(&self.current.edition);
+                let mut target = None;
+                egui::ScrollArea::vertical()
+                    .id_salt("books")
+                    .show(ui, |ui| {
+                        let mut last = "";
+                        for &i in &self.workspace.starts {
+                            let p = &self.catalog.readings()[i].address;
+                            if p.book != last {
+                                last = &p.book;
+                                if ui
+                                    .selectable_label(p.book == self.current.book, &p.book)
+                                    .clicked()
+                                {
+                                    target = Some(p.clone());
+                                }
+                            }
+                        }
+                    });
+                if let Some(p) = target {
+                    self.navigate(p);
+                }
+            });
+        self.margin_panel(ui, w);
+        ui.horizontal_wrapped(|ui| {
+            ui.toggle_value(&mut self.workspace.focus, "Focus");
+            ui.toggle_value(&mut self.workspace.flowing, "Continuous text");
+            if self.workspace.comparison.is_some() {
+                ui.toggle_value(&mut self.workspace.parallel, "Parallel");
+            }
+            if ui.button("Settings").clicked() {
+                self.preferences.begin();
+            }
+            if ui.button("Reading page").clicked() {
+                self.set_mode(false);
+            }
+        });
+        if let Some(e) = &self.error {
+            ui.colored_label(ui.visuals().error_fg_color, e);
+        }
+        let compact = ui.available_width() < 740.;
+        ui.horizontal_wrapped(|ui| self.query_controls(ui, compact));
+        self.query_results(ui, compact);
+        self.chapter_view_in_layout(ui, true);
+        true
+    }
+    pub(super) fn chapter_view(&mut self, ui: &mut egui::Ui) {
+        self.chapter_view_in_layout(ui, false);
+    }
+    fn chapter_view_in_layout(&mut self, ui: &mut egui::Ui, in_desk: bool) {
+        let rows = self.catalog.readings();
+        let starts = &self.workspace.starts;
+        let p = &self.current;
+        let first = |i: usize| &rows[starts[i]].address;
+        let index = starts
+            .iter()
+            .position(|&i| rows[i].address.book == p.book && rows[i].address.chapter == p.chapter)
+            .unwrap();
+        let mut jump = None;
+        let mut desk = false;
+        let key = |k| ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, k));
+        if key(egui::Key::ArrowLeft) {
+            jump = self.catalog.previous(p).map(|r| r.address.clone());
+        }
+        if key(egui::Key::ArrowRight) {
+            jump = self.catalog.next(p).map(|r| r.address.clone());
+        }
+        if key(egui::Key::PageUp) && index > 0 {
+            jump = Some(first(index - 1).clone());
+        }
+        if key(egui::Key::PageDown) && index + 1 < starts.len() {
+            jump = Some(first(index + 1).clone());
+        }
+        if !self.workspace.focus {
+            if !in_desk {
+                let can_open_desk = ui.available_width() >= 850.;
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Prayer Atlas").clicked() {
+                        self.atlas.open(&self.journal);
+                    }
+                    if ui.button("Documents").clicked() {
+                        self.documents.open(&self.journal);
+                    }
+                    if can_open_desk && ui.button("Study workspace").clicked() {
+                        desk = true;
+                    }
+                    ui.toggle_value(&mut self.workspace.focus, "Focus");
+                    ui.toggle_value(&mut self.workspace.drawer, "Inspect")
+                        .on_hover_text(
+                            "Ctrl+I | Notes, links and original words. Escape dismisses.",
+                        );
+                    ui.toggle_value(&mut self.workspace.controls, "Compare / size");
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                let book_label = ui.label("Book");
+                egui::ComboBox::from_id_salt("book")
+                    .selected_text(&p.book)
+                    .show_ui(ui, |ui| {
+                        for i in 0..starts.len() {
+                            let a = first(i);
+                            if (i == 0 || a.book != first(i - 1).book)
+                                && ui.selectable_label(a.book == p.book, &a.book).clicked()
+                            {
+                                jump = Some(a.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(book_label.id);
+                let chapter_label = ui.label("Chapter");
+                egui::ComboBox::from_id_salt("chapter")
+                    .width(60.)
+                    .selected_text(p.chapter.to_string())
+                    .show_ui(ui, |ui| {
+                        for i in 0..starts.len() {
+                            let a = first(i);
+                            if a.book == p.book
+                                && ui
+                                    .selectable_label(index == i, a.chapter.to_string())
+                                    .clicked()
+                            {
+                                jump = Some(a.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(chapter_label.id);
+                if ui
+                    .add_enabled(index > 0, Button::new("Earlier chapter"))
+                    .clicked()
+                {
+                    jump = Some(first(index - 1).clone());
+                }
+                if ui
+                    .add_enabled(index + 1 < starts.len(), Button::new("Later chapter"))
+                    .clicked()
+                {
+                    jump = Some(first(index + 1).clone());
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        self.catalog.previous(p).is_some(),
+                        Button::new("Previous verse"),
+                    )
+                    .clicked()
+                {
+                    jump = Some(self.catalog.previous(p).unwrap().address.clone());
+                }
+                ui.heading(format!("{} {}:{}", p.book, p.chapter, p.verse));
+                if ui
+                    .add_enabled(self.catalog.next(p).is_some(), Button::new("Next verse"))
+                    .clicked()
+                {
+                    jump = Some(self.catalog.next(p).unwrap().address.clone());
+                }
+            });
+            if in_desk || self.files || self.workspace.controls {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Compare verse");
+                    let mut choice = None;
+                    for id in ["ASV", "WEB"] {
+                        if ui.add_enabled(p.edition != id, Button::new(id)).clicked() {
+                            choice = Some(id.to_owned());
+                        }
+                    }
+                    if self.files {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.workspace.path)
+                                .hint_text("Second .tsv path")
+                                .desired_width(185.),
+                        );
+                        if ui.button("Compare file").clicked() {
+                            choice = Some(self.workspace.path.trim().trim_matches('"').to_owned());
+                        }
+                    }
+                    ui.separator();
+                    if ui
+                        .add_enabled(self.font_size > 16., Button::new("Smaller"))
+                        .clicked()
+                    {
+                        self.font_size -= 2.;
+                        self.preferences.active.size = self.font_size;
+                        if let Err(e) = self.preferences.persist_active(&self.journal) {
+                            self.error = Some(format!(
+                                "Reading size changed but could not be saved. {e}"
+                            ));
+                        }
+                    }
+                    ui.label(format!("{} pt", self.font_size));
+                    if ui
+                        .add_enabled(self.font_size < 32., Button::new("Larger"))
+                        .clicked()
+                    {
+                        self.font_size += 2.;
+                        self.preferences.active.size = self.font_size;
+                        if let Err(e) = self.preferences.persist_active(&self.journal) {
+                            self.error = Some(format!(
+                                "Reading size changed but could not be saved. {e}"
+                            ));
+                        }
+                    }
+                    ui.label("Keys").on_hover_text(
+                        "Ctrl+F   Search\nCtrl+G   Go to verse\nAlt+Left / Right   Verse\nAlt+Page Up / Down   Chapter",
+                    );
+                    if let Some(source) = choice {
+                        let result = if source.is_empty() {
+                            Err(io::Error::other("Enter a comparison file path"))
+                        } else {
+                            edition(&source)
+                        };
+                        match result {
+                            Ok(c) if c.first().unwrap().address.edition != p.edition => {
+                                self.workspace.comparison = Some(c);
+                                self.preferences.active.compare = source.clone();
+                                match self.preferences.persist_active(&self.journal) {
+                                    Ok(()) => self.error = None,
+                                    Err(e) => {
+                                        self.error = Some(format!(
+                                            "Comparison set but choice could not be saved. {e}"
+                                        ))
+                                    }
+                                }
+                            }
+                            Ok(_) => self.error = Some("Select a different edition".into()),
+                            Err(e) => self.error = Some(format!("Comparison failed. {e}")),
+                        }
+                    }
+                    if self.workspace.comparison.is_some() && ui.button("Hide").clicked() {
+                        self.workspace.comparison = None;
+                        self.preferences.active.compare.clear();
+                        if let Err(e) = self.preferences.persist_active(&self.journal) {
+                            self.error = Some(format!(
+                                "Comparison hidden but choice could not be saved. {e}"
+                            ));
+                        }
+                    }
+                });
+            }
+        }
+        let parallel = in_desk
+            && self.workspace.parallel
+            && !self.workspace.focus
+            && self.workspace.comparison.is_some()
+            && ui.available_width() > 370.;
+        if let Some(c) = self
+            .workspace
+            .comparison
+            .as_ref()
+            .filter(|_| !parallel && !self.workspace.focus)
+        {
+            let id = &c.first().unwrap().address.edition;
+            let key = Passage {
+                edition: id.clone(),
+                ..p.clone()
+            };
+            let text = c
+                .lookup(&key)
+                .map_or("Verse unavailable in this edition", |r| r.text.as_str());
+            egui::ScrollArea::vertical()
+                .id_salt("comparison")
+                .max_height(72.)
+                .show(ui, |ui| {
+                    ui.label(RichText::new(format!("{id}   {text}")).size(self.font_size - 2.));
+                });
+        }
+        ui.separator();
+        if parallel {
+            let c = self.workspace.comparison.as_ref().unwrap();
+            ui.label(format!(
+                "{}  |  {} · Exact references only",
+                p.edition,
+                c.first().unwrap().address.edition
+            ));
+        }
+        let end = starts.get(index + 1).copied().unwrap_or(rows.len());
+        egui::ScrollArea::vertical()
+            .id_salt("chapter")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().button_padding = egui::vec2(9., self.preferences.active.space);
+                if !in_desk {
+                    let night = self.preferences.active.night;
+                    let paper = if night {
+                        egui::Color32::from_rgb(32, 36, 41)
+                    } else {
+                        egui::Color32::from_rgb(250, 247, 237)
+                    };
+                    ui.painter().rect_filled(ui.clip_rect(), 4., paper);
+                    ui.style_mut().visuals.override_text_color = Some(if night {
+                        egui::Color32::WHITE
+                    } else {
+                        egui::Color32::from_rgb(49, 44, 38)
+                    });
+                    ui.style_mut().visuals.widgets.hovered.weak_bg_fill = if night {
+                        egui::Color32::from_rgb(52, 62, 72)
+                    } else {
+                        egui::Color32::from_rgb(235, 229, 213)
+                    };
+                    ui.style_mut().visuals.selection.bg_fill = if night {
+                        egui::Color32::from_rgb(50, 80, 85)
+                    } else {
+                        egui::Color32::from_rgb(208, 229, 220)
+                    };
+                    ui.style_mut().visuals.selection.stroke.color =
+                        egui::Color32::from_rgb(20, 70, 64);
+                }
+                let chapter = &rows[starts[index]..end];
+                if self.workspace.flowing && in_desk && !parallel {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(4., 4.);
+                        for r in chapter {
+                            let active = r.address == *p;
+                            let number =
+                                ui.selectable_label(active, format!("v{}", r.address.verse));
+                            let mut t = RichText::new(&r.text)
+                                .family(self.preferences.active.reading())
+                                .size(self.font_size);
+                            if active {
+                                t = t.strong().underline().color(ui.visuals().hyperlink_color);
+                            }
+                            if let Some(color) = self.study.color(&r.address) {
+                                t = t.background_color(color).color(egui::Color32::BLACK);
+                            }
+                            let response = ui.add(
+                                egui::Label::new(t)
+                                    .sense(egui::Sense::click())
+                                    .selectable(false),
+                            );
+                            if number.clicked() || response.clicked() {
+                                jump = Some(r.address.clone());
+                            }
+                            if active && self.workspace.reveal {
+                                response.scroll_to_me(Some(egui::Align::Center));
+                            }
+                        }
+                    });
+                    return;
+                }
+                let aligned: Vec<_> = if parallel {
+                    bibledesk_native_reader::reference::chapter_alignment(
+                        &self.catalog,
+                        self.workspace.comparison.as_ref().unwrap(),
+                        &p.book,
+                        p.chapter,
+                    )
+                } else {
+                    chapter
+                        .iter()
+                        .map(|r| bibledesk_native_reader::reference::AlignedVerse {
+                            number: r.address.verse,
+                            primary: Some(r),
+                            secondary: None,
+                        })
+                        .collect()
+                };
+                for row in aligned {
+                    let Some(r) = row.primary else {
+                        ui.columns(2, |cols| {
+                            cols[0].label(format!(
+                                "{}   Verse unavailable in {}",
+                                row.number, p.edition
+                            ));
+                            if let Some(other) = row.secondary {
+                                cols[1].label(
+                                    RichText::new(&other.text)
+                                        .family(self.preferences.active.reading())
+                                        .size(self.font_size),
+                                );
+                            }
+                        });
+                        continue;
+                    };
+                    let active = r.address == *p;
+                    let text = RichText::new(format!("{}   {}", r.address.verse, r.text))
+                        .family(self.preferences.active.reading())
+                        .size(self.font_size);
+                    let display = |ui: &mut egui::Ui| {
+                        let mut rich = if let Some(color) = self.study.color(&r.address) {
+                            text.background_color(color).color(egui::Color32::BLACK)
+                        } else {
+                            text
+                        };
+                        if active {
+                            rich = rich.strong().underline();
+                        }
+                        ui.add(
+                            Button::new(rich)
+                                .wrap()
+                                .selected(active)
+                                .frame_when_inactive(false),
+                        )
+                    };
+                    let response = if parallel {
+                        ui.columns(2, |cols| {
+                            let response = display(&mut cols[0]);
+                            cols[1].label(
+                                RichText::new(
+                                    row.secondary
+                                        .map(|v| v.text.as_str())
+                                        .unwrap_or("Verse unavailable"),
+                                )
+                                .family(self.preferences.active.reading())
+                                .size(self.font_size),
+                            );
+                            response
+                        })
+                    } else {
+                        display(ui)
+                    };
+                    if !in_desk && !self.workspace.focus && self.study.annotated(&r.address) {
+                        ui.small(format!(
+                            "Annotation | {}:{}",
+                            r.address.chapter, r.address.verse
+                        ));
+                    }
+                    if response.clicked() {
+                        if !in_desk && !self.workspace.focus {
+                            self.workspace.drawer = self.preferences.active.inspect;
+                        }
+                        jump = Some(r.address.clone());
+                    }
+                    if active && self.workspace.reveal {
+                        response.scroll_to_me(Some(egui::Align::Center));
+                    }
+                }
+            });
+        self.workspace.reveal = false;
+        if desk {
+            self.set_mode(true);
+        }
+        if let Some(a) = jump {
+            self.navigate(a);
+            ui.ctx().request_repaint();
+        }
+    }
+}
+#[test]
+fn bundled_chapters() {
+    for (id, count) in [("ASV", 31086), ("WEB", 31098)] {
+        let catalog = edition(id).unwrap();
+        assert_eq!(catalog.readings().len(), count);
+        assert_eq!(Workspace::new(&catalog).starts.len(), 1189);
+        assert!(
+            catalog
+                .lookup(&Passage::new("Acts", 8, 37, id).unwrap())
+                .is_none()
+        );
+        assert!(
+            catalog
+                .lookup(&Passage::new("Acts", 8, 38, id).unwrap())
+                .is_some()
+        );
+    }
+}
+impl Workspace {
+    pub(crate) fn open_notes(&mut self) {
+        self.tab = 0;
+    }
+}
+
+mod plan;
+
+#[test]
+fn parallel_chapter_renders_secondary_only_verse() {
+    let root = env::temp_dir().join(format!(
+        "bd-parallel-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let journal = root.join("comparison.state");
+    let mut reader = Reader::load(journal, "ASV".into()).unwrap();
+    reader.navigate(Passage::new("John", 5, 1, "ASV").unwrap());
+    reader.workspace.desk = true;
+    reader.workspace.parallel = true;
+    reader.workspace.comparison = Some(edition("WEB").unwrap());
+    let ctx = egui::Context::default();
+    let frame = |r: &mut Reader| {
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1800., 1200.),
+                )),
+                ..Default::default()
+            },
+            |ui| r.render(ui),
+        )
+    };
+    frame(&mut reader).drop_without_applying_deltas();
+    let output = frame(&mut reader);
+    assert!(
+        output.shapes.iter().any(|shape| match &shape.shape {
+            egui::Shape::Text(t) => t.galley.text().contains("Verse unavailable in ASV"),
+            _ => false,
+        }),
+        "Secondary-only verse was not rendered"
+    );
+    assert_eq!(reader.current.verse, 1);
+    output.drop_without_applying_deltas();
+}
+
+#[test]
+fn compact_saved_desk_preserves_reader_tools_and_restores_wide() {
+    use egui::{Event, Modifiers, RawInput};
+    let root = env::temp_dir().join(format!(
+        "bd-compact-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let journal = root.join("fixture.state");
+    let mut r = Reader::load(journal.clone(), "ASV".into()).unwrap();
+    r.navigate(Passage::new("John", 5, 1, "ASV").unwrap());
+    r.set_mode(true);
+    r.workspace.parallel = true;
+    r.workspace.flowing = true;
+    r.workspace.comparison = Some(edition("WEB").unwrap());
+    let ctx = egui::Context::default();
+    let frame = |r: &mut Reader, w: f32, h: f32, events: Vec<Event>| {
+        ctx.run_ui(
+            RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(w, h),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| r.render(ui),
+        )
+    };
+    let labels = |r: &mut Reader, w: f32, h: f32| {
+        frame(r, w, h, vec![]).drop_without_applying_deltas();
+        let out = frame(r, w, h, vec![]);
+        let text = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) => Some(t.galley.text()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        out.drop_without_applying_deltas();
+        text
+    };
+    let narrow = labels(&mut r, 660., 820.);
+    for label in [
+        "Prayer Atlas",
+        "Documents",
+        "Inspect",
+        "Compare / size",
+        "Go to verse",
+    ] {
+        assert!(narrow.contains(label), "Missing compact control {label}");
+    }
+    assert!(!narrow.contains("Close workspace"));
+    assert!(!narrow.contains("Verse unavailable in ASV"));
+    assert!(r.workspace.desk);
+    let click = test_clicks(ctx.clone(), std::cell::Cell::new(false));
+    click(&mut r, "Prayer Atlas");
+    click(&mut r, "Return to reading");
+    click(&mut r, "Documents");
+    assert!(r.documents.visible);
+    click(&mut r, "Close documents");
+    assert!(!r.documents.visible);
+    click(&mut r, "Inspect");
+    assert!(r.workspace.drawer);
+    let inspector = labels(&mut r, 660., 820.);
+    assert!(inspector.contains("Word study"));
+    click(&mut r, "Word study");
+    assert_eq!(r.workspace.tab, 6);
+    let close = [Event::Key {
+        key: egui::Key::I,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::CTRL,
+    }];
+    // Keyboard event is processed in the same compact render, with no mode rewrite.
+    frame(&mut r, 660., 820., close.to_vec()).drop_without_applying_deltas();
+    assert!(!r.workspace.drawer);
+    let old = r.current.clone();
+    let step = [Event::Key {
+        key: egui::Key::ArrowRight,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::ALT,
+    }];
+    frame(&mut r, 660., 820., step.to_vec()).drop_without_applying_deltas();
+    assert_eq!(r.current, r.catalog.next(&old).unwrap().address);
+    assert!(r.workspace.desk);
+    let wide = labels(&mut r, 1800., 1200.);
+    assert!(wide.contains("Close workspace") && wide.contains("Parallel"));
+    assert!(!wide.contains("Prayer Atlas"));
+    assert!(
+        wide.contains("Verse unavailable in ASV"),
+        "Wide parallel comparison did not return"
+    );
+    assert_eq!(
+        std::fs::read(journal.with_extension("state.view.json")).unwrap(),
+        b"true\n"
+    );
+}
+
+#[test]
+fn study_workspace_quick_jump_search_and_settings_without_mode_switch() {
+    use egui::{Event, Key, Modifiers, RawInput};
+    let root = env::temp_dir().join(format!(
+        "bd-study-nav-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let journal = root.join("fixture.state");
+    let mut r = Reader::load(journal.clone(), "ASV".into()).unwrap();
+    r.set_mode(true);
+    let ctx = egui::Context::default();
+    let frame = |r: &mut Reader, events: Vec<Event>, _mods: Modifiers| {
+        ctx.run_ui(
+            RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1800., 1200.),
+                )),
+                ..Default::default()
+            },
+            |ui| r.render(ui),
+        )
+        .drop_without_applying_deltas();
+    };
+    let key = |r: &mut Reader, k: Key, mods: Modifiers| {
+        frame(
+            r,
+            vec![Event::Key {
+                key: k,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: mods,
+            }],
+            mods,
+        );
+        frame(
+            r,
+            vec![Event::Key {
+                key: k,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: mods,
+            }],
+            Modifiers::NONE,
+        );
+    };
+    frame(&mut r, vec![], Modifiers::NONE);
+    key(&mut r, Key::G, Modifiers::CTRL);
+    assert_eq!(
+        ctx.memory(|m| m.focused()),
+        Some(egui::Id::unique("reader-query"))
+    );
+    frame(
+        &mut r,
+        vec![Event::Text("Jn. 3:16".into())],
+        Modifiers::NONE,
+    );
+    assert_eq!(r.query, "Jn. 3:16");
+    key(&mut r, Key::Enter, Modifiers::NONE);
+    let expected = Passage::new("John", 3, 16, "ASV").unwrap();
+    assert_eq!(r.current, expected);
+    assert!(r.results.is_none() && r.workspace.desk);
+    let click = test_clicks(ctx.clone(), std::cell::Cell::new(true));
+    click(&mut r, "Clear");
+    key(&mut r, Key::F, Modifiers::CTRL);
+    assert_eq!(
+        ctx.memory(|m| m.focused()),
+        Some(egui::Id::unique("reader-query"))
+    );
+    frame(
+        &mut r,
+        vec![Event::Text("=beginning God".into())],
+        Modifiers::NONE,
+    );
+    key(&mut r, Key::Enter, Modifiers::NONE);
+    assert_eq!(r.current, expected, "Word search unexpectedly jumped");
+    assert_eq!(r.results.as_ref().unwrap().len(), 12);
+    assert!(r.workspace.desk);
+    click(&mut r, "Genesis 1:1");
+    assert_eq!(r.current, Passage::new("Genesis", 1, 1, "ASV").unwrap());
+    assert!(r.workspace.desk && r.results.is_none());
+    click(&mut r, "Settings");
+    click(&mut r, "Night page");
+    click(&mut r, "Apply settings");
+    assert!(r.preferences.active.night && r.workspace.desk);
+    assert_eq!(
+        std::fs::read(journal.with_extension("state.view.json")).unwrap(),
+        b"true\n"
+    );
+    drop(r);
+    let reopened = Reader::startup(journal).unwrap();
+    assert!(reopened.workspace.desk && reopened.preferences.active.night);
+    assert_eq!(
+        reopened.current,
+        Passage::new("Genesis", 1, 1, "ASV").unwrap()
+    );
+}
