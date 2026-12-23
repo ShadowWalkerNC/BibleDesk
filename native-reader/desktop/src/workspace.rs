@@ -552,10 +552,16 @@ impl Reader {
             ));
         }
         let end = starts.get(index + 1).copied().unwrap_or(rows.len());
+        // The right inspector has already reserved its panel width; the
+        // central UI clip may still span it. Bound every reader paint to
+        // the remaining allocated reader viewport, not that inherited clip.
+        let reader_viewport = ui.available_rect_before_wrap().intersect(ui.clip_rect());
         egui::ScrollArea::vertical()
             .id_salt("chapter")
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                let reader_clip = ui.clip_rect().intersect(reader_viewport);
+                ui.set_clip_rect(reader_clip);
                 ui.spacing_mut().button_padding = egui::vec2(9., self.preferences.active.space);
                 if !in_desk {
                     let night = self.preferences.active.night;
@@ -564,7 +570,7 @@ impl Reader {
                     } else {
                         egui::Color32::from_rgb(250, 247, 237)
                     };
-                    ui.painter().rect_filled(ui.clip_rect(), 4., paper);
+                    ui.painter().rect_filled(reader_clip, 4., paper);
                     ui.style_mut().visuals.override_text_color = Some(if night {
                         egui::Color32::WHITE
                     } else {
@@ -1103,4 +1109,38 @@ fn clicking_english_word_opens_actual_study_panel_and_concordance() {
     assert_eq!(r.current.verse, 2);
     click(&mut r, "Back one passage");
     assert_eq!(r.current.verse, 1);
+}
+
+#[test]
+fn word_inspector_paper_paint_stays_inside_reader_viewport() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let root = env::temp_dir().join(format!("bd-reader-clip-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&root).unwrap();
+    let mut reader = Reader::load(root.join("reading.state"), "ASV".into()).unwrap();
+    let ctx = egui::Context::default();
+    ctx.set_visuals(egui::Visuals::dark());
+    let frame = |r: &mut Reader, events| ctx.run_ui(RawInput { events, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1280.,720.))), ..Default::default() }, |ui| r.render(ui));
+    frame(&mut reader, vec![]).drop_without_applying_deltas();
+    let initial = frame(&mut reader, vec![]);
+    let god = initial.shapes.iter().find_map(|s| match &s.shape {egui::Shape::Text(t) if t.galley.text() == "God" => Some(t.pos + t.galley.size()*0.5), _ => None}).expect("visible word God");
+    initial.drop_without_applying_deltas();
+    for pressed in [true,false] {
+        frame(&mut reader, vec![Event::PointerMoved(god),Event::PointerButton {pos:god,button:PointerButton::Primary,pressed,modifiers:Modifiers::NONE}]).drop_without_applying_deltas();
+    }
+    assert!(reader.workspace.drawer);
+    frame(&mut reader, vec![]).drop_without_applying_deltas();
+    let output = frame(&mut reader, vec![]);
+    let side = output.shapes.iter().find_map(|s| match &s.shape {egui::Shape::Text(t) if t.galley.text().contains("English word: God") => Some((t.pos.x,s.clip_rect)),_=>None}).expect("word inspector heading visible");
+    assert!(side.0 > 800., "expected right inspector at 1280px: {side:?}");
+    assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().contains("H0430G") && t.pos.x >= side.1.left()-1. && t.pos.y < 720.)), "source ID not painted in inspector");
+    for (idx, shape) in output.shapes.iter().enumerate() {
+        if let egui::Shape::Rect(rect) = &shape.shape {
+            if rect.fill == egui::Color32::from_rgb(250,247,237) {
+                assert!(rect.rect.right() <= side.1.left()+2., "paper paint {idx} extends under word inspector: {:?}; inspector clip {:?}", rect.rect, side.1);
+                assert!(shape.clip_rect.right() <= side.1.left()+2., "paper painter clip spills under inspector: {:?}", shape.clip_rect);
+            }
+        }
+    }
+    assert!(output.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.fill==egui::Color32::from_rgb(250,247,237))), "paper missing");
+    output.drop_without_applying_deltas();
 }
