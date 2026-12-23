@@ -110,3 +110,33 @@ Install/import flow: choose category and resource, view rights, licenses and att
 - For installed synthetic lawful modules, test all five category filters/search, source/license/version/manifest, offline reading with no network, verified dictionary lookup and chapter-linked commentary plus referenced study guide. Download/import fixture should pass valid hash and reject changed bytes/unsupported format/unknown rights rather than pretend installed. Simulate interrupted update and restore old version; disabling a module leaves notes and original resource citations intact. Try verse with unavailable content and edition alignment mismatch; show clear unavailable state. Close grouped drawer returns focus and keeps verse after theme/resize.
 - Keyboard/tab ordering, screen-reader names, visible focus and contrast in both themes, ~44px comfortable targets, zoom/large text without clipping, logical reading order and Hebrew/Greek RTL direction; desktop-to-mobile breakpoints visual review. Respect reduced motion. Physical devices and real pointer/keyboard acceptance remain release gates, not proven by a static mock.
 - Add before/after screenshots and synthetic data logs to separate draft PRs: PR-D1 responsive Church home, PR-D2 role-only publishing, PR-B3 rights-gated Library (after corpus registry), then PR-B4 reference drawer. No public packages or hosted launch until owner reviews.
+
+## 11. Account and signup decision (minimal)
+**No compulsory BibleDesk account.** Reading the available local corpus, personal notes and prayer on the device remain offline and anonymous. The production public website can provide explicitly published public material anonymously only after its own release gate. Do not gate Scripture or public sermons behind an account. The current loopback reader is not an account service.
+
+```text
+Open BibleDesk ──> Local / public reader ──> Continue, no signup
+                         |
+                         +── private service? ──> Sign in / create one account
+                                                     |
+                            +── owner sync (separate opt-in; later)
+                            |
+                            +── church invite ──> Validate + accept ──> Membership
+                                                     |
+                                          Scoped content and groups
+                                                     |
+                                          Publisher/admin role gate
+                                                     |
+                                               Manage church
+
+Revocation ──> deny membership access + invalidate affected active sessions.
+               Local reader/private local notes remain available.
+```
+
+Three distinct concepts: guest reader (not an account/DB row), account (identity only), church membership (role in one tenant). A pastor/owner is a membership role, not a separate account species. The same account may belong to multiple churches but one active tenant per request, with server validation. Church creation is explicit and owner-scoped; church admin/publishing is role-gated and not part of the default signup. No fabricated church directory, follower system, public personal profile, universal SSO, automatic local profile upload, invitation delivery service or production identity service until needed. One Rust community service and one existing-supported persistence engine first; reuse standard secure password/session primitives and DB uniqueness/transaction constraints rather than custom authorization layers. Identity/access security is not an area to skip validation to save code.
+
+Actual join journey: owner creates a time-limited one-use invite for exact tenant/role; visitor sees intended church title and scope, signs in or creates account, verifies credential workflow, explicitly accepts; service atomically redeems invite and links active membership. A membership is necessary for private church pages; sign-in alone does not authorize private content. Public published material follows explicit public policy; everything else denies by default. Revocation removes scope in active sessions and invalidates scoped caches/tokens; immediate online denial, no silently stale private church view offline. Separate explicit local-owner sync (off by default) never grants church access or transmits private notes at signup. Rejoin by a new valid authorized invite. Account deletion/recovery does not destroy independent local content; account/security actions have explicit confirmation and documented retention.
+
+Source-based complexity review: local native Graphify 0.9.75 query against graphify-out/graph.json recorded 395 nodes/860 edges and 22 communities at baseline 4817f1eb; Catalog, Reading, ProfileLock, Reader, Atlas, Library and annotations mapped; graph predates newer uncommitted source and is not proof of PR9 runtime/community implementation. PR9 exact source/docs remain reference. Ponytail design ladder applied: preserve existing reader and typed stores, don't build auth for guest, don't create separate pastor accounts, defer generic SSO/global/social/follower/sync complexity. No estimated line or token savings. Archify 3.3.5 workflow candidate authored; local finalize/render blocked by Windows sandbox hardlink/output stability guard, no passing rendered-artifact claim. This text flow is the fallback design.
+
+Draft PR-C acceptance extension: (1) launch native reader with no network/account; verse lookup, note and bookmark work; public anonymous route only approved published resources. (2) Private Church click prompts sign-in/join without deleting local state. Sign-in alone cannot read private church. Redeem valid invite and verify target membership/role; reject expired, consumed, wrong tenant/account invite including two concurrent redemptions. (3) Same account joins two fixture churches; scoped switching never exposes stale prior tenant content; untrusted client role ignored. (4) Member cannot see/call publisher/admin actions; permitted member performs one real publish/preview click as authorized role and guest sees only explicitly published public resource. (5) Revoke while logged in; API and UI now deny tenant, session scope/cache removed, local offline reading unchanged. (6) No owner-sync data flows until separate preview/consent; verify no private files leak at any signup/invite stage. Check keyboard, errors/labels, narrow mobile, and reopen/reload. Record actual assertions on disposable local service; no live rollout or messages.
