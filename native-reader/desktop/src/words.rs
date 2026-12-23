@@ -11,6 +11,42 @@ pub(super) struct State {
     page: usize,
     query: String,
     book: Option<usize>,
+    english: Option<EnglishSelection>,
+}
+
+#[derive(Clone)]
+struct EnglishSelection {
+    passage: Passage,
+    word: String,
+    candidates: Vec<usize>,
+}
+
+fn english_parts(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphabetic()).filter(|part| !part.is_empty())
+}
+fn gloss_candidates(ix: &Index, p: &Passage, word: &str) -> Vec<usize> {
+    if !matches!(p.edition.as_str(), "ASV" | "WEB") {
+        return Vec::new();
+    }
+    let selected: Vec<_> = english_parts(word).collect();
+    if selected.len() != 1 {
+        return Vec::new();
+    }
+    ix.range(p).filter(|i| {
+        let a: Vec<_> = ix.line(*i).split('\t').collect();
+        let nt = ix.address(*i) >> 24 >= 39;
+        // These are source glosses for the equal-number verse, not alignment
+        // metadata for the untagged English ASV/WEB translation.
+        let gloss = a.get(if nt { 2 } else { 3 }).unwrap_or(&"");
+        english_parts(gloss).any(|part| part.eq_ignore_ascii_case(selected[0]))
+    }).collect()
+}
+impl State {
+    pub(super) fn choose_english(&mut self, p: &Passage, word: &str) {
+        let candidates = index().map_or_else(Vec::new, |ix| gloss_candidates(ix, p, word));
+        let selected = if candidates.len() == 1 { candidates.first().copied() } else { None };
+        *self = State { selected, english: Some(EnglishSelection { passage: p.clone(), word: word.to_owned(), candidates }), ..Default::default() };
+    }
 }
 fn normalized(s: &str) -> String {
     static FOLD: OnceLock<HashMap<char, String>> = OnceLock::new();
@@ -87,7 +123,33 @@ pub(super) fn panel(
             "TAHOT | Hebrew / Aramaic RTL consonants. Copy pointed form."
         });
     }
-    let row = |ui: &mut egui::Ui| {
+    let english = state.english.clone().filter(|selection| &selection.passage == p);
+    if let Some(selection) = &english {
+        ui.heading(format!("English word: {}", selection.word));
+        ui.label("Same-reference STEP gloss candidates. ASV and WEB English words are not aligned to the source tokens.");
+        if selection.candidates.is_empty() {
+            ui.label("No exact source gloss match. Use verse context below; no original word inferred.");
+        } else if selection.candidates.len() == 1 {
+            ui.strong("One contextual gloss candidate (not a verified alignment)");
+        } else {
+            ui.strong(format!("{} contextual gloss candidates; choose an original token", selection.candidates.len()));
+        }
+        for &i in &selection.candidates {
+            let row: Vec<_> = ix.line(i).split('\t').collect();
+            let nt = ix.address(i) >> 24 >= 39;
+            let gloss = row.get(if nt { 2 } else { 3 }).copied().unwrap_or("");
+            let tag = row.get(if nt { 3 } else { 4 }).copied().unwrap_or("");
+            let key = ids(tag).join(" / ");
+            let transliteration = if nt { row[1].rsplit_once(" (").map(|(_,t)| t.trim_end_matches(')')).unwrap_or("") } else { row[2] };
+            if ui.selectable_label(state.selected == Some(i), format!("Candidate {} | {} | {} | {}", row[0], key, transliteration, gloss)).clicked() {
+                state.selected = Some(i);
+                state.key.clear();
+                state.page = 0;
+                state.book = None;
+            }
+        }
+    }
+    let mut row = |ui: &mut egui::Ui| {
         ui.spacing_mut().button_padding = egui::vec2(3., 2.);
         ui.spacing_mut().item_spacing = egui::vec2(3., 3.);
         for i in range.clone() {
@@ -107,27 +169,35 @@ pub(super) fn panel(
                 {
                     *state = State {
                         selected: Some(i),
+                        english: english.clone(),
                         ..Default::default()
                     };
                 }
             }
         }
     };
-    egui::ScrollArea::vertical()
-        .max_height(190.)
-        .id_salt(("forms", range.start))
-        .show(ui, |ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(ui.available_width(), 24.),
-                if nt {
-                    egui::Layout::left_to_right(egui::Align::Center)
-                } else {
-                    egui::Layout::right_to_left(egui::Align::Center)
-                }
-                .with_main_wrap(true),
-                row,
-            );
-        });
+    let mut source_forms = |ui: &mut egui::Ui| {
+        egui::ScrollArea::vertical()
+            .max_height(190.)
+            .id_salt(("forms", range.start))
+            .show(ui, |ui| {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 24.),
+                    if nt {
+                        egui::Layout::left_to_right(egui::Align::Center)
+                    } else {
+                        egui::Layout::right_to_left(egui::Align::Center)
+                    }
+                    .with_main_wrap(true),
+                    &mut row,
+                );
+            });
+    };
+    if english.is_some() {
+        ui.collapsing("Other source words in this verse (context only)", &mut source_forms);
+    } else {
+        source_forms(ui);
+    }
     if let Some(i) = state.selected.filter(|i| range.contains(i)) {
         let raw = ix.line(i);
         let a: Vec<_> = raw.split('\t').collect();
@@ -144,8 +214,11 @@ pub(super) fn panel(
             (a[4], a[5])
         };
         let keys = ids(tag);
-        if state.key.is_empty() {
-            state.key = keys.first().copied().unwrap_or("").into();
+        if state.key.is_empty() && keys.len() == 1 {
+            state.key = keys[0].into();
+        }
+        if keys.len() > 1 {
+            ui.label("Compound or multi-tag source row. Choose one source identifier; none is automatically mapped to the English word.");
         }
         ui.strong(format!(
             "{} | {tr}",
@@ -155,7 +228,9 @@ pub(super) fn panel(
                 &state.key
             }
         ));
-        ui.label(format!("{} | {morph}", if nt { a[2] } else { a[3] }));
+        ui.label(format!("Source gloss: {} | Morphology: {morph}", if nt { a[2] } else { a[3] }));
+        ui.label(RichText::new(display(form)).size(script_size));
+        ui.small("The pointed source form is available under Source and variants.");
         ui.small(format!("{} | {}", a[0], if nt { a[5] } else { tag }));
         if keys.len() > 1 {
             ui.horizontal_wrapped(|ui| {
@@ -169,6 +244,30 @@ pub(super) fn panel(
                     }
                 }
             });
+        }
+        // A useful next distinct passage lives directly below the source ID,
+        // before the longer lexicon/source-row list.
+        if let Some(&span) = ix.keys.get(&state.key) {
+            let current_address = ix.address(i);
+            let mut previous = None;
+            let mut distinct = 0;
+            let mut next = None;
+            for n in 0..span[1] {
+                let j = ix.post(span, n);
+                let address = ix.address(j);
+                if previous != Some(address) { distinct += 1; previous = Some(address); }
+                if next.is_none() && address > current_address {
+                    if let Some(dest) = ix.passage(address, &p.edition).filter(|dest| c.lookup(dest).is_some()) { next = Some((j, dest)); }
+                }
+            }
+            ui.small(format!("{} source rows | {distinct} distinct source reference numbers", span[1]));
+            if let Some((j, dest)) = next {
+                if ui.button(format!("Next passage {} {}:{}", dest.book, dest.chapter, dest.verse)).clicked() {
+                    state.selected = Some(j);
+                    state.page = 0;
+                    return Some(dest);
+                }
+            }
         }
         let lemma = if state.key.contains(':') {
             ids(tag).first().copied().unwrap_or("")
@@ -188,7 +287,9 @@ pub(super) fn panel(
         } else {
             state.key.as_str()
         };
-        if let Some(lex) = ix.dictionary(entry) {
+        if entry.is_empty() {
+            ui.label("Choose a source identifier to see its definition and occurrences.");
+        } else if let Some(lex) = ix.dictionary(entry) {
             for line in lex.lines() {
                 let x: Vec<_> = line.split('\t').collect();
                 ui.label(format!(
@@ -327,9 +428,10 @@ pub(super) fn panel(
                 end = bound(b + 1);
             }
             let count = end - start;
+            ui.small("Only references available in this English edition can be visited.");
             state.page = state.page.min(count.saturating_sub(1) / 16);
             ui.horizontal_wrapped(|ui| {
-                ui.small(format!("{count} hits | page {}", state.page + 1));
+                ui.small(format!("{count} indexed source rows (includes variants) | page {}", state.page + 1));
                 if state.page > 0 && ui.button("Prev").clicked() {
                     state.page -= 1;
                 }
@@ -414,4 +516,34 @@ fn verified_corpus() {
     assert!(ix
         .queries()
         .contains_key("w:\u{5d0}\u{5dc}\u{5d4}\u{5d9}\u{5dd}"));
+}
+
+#[test]
+fn english_gloss_candidates_are_source_context_not_alignment() {
+    let ix = index().unwrap();
+    let genesis = Passage::new("Genesis", 1, 1, "ASV").unwrap();
+    let god = gloss_candidates(ix, &genesis, "God,");
+    assert_eq!(god.len(), 1);
+    assert!(ix.line(god[0]).contains("H0430G"));
+    assert!(ix.dictionary("H0430G").unwrap().contains("God"));
+    let span = *ix.keys.get("H0430G").unwrap();
+    assert_eq!(span[1], 2385);
+    let mut addresses = std::collections::HashSet::new();
+    for n in 0..span[1] { addresses.insert(ix.address(ix.post(span,n))); }
+    assert_eq!(addresses.len(), 2088);
+    let compound = gloss_candidates(ix, &genesis, "the");
+    assert_eq!(compound.len(), 2);
+    assert!(compound.iter().all(|&i| ids(ix.line(i).split('\t').nth(4).unwrap()).len() > 1));
+    let john = Passage::new("John", 1, 1, "WEB").unwrap();
+    let god = gloss_candidates(ix, &john, "God");
+    assert_eq!(god.len(), 2);
+    assert!(god.iter().all(|i| ix.line(*i).contains("G2316")));
+    let mut state = State::default();
+    state.choose_english(&john, "God");
+    assert!(state.selected.is_none());
+    state.choose_english(&genesis, "God");
+    assert!(state.selected.is_some());
+    state.choose_english(&genesis, "unrelated");
+    assert!(state.selected.is_none());
+    assert!(state.english.unwrap().candidates.is_empty());
 }

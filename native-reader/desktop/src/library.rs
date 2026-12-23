@@ -232,6 +232,19 @@ impl Reader {
         if matches!(id.as_str(), "ASV" | "WEB" | "demo") {
             reader.source = self.source.clone();
         }
+        // Edition changes preserve the visible canonical reference whenever
+        // the destination contains it, rather than jumping to that edition's
+        // previously saved position. Keep an explicit fallback notice otherwise.
+        let reference = Passage::new(&self.current.book, self.current.chapter, self.current.verse, &reader.current.edition)?;
+        if reader.catalog.lookup(&reference).is_some() {
+            remember(&reader.journal, &reference)?;
+            reader.current = reference;
+            reader.workspace.reveal();
+        } else {
+            reader.error = Some(format!("{} {}:{} is unavailable in {}; showing {} {}:{} instead.",
+                self.current.book, self.current.chapter, self.current.verse, reader.current.edition,
+                reader.current.book, reader.current.chapter, reader.current.verse));
+        }
         reader.font_size = self.font_size;
         reader.files = self.files;
         *self = reader;
@@ -551,4 +564,17 @@ fn imported_translation_provenance_is_exact_and_private() {
     let reopened = Reader::startup(journal.clone()).unwrap();
     assert_ne!(reopened.catalog.imported_sha256(), Some(expected.as_str()));
     assert!(reopened.translation_details().join(" ").contains("Private local import"));
+}
+
+#[test]
+fn edition_switch_preserves_canonical_reference() {
+    let root = env::temp_dir().join(format!("bd-switch-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&root).unwrap();
+    let journal = root.join("reading.state");
+    let mut reader = Reader::load(journal.clone(), "ASV".into()).unwrap();
+    reader.navigate(Passage::new("Genesis", 1, 2, "ASV").unwrap());
+    reader.select(Reader::load(journal.clone(), "WEB".into()).unwrap()).unwrap();
+    assert_eq!(reader.current, Passage::new("Genesis", 1, 2, "WEB").unwrap());
+    let reopened = Reader::load(journal, "WEB".into()).unwrap();
+    assert_eq!(reopened.current, reader.current);
 }

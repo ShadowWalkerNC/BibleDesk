@@ -108,9 +108,18 @@ impl Reader {
                     .iter()
                     .enumerate()
                     {
-                        ui.selectable_value(&mut self.workspace.tab, i, *name);
+                        if self.workspace.desk || [0, 1, 6, 9, 11].contains(&i) {
+                            ui.selectable_value(&mut self.workspace.tab, i, *name);
+                        }
                     }
                 });
+                if !self.workspace.desk {
+                    ui.collapsing("More study tools", |ui| {
+                        for (i, name) in [(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")] {
+                            ui.selectable_value(&mut self.workspace.tab, i, name);
+                        }
+                    });
+                }
                 ui.separator();
                 let mut jump = None;
                 egui::ScrollArea::vertical()
@@ -323,6 +332,7 @@ impl Reader {
             .position(|&i| rows[i].address.book == p.book && rows[i].address.chapter == p.chapter)
             .unwrap();
         let mut jump = None;
+        let mut word_click = None;
         let mut desk = false;
         let key = |k| ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, k));
         if key(egui::Key::ArrowLeft) {
@@ -347,7 +357,7 @@ impl Reader {
                     if ui.button("Documents").clicked() {
                         self.documents.open(&self.journal);
                     }
-                    if can_open_desk && ui.button("Study workspace").clicked() {
+                    if can_open_desk && (self.workspace.controls || !matches!(p.edition.as_str(), "ASV" | "WEB")) && ui.button("Study workspace").clicked() {
                         desk = true;
                     }
                     ui.toggle_value(&mut self.workspace.focus, "Focus");
@@ -625,27 +635,62 @@ impl Reader {
                 for row in aligned {
                     let Some(r) = row.primary else {
                         ui.columns(2, |cols| {
+                            for col in cols.iter_mut() {
+                                col.set_clip_rect(col.clip_rect().intersect(col.max_rect()));
+                            }
                             cols[0].label(format!(
                                 "{}   Verse unavailable in {}",
                                 row.number, p.edition
                             ));
                             if let Some(other) = row.secondary {
-                                cols[1].label(
-                                    RichText::new(&other.text)
+                                cols[1].add(
+                                    egui::Label::new(RichText::new(&other.text)
                                         .family(self.preferences.active.reading())
-                                        .size(self.font_size),
+                                        .size(self.font_size)).wrap(),
                                 );
                             }
                         });
                         continue;
                     };
                     let active = r.address == *p;
+                    if !in_desk && !parallel && matches!(p.edition.as_str(), "ASV" | "WEB") {
+                        let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49, 44, 38) };
+                        let row_ui = ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = egui::vec2(4., 3.);
+                            ui.spacing_mut().button_padding = egui::vec2(1., 1.);
+                            let number = ui.add(Button::new(RichText::new(format!("{}", r.address.verse)).color(ink).strong()).selected(active).frame_when_inactive(false));
+                            if number.clicked() {
+                                self.workspace.drawer = self.preferences.active.inspect;
+                                jump = Some(r.address.clone());
+                            }
+                            for word in r.text.split_whitespace() {
+                                let mut styled = RichText::new(word).family(self.preferences.active.reading()).size(self.font_size).color(ink);
+                                if active { styled = styled.strong().underline(); }
+                                if let Some(color) = self.study.color(&r.address) { styled = styled.background_color(color).color(egui::Color32::BLACK); }
+                                if ui.add(Button::new(styled).frame(false)).on_hover_text("Study this English word in its source-verse context").clicked() {
+                                    jump = Some(r.address.clone());
+                                    word_click = Some(word.to_owned());
+                                }
+                            }
+                        });
+                        if active && self.workspace.reveal { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
+                        if !self.workspace.focus && self.study.annotated(&r.address) { ui.small(format!("Annotation | {}:{}", r.address.chapter, r.address.verse)); }
+                        continue;
+                    }
                     let text = RichText::new(format!("{}   {}", r.address.verse, r.text))
                         .family(self.preferences.active.reading())
                         .size(self.font_size);
                     let display = |ui: &mut egui::Ui| {
                         let mut rich = if let Some(color) = self.study.color(&r.address) {
                             text.background_color(color).color(egui::Color32::BLACK)
+                        } else if !in_desk {
+                            // Reader paper and chrome may use different themes. Selected
+                            // button state must not replace the paper's readable ink.
+                            text.color(if self.preferences.active.night {
+                                egui::Color32::WHITE
+                            } else {
+                                egui::Color32::from_rgb(49, 44, 38)
+                            })
                         } else {
                             text
                         };
@@ -661,15 +706,18 @@ impl Reader {
                     };
                     let response = if parallel {
                         ui.columns(2, |cols| {
+                            for col in cols.iter_mut() {
+                                col.set_clip_rect(col.clip_rect().intersect(col.max_rect()));
+                            }
                             let response = display(&mut cols[0]);
-                            cols[1].label(
-                                RichText::new(
+                            cols[1].add(
+                                egui::Label::new(RichText::new(
                                     row.secondary
                                         .map(|v| v.text.as_str())
                                         .unwrap_or("Verse unavailable"),
                                 )
                                 .family(self.preferences.active.reading())
-                                .size(self.font_size),
+                                .size(self.font_size)).wrap(),
                             );
                             response
                         })
@@ -699,6 +747,11 @@ impl Reader {
         }
         if let Some(a) = jump {
             self.navigate(a);
+            if let Some(word) = word_click {
+                self.workspace.words.choose_english(&self.current, &word);
+                self.workspace.drawer = true;
+                self.workspace.tab = 6;
+            }
             ui.ctx().request_repaint();
         }
     }
@@ -984,4 +1037,70 @@ fn study_workspace_quick_jump_search_and_settings_without_mode_switch() {
         reopened.current,
         Passage::new("Genesis", 1, 1, "ASV").unwrap()
     );
+}
+
+#[test]
+fn selected_verse_uses_paper_ink_in_dark_chrome() {
+    let root = env::temp_dir().join(format!("bd-ink-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&root).unwrap();
+    let mut reader = Reader::load(root.join("reading.state"), "ASV".into()).unwrap();
+    reader.workspace.desk = false;
+    let ctx = egui::Context::default();
+    ctx.set_visuals(egui::Visuals::dark());
+    for (night, expected) in [(false, egui::Color32::from_rgb(49, 44, 38)), (true, egui::Color32::WHITE)] {
+        reader.preferences.active.night = night;
+        let frame = || egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.,720.))), ..Default::default() };
+        ctx.run_ui(frame(), |ui| reader.render(ui)).drop_without_applying_deltas();
+        let output = ctx.run_ui(frame(), |ui| reader.render(ui));
+        let selected = output.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text() == "In" => Some(t),
+            _ => None,
+        }).expect("Selected Genesis 1:1 text not rendered");
+        for section in &selected.galley.job.sections {
+            let color = selected.override_text_color.unwrap_or(if section.format.color == egui::Color32::PLACEHOLDER { selected.fallback_color } else { section.format.color });
+            assert_eq!(color, expected, "selected verse ink, night={night}");
+        }
+        output.drop_without_applying_deltas();
+    }
+}
+
+#[test]
+fn parallel_right_verse_stays_in_its_column_at_1280() {
+    let root = env::temp_dir().join(format!("bd-parallel1280-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&root).unwrap();
+    let mut reader = Reader::load(root.join("reading.state"), "WEB".into()).unwrap();
+    reader.navigate(Passage::new("Genesis", 1, 2, "WEB").unwrap());
+    reader.workspace.desk = true;
+    reader.workspace.parallel = true;
+    let comparison = edition("ASV").unwrap();
+    let right = comparison.lookup(&Passage::new("Genesis", 1, 2, "ASV").unwrap()).unwrap().text.clone();
+    reader.workspace.comparison = Some(comparison);
+    let ctx = egui::Context::default();
+    let frame = || egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.,720.))), ..Default::default() };
+    ctx.run_ui(frame(), |ui| reader.render(ui)).drop_without_applying_deltas();
+    let output = ctx.run_ui(frame(), |ui| reader.render(ui));
+    let rendered = output.shapes.iter().find_map(|s| match &s.shape {
+        egui::Shape::Text(t) if t.galley.text() == right => Some((s.clip_rect, t)),
+        _ => None,
+    }).expect("ASV second verse did not render");
+    assert!(rendered.1.pos.x + rendered.1.galley.rect.right() <= rendered.0.right() + 2., "parallel verse exceeds its own clip bounds: {:?} vs {:?}", rendered.1.galley.rect, rendered.0);
+    assert!(rendered.1.galley.rows.len() > 1, "narrow verse should wrap");
+    output.drop_without_applying_deltas();
+}
+
+#[test]
+fn clicking_english_word_opens_actual_study_panel_and_concordance() {
+    let root = env::temp_dir().join(format!("bd-wordclick-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&root).unwrap();
+    let mut r = Reader::load(root.join("reading.state"), "ASV".into()).unwrap();
+    r.workspace.desk = false;
+    let click = test_clicks(egui::Context::default(), std::cell::Cell::new(true));
+    click(&mut r, "God");
+    assert!(r.workspace.drawer);
+    assert_eq!(r.workspace.tab, 6);
+    click(&mut r, "Candidate Gen.1.1#03");
+    click(&mut r, "Next passage Genesis 1:2");
+    assert_eq!(r.current.verse, 2);
+    click(&mut r, "Back one passage");
+    assert_eq!(r.current.verse, 1);
 }

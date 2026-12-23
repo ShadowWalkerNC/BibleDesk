@@ -1,8 +1,10 @@
 use super::*;
+#[path = "prayer_map.rs"]
+mod prayer_map;
 #[cfg(test)]
 use bibledesk_native_reader::prayer_store::stamp;
 use bibledesk_native_reader::prayer_store::{
-    CATEGORIES, PrayerRepository, Request, linked_passage, status,
+    linked_passage, status, PrayerRepository, Request, CATEGORIES,
 };
 #[cfg(test)]
 use std::fs;
@@ -18,6 +20,8 @@ pub(super) struct Atlas {
     repository: Option<PrayerRepository>,
     jump: Option<Passage>,
 
+    map_visible: bool,
+    map_filter: prayer_map::Filter,
     filter: Option<usize>,
     answered: Option<bool>,
     query: String,
@@ -70,13 +74,109 @@ impl Atlas {
         self.answered = None;
         self.filter = None;
         self.query.clear();
+        self.map_filter = prayer_map::Filter::All;
         Ok(())
     }
     fn results(&self) -> Vec<usize> {
         self.repository.as_ref().map_or_else(Vec::new, |repo| {
             repo.results(self.filter, self.answered, &self.query)
+                .into_iter()
+                .filter(|&i| self.map_filter.matches(&repo.requests()[i].region))
+                .collect()
         })
     }
+
+    fn map_panel(&mut self, ui: &mut egui::Ui) {
+        use prayer_map::{countries, outlines, regions, totals, Filter};
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut self.map_visible, "World map (offline)");
+            ui.small(self.map_filter.label());
+            if self.map_filter != Filter::All && ui.small_button("Clear location filter").clicked()
+            {
+                self.map_filter = Filter::All;
+            }
+        });
+        if !self.map_visible {
+            return;
+        }
+        ui.small("Country-level aggregate counts only. Labels use exact country names or three-letter codes. Region-only or unknown entries remain unplaced; nothing is sent online.");
+        let mut selected = self.map_filter.clone();
+        egui::ComboBox::from_id_salt("atlas-location-filter")
+            .selected_text(selected.label().to_owned())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut selected, Filter::All, "All locations");
+                ui.selectable_value(
+                    &mut selected,
+                    Filter::Unplaced,
+                    "Unplaced (no exact country)",
+                );
+                for region in regions() {
+                    ui.selectable_value(&mut selected, Filter::Region(region), region);
+                }
+                ui.separator();
+                let mut by_name: Vec<_> = countries().iter().collect();
+                by_name.sort_by_key(|c| c.name);
+                for c in by_name {
+                    ui.selectable_value(&mut selected, Filter::Country(c.code), c.name);
+                }
+            });
+        self.map_filter = selected;
+        let hits = self.results();
+        let (counts, unknown) = totals(hits.iter().map(|&i| self.requests()[i].region.as_str()));
+        let mapped: usize = counts.iter().map(|(_, n)| n).sum();
+        ui.label(format!(
+            "{mapped} mapped requests | {unknown} unplaced requests"
+        ));
+        let width = ui.available_width().max(40.0);
+        let height = (width / 2.0).clamp(110.0, 320.0);
+        let (resp, painter) = ui.allocate_painter(egui::vec2(width, height), egui::Sense::click());
+        let rect = resp.rect.shrink(4.0);
+        let project = |lon: f32, lat: f32| {
+            egui::pos2(
+                rect.left() + (lon + 180.0) / 360.0 * rect.width(),
+                rect.top() + (90.0 - lat) / 180.0 * rect.height(),
+            )
+        };
+        painter.rect_filled(resp.rect, 3.0, ui.visuals().faint_bg_color);
+        let line = egui::Stroke::new(0.8, ui.visuals().weak_text_color());
+        for ring in outlines() {
+            for pair in ring.windows(2) {
+                if (pair[1].0 - pair[0].0).abs() <= 180.0 {
+                    painter.line_segment(
+                        [project(pair[0].0, pair[0].1), project(pair[1].0, pair[1].1)],
+                        line,
+                    );
+                }
+            }
+        }
+        let mut nearest: Option<(&'static str, f32)> = None;
+        let pointer = resp.interact_pointer_pos();
+        for (c, n) in counts {
+            let pos = project(c.lon, c.lat);
+            let radius = (6.0 + (n as f32).sqrt()).min(13.0);
+            painter.circle_filled(pos, radius, ui.visuals().selection.bg_fill);
+            painter.text(
+                pos,
+                egui::Align2::CENTER_CENTER,
+                n.to_string(),
+                egui::FontId::proportional(10.0),
+                ui.visuals().selection.stroke.color,
+            );
+            if let Some(p) = pointer {
+                let distance = pos.distance(p);
+                if distance <= radius + 3.0 && nearest.is_none_or(|(_, d)| distance < d) {
+                    nearest = Some((c.code, distance));
+                }
+            }
+        }
+        if resp.clicked() {
+            if let Some((code, _)) = nearest {
+                self.map_filter = Filter::Country(code);
+            }
+        }
+        ui.small("Natural Earth v5.1.2, public domain. Generalized de facto boundaries and country label points, not residence coordinates. Tiny countries may be unplaced at this scale.");
+    }
+
     fn list(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Return to reading").clicked() {
@@ -108,6 +208,7 @@ impl Atlas {
                 ui.selectable_value(&mut self.filter, Some(i), *c);
             }
         });
+        self.map_panel(ui);
         let hits = self.results();
         if hits.is_empty() {
             ui.label("No matching requests.");
@@ -154,7 +255,7 @@ impl Atlas {
             return false;
         }
         ui.heading("Prayer Atlas");
-        ui.small("Private local file, unencrypted. No sharing. Grouped by typed region. Interactive map planned.");
+        ui.small("Private local file, unencrypted. No sharing. Grouped by typed region. Optional offline country map.");
         if !self.notice.is_empty() {
             ui.label(&self.notice);
         }
@@ -210,7 +311,7 @@ impl Atlas {
                 });
                 ui.add(
                     egui::TextEdit::singleline(&mut r.region)
-                        .hint_text("Region or country (optional)")
+                        .hint_text("Country name/code or broad region (optional)")
                         .char_limit(120),
                 );
                 ui.add(
@@ -326,4 +427,52 @@ fn prayer_workflow() {
     eprintln!(
         "Two requests reopened. Status, category, journal search, region, citation and dated history verified."
     );
+}
+
+#[test]
+fn prayer_atlas_offline_map_workflow() {
+    let click = test_clicks(egui::Context::default(), std::cell::Cell::new(true));
+    let dir = env::temp_dir().join(format!(
+        "atlas-map-test-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let mut r = Reader::open(dir.join("reading.state")).unwrap();
+    click(&mut r, "Prayer Atlas");
+    for (label, region, category) in [
+        ("Synthetic Canada", "Canada", 2),
+        ("Synthetic USA", "United States", 3),
+        ("Synthetic region", "North America", 2),
+    ] {
+        click(&mut r, "New request");
+        let draft = r.atlas.draft.as_mut().unwrap();
+        draft.name = label.into();
+        draft.region = region.into();
+        draft.category = category;
+        click(&mut r, "Save request");
+    }
+    click(&mut r, "World map (offline)");
+    assert!(r.atlas.map_visible);
+    assert_eq!(r.atlas.results().len(), 3);
+    r.atlas.map_filter = prayer_map::Filter::Country("CAN");
+    assert_eq!(r.atlas.results().len(), 1);
+    assert_eq!(
+        r.atlas.requests()[r.atlas.results()[0]].name,
+        "Synthetic Canada"
+    );
+    r.atlas.map_filter = prayer_map::Filter::Unplaced;
+    assert_eq!(
+        r.atlas.requests()[r.atlas.results()[0]].name,
+        "Synthetic region"
+    );
+    r.atlas.map_filter = prayer_map::Filter::Region("North America");
+    assert_eq!(r.atlas.results().len(), 3);
+    r.atlas.filter = Some(2);
+    assert_eq!(r.atlas.results().len(), 2);
+    click(&mut r, "Clear location filter");
+    assert_eq!(r.atlas.map_filter, prayer_map::Filter::All);
 }

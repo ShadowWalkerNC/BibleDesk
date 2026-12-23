@@ -678,6 +678,9 @@ fn import_search_click_and_resume() {
     assert_eq!(position, std::fs::read(&journal).unwrap());
     click(&mut reader, "Return to reader");
     wide.set(true);
+    if !reader.workspace.controls {
+        click(&mut reader, "Compare / size");
+    }
     click(&mut reader, "Study workspace");
     click(&mut reader, "Edited synthetic note");
     click(&mut reader, "Commentary");
@@ -777,6 +780,9 @@ fn import_search_click_and_resume() {
         "WEB"
     );
     wide.set(true);
+    if !reader.workspace.controls {
+        click(&mut reader, "Compare / size");
+    }
     click(&mut reader, "Study workspace");
     assert!(Reader::startup(journal.clone()).unwrap().workspace.desk);
     click(&mut reader, "Lexicons");
@@ -874,11 +880,17 @@ fn first_launch_layout_and_shortcuts() {
         frame(&mut reader, None).drop_without_applying_deltas();
         let output = frame(&mut reader, None);
         let mut seen = Vec::new();
+        let mut first_token = false;
         for shape in &output.shapes {
             if let egui::Shape::Text(t) = &shape.shape {
                 let text = t.galley.text();
-                if text.starts_with("1   In the beginning")
-                    || [
+                if text == "In" {
+                    let bounds = egui::Rect::from_min_size(t.pos,t.galley.size());
+                    assert!(screen.expand(1.).contains_rect(bounds));
+                    assert!(shape.clip_rect.expand(2.).contains_rect(bounds));
+                    first_token = true;
+                }
+                if [
                         "Bookmarks and notes",
                         "Imports",
                         "Read WEB",
@@ -909,7 +921,8 @@ fn first_launch_layout_and_shortcuts() {
                 }
             }
         }
-        assert_eq!(seen.len(), 11, "{seen:?}");
+        assert_eq!(seen.len(), 10, "{seen:?}");
+        assert!(first_token,"First visible verse word must be rendered");
         output.drop_without_applying_deltas();
         for (k, ch, v) in [
             (Key::ArrowRight, 1, 2),
