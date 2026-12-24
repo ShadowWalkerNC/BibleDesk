@@ -1,0 +1,4 @@
+/target/
+/church-review.sqlite*
+/church-qa-*/
+/QA-RESULT.json

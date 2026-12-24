@@ -1,0 +1,7 @@
+# Review QA evidence — Church vertical slice (Dec 24)
+- Initial offline release (integrated exact reference semantics) achieved 31/31 HTTP assertions; all actual application assertions passed. The runner itself exited 1 because Python SQLite context manager did not close its file handle before Windows temp cleanup. Explicit close/commit fixed. No real profile touched.
+- Exact v26 core bytes restored after cargo fmt had reformatted the copied library and loader. Rebuilt offline against exact source. ASV SHA256 203D5E9A4C31D20493B0FACEC055765267788904FD8B244024FBC525195B2E00; WEB D186F1AFFD7779D7FB129E0F57F6B5FE3F83FB1EEAD98F5C27C619D13BFA520E.
+- Enhanced first run stopped on test harness JSON decoding of expected Axum 422 plain-text invalid action response. Runner accepts that expected status explicitly.
+- Attempted OS netstat owner/port check returned no matching row for an actually responsive candidate loopback process within the sandbox. Do not treat netstat as independent external-bind proof. The final routine checks actual TCP peer 127.0.0.1 and alternate Host denial. Source binds only IPv4 127.0.0.1 on one TCP listener; no external interface configuration exists. Root to independently review visible server.
+- Final artifact SHA256 64ad61975b9d4b71467d99b2e29d179ab7de481941aaac7c060058accb5bcaaa; 16,445,440 bytes.
+- Security caveat: local-only synthetic review, no assurance for production or remote/shared networks.
