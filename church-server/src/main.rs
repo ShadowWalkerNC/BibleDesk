@@ -1,6 +1,8 @@
 #[path = "../../native-reader/desktop/src/bundled.rs"]
 mod bundled;
 mod auth_guard;
+mod storage;
+use storage::{db_open,operator_open,transact};
 mod church;
 mod church_content;
 mod community;
@@ -19,7 +21,7 @@ use church::{
 };
 use church_content::{ContentError, ContentId, Kind, Publications, ScheduleEdit, FeedCategory};
 use rand::{rngs::OsRng, RngCore};
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::Connection;
 use scrypt::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Scrypt,
@@ -34,14 +36,14 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Account {
     id: AccountId,
     hash: String,
     #[serde(default)]
     disabled: bool,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct Session {
     account: AccountId,
     expiry: u64,
@@ -84,18 +86,16 @@ impl BibleLibrary {
         Ok(json!({"edition":link.edition,"address":link.address,"text":v.text}))
     }
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default)]
 struct Store {
     accounts: BTreeMap<String, Account>,
     sessions: BTreeMap<String, Session>,
     directory: Directory,
     publications: Publications,
-    #[serde(default)]
     community: Community,
-    #[serde(default, with = "crate::map_pairs")]
     references: BTreeMap<(ChurchId, ContentId), VerseLink>,
 }
-// ponytail: global lock and one snapshot transaction are bounded to a private local review; use normalized per-tenant SQL rows and indexes before multi-church deployment.
+// Local review remains serialized; B1a normalizes auth only. Content still uses a v2 snapshot.
 type Db = Arc<Mutex<Connection>>;
 #[derive(Clone)]
 struct App {
@@ -212,41 +212,6 @@ fn pass(s: &str) -> R<()> {
     } else {
         Ok(())
     }
-}
-fn db_open(path: &Path) -> R<Connection> {
-    let c = Connection::open(path).map_err(|_| internal())?;
-    c.busy_timeout(std::time::Duration::from_secs(5))
-        .map_err(|_| internal())?;
-    c.execute_batch("PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=1), state TEXT NOT NULL);").map_err(|_|internal())?;
-    let empty = serde_json::to_string(&Store::default()).map_err(|_| internal())?;
-    c.execute(
-        "INSERT OR IGNORE INTO church_state VALUES (1,1,?1)",
-        [empty],
-    )
-    .map_err(|_| internal())?;
-    Ok(c)
-}
-fn transact<T>(c: &mut Connection, run: impl FnOnce(&mut Store) -> R<T>) -> R<T> {
-    let tx = c
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(|_| internal())?;
-    let body: String = tx
-        .query_row(
-            "SELECT state FROM church_state WHERE singleton=1 AND version=1",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(|_| internal())?;
-    let mut state: Store = serde_json::from_str(&body).map_err(|_| internal())?;
-    let out = run(&mut state)?;
-    let body = serde_json::to_string(&state).map_err(|_| internal())?;
-    tx.execute(
-        "UPDATE church_state SET state=?1 WHERE singleton=1 AND version=1",
-        [body],
-    )
-    .map_err(|_| internal())?;
-    tx.commit().map_err(|_| internal())?;
-    Ok(out)
 }
 fn actor(s: &Store, h: &HeaderMap, now: u64) -> R<VerifiedAccount> {
     let raw = h
@@ -764,10 +729,8 @@ async fn run() -> R<()> {
         if args.len()!=4 || !path.is_file() { return Err(bad()); }
         let user = username(&args[3])?;
         let disabled=args[1]=="account-disable";
-        // No CREATE flag: the operator must name an existing Church database.
-        let mut c=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|_|internal())?;
-        c.busy_timeout(std::time::Duration::from_secs(5)).map_err(|_|internal())?;
-        c.execute_batch("PRAGMA synchronous=FULL;").map_err(|_|internal())?;
+        // Existing validated v2 database only; no implicit creation or migration by operator commands.
+        let mut c=operator_open(path)?;
         transact(&mut c, |s| {
             let account=s.accounts.get_mut(&user).ok_or_else(denied)?;
             account.disabled=disabled;
