@@ -63,6 +63,9 @@ pub(super) struct Community{
     open:bool,groups:Vec<Value>,groups_loaded:bool,selected_group:String,roster:Vec<String>,roster_loaded:bool,
     group_name:String,recipient:String,
     prayers:Vec<Value>,prayers_loaded:bool,next:Option<String>,archived:bool,detail:Option<Value>,form:PrayerForm,
+    // Set only by a validated mutation response; retained through the existing read-only
+    // refresh chain. Static operation text never exposes a prayer title or person.
+    confirmed_notice:Option<&'static str>,
 }
 impl Community{
     pub(super) fn clear(&mut self){*self=Self::default();}
@@ -78,12 +81,28 @@ impl Community{
             self.groups.iter().find(|g|val(g,"id")==val(p,"group")).map(|g|format!("Group: {}",val(g,"name"))).unwrap_or_else(||"Group".into())
         }
     }
+    fn mutation_notice(a:&str)->Option<&'static str>{
+        match a{
+            "community_group_create"=>Some("Group created."),
+            "community_group_add"=>Some("Member added to group."),
+            "community_group_remove"=>Some("Member removed from group."),
+            "community_prayer_create"=>Some("Shared prayer posted."),
+            "community_prayer_edit"=>Some("Shared prayer changes saved."),
+            "community_prayer_archive"=>Some("Shared prayer archived."),
+            "community_prayer_restore"=>Some("Shared prayer restored."),
+            _=>None,
+        }
+    }
     pub(super) fn failure(&mut self,a:&str,e:String)->String{
         if matches!(a,"community_prayers"|"community_prayers_more"){self.clear_prayers();}
         if matches!(a,"community_groups"|"community_groups_changed"){self.groups.clear();self.groups_loaded=false;self.roster.clear();self.roster_loaded=false;self.clear_prayers();}
         if matches!(a,"community_roster"|"community_roster_changed"){self.roster.clear();self.roster_loaded=false;}
         if a=="community_prayer_read"{self.detail=None;}
-        e
+        if let Some(notice)=self.confirmed_notice.take(){
+            format!("{notice} Follow-up refresh failed. Refresh groups and shared prayers before another change. {e}")
+        }else if Self::mutation_notice(a).is_some(){
+            format!("Change not confirmed. Refresh and check before trying again. {e}")
+        }else{e}
     }
     pub(super) fn handle(&mut self,a:&str,v:Value,church:&str,role:&str)->Result<(Option<Action>,&'static str)>{
         let bad=||"Invalid local community response. Refresh this section.".to_string();
@@ -98,6 +117,7 @@ impl Community{
             "community_group_create"=>{
                 let id=val(&v,"id");if !hex(id,32){return Err(bad());}
                 self.group_name.clear();self.selected_group=id.into();self.clear_prayers();
+                self.confirmed_notice=Self::mutation_notice(a);
                 Ok((Some(groups(church,true)),"Group created."))
             },
             "community_roster"|"community_roster_changed"=>{
@@ -106,9 +126,10 @@ impl Community{
                 self.roster=rows.iter().map(|n|n.as_str().unwrap().into()).collect();self.roster_loaded=true;
                 Ok((if a=="community_roster_changed"{Some(prayers(church,self.archived,None))}else{None},"Group roster refreshed."))
             },
-            "community_group_member"=>{
+            "community_group_add"|"community_group_remove"=>{
                 if v["updated"].as_bool()!=Some(true){return Err(bad());}
                 self.recipient.clear();self.roster.clear();self.roster_loaded=false;self.clear_prayers();
+                self.confirmed_notice=Self::mutation_notice(a);
                 Ok((Some(groups(church,true)),"Group roster changed."))
             },
             "community_prayers"|"community_prayers_more"=>{
@@ -119,15 +140,18 @@ impl Community{
                 for p in rows{if !self.prayers.iter().any(|old|val(old,"id")==val(p,"id")){self.prayers.push(p.clone());}}
                 self.next=next;self.prayers_loaded=true;
                 if self.detail.as_ref().is_some_and(|d|!self.prayers.iter().any(|p|val(p,"id")==val(d,"id")&&p["revision"]==d["revision"])){self.detail=None;}
-                Ok((None,"Shared prayer list refreshed."))
+                Ok((None,self.confirmed_notice.take().unwrap_or("Shared prayer list refreshed.")))
             },
             "community_prayer_read"=>{
                 if !valid_prayer(&v,&self.groups){return Err(bad());}
                 self.detail=Some(v);Ok((None,"Shared prayer opened."))
             },
-            "community_prayer_create"|"community_prayer_edit"|"community_prayer_archive"=>{
+            "community_prayer_create"|"community_prayer_edit"|"community_prayer_archive"|"community_prayer_restore"=>{
                 if !v["revision"].as_u64().is_some_and(|n|n>0){return Err(bad());}
                 if a=="community_prayer_create"&&!hex(val(&v,"id"),32){return Err(bad());}
+                // The existing API returns revision only for archive/restore. The
+                // submitted action distinguishes intent; no invented response flag.
+                self.confirmed_notice=Self::mutation_notice(a);
                 self.form=PrayerForm::default();self.detail=None;self.prayers.clear();self.prayers_loaded=false;self.next=None;
                 Ok((Some(prayers(church,self.archived,None)),"Shared prayer change saved."))
             },
@@ -176,7 +200,7 @@ impl Community{
                                 let valid=!self.dirty()&&self.recipient.trim().len()>=3;
                                 for (label,add) in [("Add to group",true),("Remove from group",false)]{
                                     if ui.add_enabled(valid,egui::Button::new(label)).clicked(){
-                                        next=Some(action("community_group_member","group_member",church,json!({"group":self.selected_group,"recipient":self.recipient,"add":add})));
+                                        next=Some(action(if add{"community_group_add"}else{"community_group_remove"},"group_member",church,json!({"group":self.selected_group,"recipient":self.recipient,"add":add})));
                                     }
                                 }
                             });
@@ -208,7 +232,7 @@ impl Community{
                             if ui.add_enabled(!self.dirty(),egui::Button::new("Edit my request")).clicked(){if let Some(form)=PrayerForm::from_request(&p){self.form=form;}}
                             let archived=p["archived"]==true;
                             if ui.add_enabled(!self.dirty(),egui::Button::new(if archived{"Restore my request"}else{"Archive my request"})).clicked(){
-                                next=Some(action("community_prayer_archive","archive_shared_prayer",church,json!({"id":val(&p,"id"),"revision":p["revision"],"archived":!archived})));
+                                next=Some(action(if archived{"community_prayer_restore"}else{"community_prayer_archive"},"archive_shared_prayer",church,json!({"id":val(&p,"id"),"revision":p["revision"],"archived":!archived})));
                             }
                         }
                         if ui.add_enabled(!self.dirty(),egui::Button::new("Close request")).clicked(){self.detail=None;self.form=PrayerForm::default();}
@@ -332,3 +356,43 @@ fn church_v32_exact_v31_community_adapter(){
     drop(service);
 }
 
+
+#[test]
+fn church_v33_confirmed_prayer_feedback_and_refresh_failure(){
+    let mut c=Community::default();
+    let empty=json!({"entries":[],"next_after":null});
+    // Exact v31 archive/restore success response has only revision.
+    let (next,_)=c.handle("community_prayer_restore",json!({"revision":3}),"church","Member").unwrap();
+    assert_eq!(next.unwrap().1["action"],"shared_prayers");
+    let (next,notice)=c.handle("community_prayers",empty.clone(),"church","Member").unwrap();
+    assert!(next.is_none());assert_eq!(notice,"Shared prayer restored.");
+    let (_,notice)=c.handle("community_prayers",empty.clone(),"church","Member").unwrap();
+    assert_eq!(notice,"Shared prayer list refreshed.");
+    c.handle("community_prayer_archive",json!({"revision":4}),"church","Member").unwrap();
+    let e=c.failure("community_prayers","Local response timed out.".into());
+    assert!(e.starts_with("Shared prayer archived. Follow-up refresh failed."));
+    assert!(c.confirmed_notice.is_none()&&!c.prayers_loaded);
+    let bad=c.handle("community_prayer_restore",json!({}),"church","Member").unwrap_err();
+    let e=c.failure("community_prayer_restore",bad);
+    assert!(e.starts_with("Change not confirmed."));assert!(!e.contains("restored."));
+    c.handle("community_prayer_edit",json!({"revision":5}),"church","Member").unwrap();
+    c.clear();
+    assert!(c.confirmed_notice.is_none());
+}
+
+#[test]
+fn church_v33_confirmed_group_feedback_keeps_existing_refresh_chain(){
+    let mut c=Community::default();let id="11111111111111111111111111111111";
+    let (next,_)=c.handle("community_group_create",json!({"id":id}),"church","Owner").unwrap();
+    assert_eq!(next.unwrap().1["action"],"groups");
+    let (next,_)=c.handle("community_groups_changed",json!({"entries":[{"id":id,"name":"Fictional sensitive title","is_member":true,"can_manage":true}]}),"church","Owner").unwrap();
+    assert_eq!(next.unwrap().1["action"],"group_roster");
+    let (next,_)=c.handle("community_roster_changed",json!({"entries":["fictional_user"]}),"church","Owner").unwrap();
+    assert_eq!(next.unwrap().1["action"],"shared_prayers");
+    let (_,notice)=c.handle("community_prayers",json!({"entries":[],"next_after":null}),"church","Owner").unwrap();
+    assert_eq!(notice,"Group created.");
+    c.handle("community_group_remove",json!({"updated":true}),"church","Owner").unwrap();
+    let failed=c.failure("community_groups_changed","Unavailable: check membership.".into());
+    assert!(failed.starts_with("Member removed from group. Follow-up refresh failed."));
+    assert!(!failed.contains("Fictional sensitive title")&&!failed.contains("fictional_user"));
+}
