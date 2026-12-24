@@ -215,25 +215,31 @@ impl Atlas {
             }
         });
         ui.add_space(6.);
-        if ui.available_width() >= 650. {
+        if ui.available_width().min(ui.clip_rect().width()) >= 900. {
             ui.columns(2,|cols| {
                 surface_card(&cols[0]).show(&mut cols[0],|ui| {ui.set_min_width((ui.available_width()-32.).max(0.));self.map_panel(ui);});
-                self.request_list(&mut cols[1]);
+                self.request_list(&mut cols[1], true);
             });
         } else {
-            surface_card(ui).show(ui,|ui| {ui.set_min_width((ui.available_width()-32.).max(0.));self.map_panel(ui);});
-            self.request_list(ui);
+            egui::ScrollArea::vertical()
+                .id_salt("atlas-stacked")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    surface_card(ui).show(ui, |ui| {
+                        ui.set_min_width((ui.available_width()-32.).max(0.));
+                        self.map_panel(ui);
+                    });
+                    self.request_list(ui, false);
+                });
         }
     }
-    fn request_list(&mut self,ui:&mut egui::Ui) {
+    fn request_list(&mut self,ui:&mut egui::Ui, own_scroll: bool) {
         let hits = self.results();
         ui.label(RichText::new(format!("Prayer requests · {}",hits.len())).size(18.).strong());
         if hits.is_empty() {
             ui.label("No matching requests.");
         }
-        egui::ScrollArea::vertical()
-            .id_salt("private-list")
-            .show(ui, |ui| {
+        let rows = |ui: &mut egui::Ui| {
                 let mut region = None;
                 for i in hits {
                     let r = &self.requests()[i];
@@ -263,7 +269,12 @@ impl Atlas {
                     }
                     ui.small(&r.history.last().unwrap().date);
                 }
-            });
+        };
+        if own_scroll {
+            egui::ScrollArea::vertical().id_salt("private-list").show(ui, rows);
+        } else {
+            rows(ui);
+        }
     }
     pub fn take_jump(&mut self) -> Option<Passage> {
         self.jump.take()
@@ -497,4 +508,34 @@ fn prayer_atlas_offline_map_workflow() {
     assert_eq!(r.atlas.results().len(), 2);
     click(&mut r, "Clear location filter");
     assert_eq!(r.atlas.map_filter, prayer_map::Filter::All);
+}
+
+#[test]
+fn prayer_atlas_stacked_list_reachable_after_scroll() {
+    use egui::{Event, Modifiers, MouseWheelUnit, RawInput};
+    let dir = env::temp_dir().join(format!("atlas-scroll-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&dir).unwrap();
+    let mut reader = Reader::open(dir.join("reading.state")).unwrap();
+    reader.atlas.open(&reader.journal);
+    reader.atlas.map_visible = true;
+    let ctx = egui::Context::default();
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900., 620.));
+    let frame = |reader: &mut Reader, events| ctx.run_ui(RawInput { screen_rect: Some(rect), events, ..Default::default() }, |ui| reader.render(ui));
+    frame(&mut reader, vec![]).drop_without_applying_deltas();
+    frame(&mut reader, vec![]).drop_without_applying_deltas();
+    let pos = egui::pos2(750., 550.);
+    frame(&mut reader, vec![Event::PointerMoved(pos), Event::MouseWheel { unit: MouseWheelUnit::Point, delta: egui::vec2(0., -750.), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Unknown, modifiers: Modifiers::NONE }]).drop_without_applying_deltas();
+    let mut visible = false;
+    for _ in 0..20 {
+        let output = frame(&mut reader, vec![Event::PointerMoved(pos)]);
+        visible |= output.shapes.iter().any(|shape| match &shape.shape {
+            egui::Shape::Text(t) if t.galley.text().starts_with("Prayer requests") => {
+                let bounds = egui::Rect::from_min_size(t.pos, t.galley.size());
+                rect.expand(1.).contains_rect(bounds) && shape.clip_rect.expand(2.).contains_rect(bounds)
+            }, _ => false,
+        });
+        output.drop_without_applying_deltas();
+        if visible { break; }
+    }
+    assert!(visible, "Stacked prayer request list must be reachable by scrolling");
 }

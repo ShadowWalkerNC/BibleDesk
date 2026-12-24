@@ -18,11 +18,13 @@ pub(super) struct Editor {
     section: usize,
     notice: String,
     exported: Option<PathBuf>,
+    compact_reader: bool,
 }
 impl Editor {
     pub fn open(&mut self, journal: &Path) {
         self.path = journal.with_extension("state.documents.json");
         self.visible = true;
+        self.compact_reader = false;
         self.blocked = false;
         self.notice.clear();
         match DocumentRepository::open(journal) {
@@ -89,6 +91,7 @@ impl Editor {
             draft.scripture.push(text);
         }
         self.visible = true;
+        self.compact_reader = false;
         self.section = 0;
         self.notice = "Selected exact verse added. Review and save your draft.".into();
         Ok(())
@@ -147,10 +150,11 @@ impl Editor {
             });
             return;
         }
-        if ui.input(|i| i.viewport().close_requested()) && self.dirty() {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.notice = "Save or discard this draft before closing.".into();
+        // Validation should describe the current title, not a previous attempt.
+        if self.notice == "Give the document a title."
+            && self.draft.as_ref().is_some_and(|d| !d.title.trim().is_empty())
+        {
+            self.notice.clear();
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Save document").clicked() {
@@ -162,7 +166,7 @@ impl Editor {
             if ui.button("Export text").clicked() {
                 match self.draft.as_ref().unwrap().export(&self.path) {
                     Ok(dest) => {
-                        self.notice = format!("Exported {}", dest.display());
+                        self.notice = "Text exported to Document exports.".into();
                         self.exported = Some(dest);
                     }
                     Err(e) => self.notice = e.to_string(),
@@ -183,7 +187,14 @@ impl Editor {
             return;
         }
         if !self.notice.is_empty() {
-            ui.label(&self.notice);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(&self.notice);
+                if let Some(path) = self.exported.as_ref().filter(|_| self.notice == "Text exported to Document exports.") {
+                    if ui.button("Copy export path").on_hover_text(path.display().to_string()).clicked() {
+                        ui.ctx().copy_text(path.display().to_string());
+                    }
+                }
+            });
         }
         if self.anchor.as_ref() != Some(p) {
             self.anchor = Some(p.clone());
@@ -194,12 +205,16 @@ impl Editor {
             .id_salt(("editor", d.id))
             .show(ui, |ui| {
                 ui.label(RichText::new("Document title").size(20.).strong());
-                ui.add(
+                let title = ui.add(
                     egui::TextEdit::singleline(&mut d.title)
                         .hint_text("Document title")
                         .char_limit(160)
                         .desired_width(ui.available_width()),
                 );
+                if title.changed() && !d.title.trim().is_empty() && self.notice == "Give the document a title." {
+                    self.notice.clear();
+                    ui.ctx().request_repaint();
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (i, kind) in TYPES.iter().enumerate() {
                         ui.selectable_value(&mut d.kind, i, *kind);
@@ -279,23 +294,37 @@ impl Reader {
         if !self.documents.visible {
             return false;
         }
-        let width = ui.available_width();
-        egui::Panel::right("documents")
-            .resizable(true)
-            .default_size(410.)
-            .size_range(245. ..=(width * 0.56).max(245.))
-            .show(ui, |ui| {
-                self.documents.panel(
-                    ui,
-                    &self.current,
-                    &self.catalog,
-                    self.preferences.active.note_font(),
-                );
-            });
-        if let Some(msg) = &self.error {
-            ui.label(msg);
+        if ui.input(|i| i.viewport().close_requested()) && self.documents.dirty() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.documents.notice = "Save or discard this draft before closing.".into();
+            self.documents.compact_reader = false;
         }
-        self.chapter_view(ui);
+        let width = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width().max(1.);
+        if width < 900. {
+            // One full-width surface at a time: selecting Scripture must not
+            // sacrifice the draft or leave a narrow writing column.
+            ui.horizontal_wrapped(|ui| {
+                ui.selectable_value(&mut self.documents.compact_reader, false, "Document workspace");
+                ui.selectable_value(&mut self.documents.compact_reader, true, "Read Scripture");
+            });
+            ui.separator();
+            if self.documents.compact_reader {
+                self.chapter_view(ui);
+            } else {
+                self.documents.panel(ui, &self.current, &self.catalog, self.preferences.active.note_font());
+            }
+        } else {
+            // The right pane has a stable width derived from the actual
+            // clipped workspace, not the transient editor/list contents.
+            egui::Panel::right("documents")
+                .resizable(false)
+                .exact_size(width * 0.54)
+                .show(ui, |ui| {
+                    self.documents.panel(ui, &self.current, &self.catalog, self.preferences.active.note_font());
+                });
+            if let Some(msg) = &self.error { ui.label(msg); }
+            self.chapter_view(ui);
+        }
         true
     }
 }
@@ -395,4 +424,64 @@ fn context_keeps_existing_draft() {
     assert_eq!(d.scripture.len(), 1);
     assert!(r.documents.dirty());
     assert!(!r.journal.with_extension("state.documents.json").exists());
+}
+
+#[test]
+fn document_feedback_and_responsive_workspace() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let dir = env::temp_dir().join(format!("bd-doc-layout-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&dir).unwrap();
+    let mut r = Reader::startup(dir.join("reading.state")).unwrap();
+    r.documents.open(&r.journal);
+    let ctx = egui::Context::default();
+    let click = test_clicks(ctx.clone(), std::cell::Cell::new(true));
+    click(&mut r, "New document");
+    click(&mut r, "Save document");
+    assert_eq!(r.documents.notice, "Give the document a title.");
+    r.documents.draft.as_mut().unwrap().title = "Layout QA".into();
+    let frame = |r: &mut Reader, ctx: &egui::Context, w, h| {
+        let screen=egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w,h));
+        ctx.run_ui(egui::RawInput {screen_rect:Some(screen), ..Default::default()},|ui|r.render(ui))
+    };
+    frame(&mut r,&ctx,1200.,800.).drop_without_applying_deltas();
+    assert!(r.documents.notice.is_empty());
+    click(&mut r, "Export text");
+    let path=r.documents.exported.clone().unwrap();
+    assert!(path.is_file());
+    assert_eq!(r.documents.notice,"Text exported to Document exports.");
+    let output=frame(&mut r,&ctx,1200.,800.);
+    assert!(output.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Copy export path")));
+    assert!(!output.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text().contains(&path.display().to_string()))));
+    output.drop_without_applying_deltas();
+    let layout = |r: &mut Reader, ctx: &egui::Context, w: f32, h: f32, label: &str| {
+        frame(r,ctx,w,h).drop_without_applying_deltas();
+        let out=frame(r,ctx,w,h);
+        let bounds=out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text()==label => {
+                let b=egui::Rect::from_min_size(t.pos,t.galley.size());
+                assert!(s.clip_rect.expand(2.).contains_rect(b),"{label} clipped at {w}x{h}: {b:?} vs {:?}",s.clip_rect);
+                Some((b,s.clip_rect))
+            }, _=>None
+        }).unwrap_or_else(||panic!("{label} missing at {w}x{h}"));
+        out.drop_without_applying_deltas(); bounds
+    };
+    click(&mut r, "Save document");
+    for (w,h) in [(540.,650.),(903.,644.),(1280.,720.),(1440.,960.)] {
+        let ctx=egui::Context::default();
+        let draft=r.documents.draft.take().unwrap();
+        let (list,_)=layout(&mut r,&ctx,w,h,"Study documents");
+        r.documents.draft=Some(draft);
+        let (heading,clip)=layout(&mut r,&ctx,w,h,"Document title");
+        assert!((list.left()-heading.left()).abs()<4.,"list/editor shifted at {w}: {list:?}, {heading:?}");
+        assert!(clip.width() >= if w<1080. {w*0.8} else {420.},"writing area too narrow at {w}: {clip:?}");
+        eprintln!("{w}x{h} stable list/editor x={:.1}, editor clip={:.1}",heading.left(),clip.width());
+    }
+    let compact=egui::Context::default();
+    let click= test_clicks(compact, std::cell::Cell::new(false));
+    r.documents.draft.as_mut().unwrap().sections[0]="Draft retained".into();
+    click(&mut r,"Read Scripture");
+    assert!(r.documents.compact_reader && r.documents.dirty());
+    click(&mut r,"Document workspace");
+    assert!(!r.documents.compact_reader);
+    assert_eq!(r.documents.draft.as_ref().unwrap().sections[0],"Draft retained");
 }
