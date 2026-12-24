@@ -4,6 +4,9 @@ mod bundled;
 #[path = "../step_index.rs"]
 mod step_index;
 
+#[path = "query/mcp_stdio.rs"]
+mod mcp_stdio;
+
 use bibledesk_native_reader::{catalog::Catalog, reference, Passage};
 use serde_json::{json, Value};
 use std::{collections::HashSet, env, process::ExitCode};
@@ -135,6 +138,9 @@ fn query(args: &[String]) -> Result<Value> {
 fn main() -> ExitCode {
     // Accept Unicode only, and never interpret arguments as paths or commands.
     let args:std::result::Result<Vec<String>,_>=env::args_os().skip(1).map(|v|v.into_string()).collect();
+    if args.as_ref().is_ok_and(|a| a.as_slice() == ["mcp-stdio"]) {
+        return if mcp_stdio::serve().is_ok() { ExitCode::SUCCESS } else { ExitCode::from(2) };
+    }
     let result=args.map_err(|_| ("invalid_input","Use Unicode command text.")).and_then(|a|query(&a));
     match result {
         Ok(data)=>{println!("{}",json!({"schema":SCHEMA,"ok":true,"data":data}));ExitCode::SUCCESS}
