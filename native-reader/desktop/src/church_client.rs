@@ -75,13 +75,15 @@ pub struct Church{
     notice:String, error:bool,
     pending:Option<(String,Receiver<Result<Value>>)>,
     jump:Option<(String,String)>,
+    // Viewport-relative row position retained across one save/publish response chain.
+    action_anchor:Option<f32>,
 }
 impl Church{
     pub fn open(&mut self){self.visible=true;if self.port.is_empty(){self.port="45819".into();}}
     pub fn dirty(&self)->bool{self.pending.is_some() || self.draft_dirty}
     pub fn take_jump(&mut self)->Option<(String,String)>{self.jump.take()}
     fn clear_draft(&mut self){
-        self.draft_id.clear();self.revision=None;self.kind="Announcement".into();self.title.clear();self.body.clear();self.verse.clear();self.edition="ASV".into();self.draft_dirty=false;self.published=false;
+        self.draft_id.clear();self.revision=None;self.kind="Announcement".into();self.title.clear();self.body.clear();self.verse.clear();self.edition="ASV".into();self.draft_dirty=false;self.published=false;self.action_anchor=None;
     }
     fn clear_scope(&mut self){
         self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.truncated=false;self.clear_draft();
@@ -99,9 +101,12 @@ impl Church{
         let Some((action,rx))=self.pending.take() else{return;};
         let r=match rx.try_recv(){Ok(r)=>r,Err(mpsc::TryRecvError::Empty)=>{self.pending=Some((action,rx));ctx.request_repaint_after(Duration::from_millis(100));return;},Err(_)=>Err("Local request interrupted.".into())};
         let v=match r{Ok(v)=>v,Err(e)=>{
-            if matches!(action.as_str(),"church"|"feed"|"read"|"preview_draft"|"edit"|"publish"|"draft"|"issue"|"revoke_member"|"revoke_invite") && e.starts_with("Unavailable:"){self.clear_scope();}
+            if matches!(action.as_str(),"church"|"feed"|"feed_after_publish"|"read"|"preview_draft"|"edit"|"publish"|"draft"|"issue"|"revoke_member"|"revoke_invite") && e.starts_with("Unavailable:"){self.clear_scope();}
             if action=="logout"{self.clear_auth();self.say("Signed out locally; server could not confirm revocation.",true);return;}
-            self.say(e,true);return;
+            if action=="feed_after_publish" && !self.church.is_empty(){
+                self.say(format!("Publication change saved, but feed refresh failed. Refresh membership and feed. {e}"),true);
+            }else{self.say(e,true);}
+            return;
         }};
         match action.as_str(){
             "register"=>self.say("Local account registered. Sign in to continue.",false),
@@ -118,7 +123,12 @@ impl Church{
                 self.church=id.into();self.name=val(&v,"name").into();self.role=role.into();self.say("Church membership verified.",false);
                 self.send(ctx,"feed",json!({"action":"feed","church":self.church}));
             },
-            "feed"=>{self.feed=v["entries"].as_array().cloned().unwrap_or_default();self.truncated=!v["next_after"].is_null();self.article=None;self.say("Published feed refreshed.",false);},
+            "feed"|"feed_after_publish"=>{
+                self.apply_feed(&v);
+                if action=="feed_after_publish" {
+                    self.say(if self.published{"Revision published. Feed refreshed."}else{"Revision unpublished. Feed refreshed."},false);
+                }else{self.say("Published feed refreshed.",false);}
+            },
             "read"=>{self.article=Some(v);self.say("Published entry opened.",false);},
             "preview_invite"=>{self.invite_preview=Some(v);self.say("Review the church ID, role and expiry before deciding.",false);},
             "redeem"=>{self.invite.clear();self.invite_preview=None;self.send(ctx,"church",json!({"action":"church","church":self.scope_input}));},
@@ -134,25 +144,66 @@ impl Church{
                 self.draft_id=val(&v,"id").into();self.revision=v["revision"].as_u64();self.title=val(&v,"title").into();self.body=val(&v,"body").into();self.kind=val(&v,"kind").into();
                 self.verse=val(&v["verse"],"address").into();self.edition=val(&v["verse"],"edition").into();self.published=val(&v,"status")=="Published";self.draft_dirty=false;self.say("Current server revision loaded.",false);
             },
-            "edit"|"publish"=>{
+            "edit"=>{
                 self.revision=v["revision"].as_u64();self.draft_dirty=false;
                 self.send(ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":self.draft_id}));
+            },
+            "publish"=>{
+                match self.confirm_publication(&v) {
+                    Some(body)=>self.send(ctx,"feed_after_publish",body),
+                    None=>self.say("Publication response was incomplete. Refresh the draft revision before trying again.",true),
+                }
             },
             _=>{}
         }
     }
+    // Only the confirmed publish reply changes local publication status. Exactly one
+    // authenticated feed read follows; it never repeats a write or retries a failed read.
+    fn confirm_publication(&mut self,v:&Value)->Option<Value>{
+        let revision=v["revision"].as_u64().filter(|n|*n>0)?;
+        self.revision=Some(revision);self.published=!self.published;self.draft_dirty=false;
+        Some(json!({"action":"feed","church":self.church}))
+    }
+    fn apply_feed(&mut self,v:&Value){
+        self.feed=v["entries"].as_array().cloned().unwrap_or_default();
+        self.truncated=!v["next_after"].is_null();
+        if self.article.as_ref().is_some_and(|a|!self.feed.iter().any(|item|val(item,"id")==val(a,"id") && item["revision"]==a["revision"])){self.article=None;}
+    }
+    fn field_id(hint:&str)->egui::Id{egui::Id::new(("church-edit",hint))}
     fn field(ui:&mut egui::Ui,value:&mut String,hint:&str,max:usize,secret:bool)->bool{
-        ui.add(egui::TextEdit::singleline(value).hint_text(hint).char_limit(max).password(secret).desired_width(ui.available_width().min(420.))).changed()
+        ui.add(egui::TextEdit::singleline(value).id(Self::field_id(hint)).hint_text(hint).char_limit(max).password(secret).desired_width(ui.available_width().min(420.))).changed()
+    }
+    fn status(&self,ui:&mut egui::Ui){
+        // Stable, visible status above the scroll area. No insertion on dirty transition:
+        // the form keeps its IDs and position while an async request runs.
+        let width=ui.available_width();
+        let height=if width<480.{76.}else{48.};
+        ui.allocate_ui_with_layout(egui::vec2(width,height),egui::Layout::top_down(egui::Align::Min),|ui|{
+            ui.set_min_height(height);
+            ui.set_max_width(width);
+            if self.pending.is_some(){
+                ui.horizontal(|ui|{ui.spinner();ui.label("Working with the local church service…");});
+            }else{
+                let message=if self.notice.is_empty(){"Local church review"}else{&self.notice};
+                if self.error{ui.colored_label(ui.visuals().error_fg_color,message);}else{ui.label(message);}
+                if self.draft_dirty{ui.weak("Unsaved draft. Save or discard before leaving this page.");}
+            }
+        });
+    }
+    fn action_anchor_target(row_top:f32,viewport_top:f32,anchor:f32)->Option<f32>{
+        ((row_top-viewport_top-anchor).abs()>2.).then_some(row_top-anchor)
     }
     fn section(ui:&mut egui::Ui,label:&str){ui.add_space(12.);ui.heading(label);ui.separator();}
     pub fn panel(&mut self,ui:&mut egui::Ui){
         self.poll(ui.ctx());
+        self.status(ui);
         egui::ScrollArea::vertical().id_salt("church-home").auto_shrink([false,false]).show(ui,|ui|{
+            // Render the same tree during requests. Disabled widgets prevent duplicate
+            // submits and preserve scroll extent, unlike replacing the page with a spinner.
+            if self.pending.is_some(){ui.disable();}
             ui.heading(egui::RichText::new("Church").size(28.));
             ui.label("Your congregation’s shared reading, devotionals and announcements.");
             ui.weak("Local review only · Your private BibleDesk journal stays on this device.");
-            if !self.notice.is_empty(){if self.error{ui.colored_label(ui.visuals().error_fg_color,&self.notice);}else{ui.label(&self.notice);}}
-            if self.pending.is_some(){ui.horizontal(|ui|{ui.spinner();ui.label("Working with the local church service…");});return;}
             let ctx=ui.ctx().clone();
             if self.connected.is_none(){
                 Self::section(ui,"Connect to a local church service");
@@ -184,7 +235,7 @@ impl Church{
                 if ui.add_enabled(!self.draft_dirty,egui::Button::new("Sign out")).clicked(){self.send(&ctx,"logout",json!({"action":"logout"}));}
                 if ui.add_enabled(!self.draft_dirty,egui::Button::new("Disconnect locally")).clicked(){self.connected=None;self.clear_auth();self.say("Disconnected locally; server session expires separately.",false);}
             });
-            if self.connected.is_none()||self.pending.is_some(){return;}
+            if self.connected.is_none(){return;}
             if self.church.is_empty(){
                 Self::section(ui,"Find or join your church");
                 ui.label("Church ID (32 hexadecimal characters)");
@@ -210,7 +261,7 @@ impl Church{
                 if ui.add_enabled(!self.draft_dirty,egui::Button::new("Refresh membership and feed")).clicked(){self.scope_input=self.church.clone();self.send(&ctx,"church",json!({"action":"church","church":self.church}));}
                 if ui.add_enabled(!self.draft_dirty,egui::Button::new("Change church")).clicked(){self.clear_scope();self.scope_input.clear();}
             });
-            if self.church.is_empty()||self.pending.is_some(){return;}
+            if self.church.is_empty(){return;}
             Self::section(ui,"Published updates");
             if self.feed.is_empty(){ui.label("No published updates yet.");}
             if self.truncated{ui.label("First 100 updates. Further pages are not supported by this review service.");}
@@ -256,9 +307,10 @@ impl Church{
                 }
                 ui.label("Title");self.draft_dirty|=Self::field(ui,&mut self.title,"Title",150,false);
                 ui.label("Content");
-                self.draft_dirty|=ui.add(egui::TextEdit::multiline(&mut self.body).desired_rows(6).desired_width(ui.available_width()).char_limit(12000)).changed();
+                self.draft_dirty|=ui.add(egui::TextEdit::multiline(&mut self.body).id(Self::field_id("draft-body")).desired_rows(6).desired_width(ui.available_width()).char_limit(12000)).changed();
                 let valid=!self.title.trim().is_empty()&&!self.body.trim().is_empty();
-                ui.horizontal_wrapped(|ui|{
+                let was_pending=self.pending.is_some();
+                let row=ui.horizontal_wrapped(|ui|{
                     if ui.add_enabled(valid&&self.draft_dirty,egui::Button::new("Save draft")).clicked(){
                         if let Some(revision)=self.revision{self.send(&ctx,"edit",json!({"action":"edit","church":self.church,"id":self.draft_id,"revision":revision,"title":self.title,"body":self.body}));}
                         else{let mut b=json!({"action":"draft","church":self.church,"kind":self.kind,"title":self.title,"body":self.body});if !self.verse.trim().is_empty(){b["verse"]=json!(self.verse);b["edition"]=json!(self.edition);}self.send(&ctx,"draft",b);}
@@ -268,7 +320,18 @@ impl Church{
                         if ui.add_enabled(!self.draft_dirty,egui::Button::new("Refresh draft revision")).clicked(){self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":self.draft_id}));}
                     }
                     if ui.button(if self.draft_dirty{"Discard unsaved changes"}else{"Close draft"}).clicked(){self.clear_draft();}
-                });
+                }).response.rect;
+                let viewport_top=ui.clip_rect().top();
+                if !was_pending && self.pending.as_ref().is_some_and(|(action,_)|matches!(action.as_str(),"draft"|"edit"|"publish")){
+                    self.action_anchor=Some(row.top()-viewport_top);
+                }
+                if self.pending.is_none(){
+                    if let Some(anchor)=self.action_anchor.take(){
+                        if let Some(top)=Self::action_anchor_target(row.top(),viewport_top,anchor){
+                            ui.scroll_to_rect_animation(egui::Rect::from_min_size(egui::pos2(row.left(),top),egui::vec2(1.,1.)),Some(egui::Align::Min),egui::style::ScrollAnimation::none());
+                        }
+                    }
+                }
             }
         });
     }
@@ -337,4 +400,30 @@ fn church_exact_service_adapter(){
     assert_eq!(call(owner,json!({"action":"logout"})).unwrap()["signed_out"],true);
     assert!(call(owner,json!({"action":"feed","church":church})).is_err());
     drop(service);
+}
+
+
+#[test]
+fn church_v29_publish_confirms_once_and_refreshes_authorized_scope(){
+    let mut c=Church::default();c.church="same-church".into();c.draft_id="entry".into();c.title="Kept draft".into();c.body="Kept text".into();c.revision=Some(1);c.draft_dirty=false;
+    // Malformed completion does not toggle status or mutate revision.
+    assert!(c.confirm_publication(&json!({})).is_none());assert!(!c.published);assert_eq!(c.revision,Some(1));
+    let follow=c.confirm_publication(&json!({"revision":2})).unwrap();
+    assert_eq!(follow,json!({"action":"feed","church":"same-church"}));assert!(c.published);assert_eq!(c.revision,Some(2));
+    assert_eq!(c.title,"Kept draft");assert_eq!(c.body,"Kept text");
+    c.article=Some(json!({"id":"entry","body":"Published","revision":2}));
+    c.apply_feed(&json!({"entries":[{"id":"entry","title":"Kept draft","revision":2}],"next_after":null}));assert!(c.article.is_some());assert_eq!(c.feed.len(),1);
+    let follow=c.confirm_publication(&json!({"revision":3})).unwrap();
+    assert_eq!(follow["action"],"feed");assert!(!c.published);
+    c.apply_feed(&json!({"entries":[],"next_after":null}));assert!(c.feed.is_empty()&&c.article.is_none());
+}
+#[test]
+fn church_v29_stable_field_ids_and_anchor_math(){
+    let first=Church::field_id("Title");
+    let mut c=Church::default();c.draft_dirty=true;
+    assert_eq!(first,Church::field_id("Title"));assert_ne!(first,Church::field_id("draft-body"));
+    assert_eq!(Church::action_anchor_target(400.,200.,200.),None);
+    assert_eq!(Church::action_anchor_target(440.,200.,200.),Some(240.));
+    assert_eq!(Church::action_anchor_target(340.,200.,200.),Some(140.));
+    c.action_anchor=Some(90.);c.clear_scope();assert!(c.action_anchor.is_none());
 }

@@ -332,7 +332,8 @@ impl Reader {
                     ui.set_max_width(width);
                     ui.set_width(width);
                     ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
-                    if self.nav_locked(){ui.label("Save or discard changes before switching pages.");}
+                    // Church owns a stable status area so the first edit does not shift widget IDs or layout.
+                    if self.nav_locked() && !self.church.visible {ui.label("Save or discard changes before switching pages.");}
                     if self.settings_panel(ui) || self.tags_panel(ui) || self.study_panel(ui) || self.library_panel(ui) {return;}
                     if self.atlas.panel(ui,&self.current,&self.catalog){
                         if let Some(target)=self.atlas.take_jump(){self.atlas=prayer::Atlas::default();self.navigate(target);}
