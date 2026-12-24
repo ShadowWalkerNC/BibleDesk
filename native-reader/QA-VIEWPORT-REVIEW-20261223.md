@@ -20,3 +20,5 @@ An isolated compact-toolbar candidate compiled offline. A subsequent combined so
 
 ## Independent focused recheck
 The existing combined candidate test executable was rerun for `first_launch_layout_and_shortcuts` with a single test thread, waiting for process completion. It exited 101: 0 passed / 1 failed, 43 filtered, 12.24 seconds. The viewport expectations observed 10 named controls rather than the 14 expected by the former layout. This confirms the test mismatch reproducibly; it does not prove the four menu items are inaccessible in a real window. Require a visible compact-menu interaction test with all intended commands reachable before changing or approving the expectation.
+
+`compact_saved_desk_preserves_reader_tools_and_restores_wide` independently passed (exit 0, 1/1, 57.33 seconds). It does not supersede the first-launch layout failure or actual v21 screenshot clipping; both viewport and compact-menu functional acceptance remain required.
