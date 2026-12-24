@@ -36,3 +36,7 @@ Exact rebuilt v23 SHA-256 `0C98127C7177CAF69B4BA1A00534330072FFAFBB249C2B0EAD4A8
 
 ## Follow-up: stacked Prayer Atlas
 Added one scroll surface for the stacked map and request list, preserving the independent list scroll on wide views. New synthetic 900×620 test sends a scroll event and requires the request-list header to become visible inside the viewport. `prayer_atlas_stacked_list_reachable_after_scroll` and existing `prayer_atlas_offline_map_workflow` both passed (2/2, 2.77s, 43 filtered). Combined native build and actual resized physical check pending. Restored v23 reader also remained readable with the Study panel at ~903×644. No merge/deploy.
+
+
+## Physical Windows v24 recheck — PASS for reproduced Atlas clipping
+Rebuilt executable SHA-256 `926623F203EA184217878717D86E2C101C20153FEBD15A55E1E1644E92A15EBE`, isolated fresh profile. Verified actual maximized map/request columns, then restored ~903×650 window to reproduce former failure. Wheel scroll over the stacked map now visibly moves the content, exposes `Prayer requests: 0` and `No matching requests`, and displays scrollbar. Restoring wide view retained both map and list. Build exit 0 and 2/2 focused tests passed. This passes the specifically reproduced Atlas overflow; very narrow physical resize, full day/night accessibility, fixture-dependent tests, full v24 suite after this scoped adjustment, and broader release gates remain open. No merge or deployment.
