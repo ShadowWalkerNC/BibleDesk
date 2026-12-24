@@ -150,8 +150,10 @@ impl Church{
         let v=match r{Ok(v)=>v,Err(e)=>{
             let unavailable=e.starts_with("Unavailable:");
             if community::Community::is_action(&action){
-                if unavailable{self.clear_scope();self.memberships.clear();self.say("Church or group access is unavailable. Refresh memberships and sign in again if needed.",true);}
-                else{let notice=self.community.failure(&action,e);self.say(notice,true);}
+                // Capture confirmed mutation evidence before access-loss clears scope.
+                let notice=self.community.failure(&action,e);
+                if unavailable{self.clear_scope();self.memberships.clear();self.say(format!("{notice} Refresh memberships and sign in again if needed."),true);}
+                else{self.say(notice,true);}
                 return;
             }
             if matches!(action.as_str(),"discover_churches"|"choose_churches"|"more_churches"){
