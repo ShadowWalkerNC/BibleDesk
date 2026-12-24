@@ -14,6 +14,7 @@ const MAGIC: &[u8; 8] = b"BDCHBK01";
 pub(super) enum BackupKind {
     Legacy = 1,
     Normalized = 2,
+    CommunityV3 = 3,
 }
 impl BackupKind {
     pub(super) fn schema(self) -> u8 {
@@ -321,6 +322,21 @@ pub(super) fn run_migrate_copy(args: &[String]) -> R<()> {
     println!("Fresh normalized Church migration copy created. Sign in again.");
     Ok(())
 }
+pub(super) fn run_migrate_community_copy(args: &[String]) -> R<()> {
+    let fail = || {
+        Error(StatusCode::BAD_REQUEST,"Community migration copy failed. Use a valid v2 Church database and a fresh destination.")
+    };
+    if args.len() != 4 {
+        return Err(fail());
+    }
+    let source = Path::new(&args[2]);
+    let dest = Path::new(&args[3]);
+    require_absent(dest).map_err(|_| fail())?;
+    let plan = storage::migration_community_copy_plan(source).map_err(|_| fail())?;
+    publish_recovered(plan, dest).map_err(|_| fail())?;
+    println!("Fresh partitioned Church migration copy created. Sign in again.");
+    Ok(())
+}
 pub(super) fn run(args: &[String]) -> R<()> {
     if args.len() != 5 || args[4] != "--passphrase-stdin" {
         return Err(failure());
@@ -345,6 +361,14 @@ pub(super) fn run(args: &[String]) -> R<()> {
         "restore-legacy" => {
             restore_file(BackupKind::Legacy, source, dest, &pass)?;
             println!("Fresh legacy Church recovery database created. Sign in again.");
+        }
+        "backup-v3" => {
+            backup_file(BackupKind::CommunityV3, source, dest, &pass)?;
+            println!("Encrypted partitioned Church backup created.");
+        }
+        "restore-v3" => {
+            restore_file(BackupKind::CommunityV3, source, dest, &pass)?;
+            println!("Fresh partitioned Church recovery database created. Sign in again.");
         }
         _ => return Err(failure()),
     }

@@ -100,6 +100,32 @@ fn country(s: Option<&str>) -> Result<Option<String>> {
     Ok(Some(s.to_ascii_uppercase()))
 }
 impl Community {
+    pub(crate) fn is_empty(&self)->bool { self.groups.is_empty() && self.prayers.is_empty() }
+    pub(crate) fn split(self)->BTreeMap<ChurchId,Self>{
+        let mut out:BTreeMap<ChurchId,Self>=BTreeMap::new();
+        for ((church,id),group) in self.groups {out.entry(church).or_default().groups.insert((church,id),group);}
+        for ((church,id),prayer) in self.prayers {out.entry(church).or_default().prayers.insert((church,id),prayer);}
+        out
+    }
+    pub(crate) fn valid_all_partitions(&self,dir:&Directory)->bool {
+        self.valid_backup(dir) && self.groups.iter().all(|((church,_),group)|
+            group.members.iter().all(|a|dir.has_current_membership(*church,*a)))
+    }
+    pub(crate) fn valid_partition(&self,church:ChurchId,dir:&Directory)->bool {
+        dir.has_church_record(church)
+            && self.groups.keys().all(|(c,_)|*c==church)
+            && self.prayers.keys().all(|(c,_)|*c==church)
+            && self.groups.values().all(|g|g.members.iter().all(|a|dir.has_current_membership(church,*a)))
+            && self.valid_backup(dir)
+    }
+    pub(crate) fn join_partition(&mut self,church:ChurchId,other:Self,dir:&Directory)->bool{
+        if !other.valid_partition(church,dir)
+            || other.groups.keys().any(|k|self.groups.contains_key(k))
+            || other.prayers.keys().any(|k|self.prayers.contains_key(k)){return false;}
+        self.groups.extend(other.groups);
+        self.prayers.extend(other.prayers);
+        true
+    }
     pub(crate) fn valid_backup(&self,dir:&Directory)->bool {
         self.groups.iter().all(|((church,id),g)| id.0!=0 && dir.has_church_record(*church)
             && name(&g.name,100).is_ok() && g.members.len()<=500
