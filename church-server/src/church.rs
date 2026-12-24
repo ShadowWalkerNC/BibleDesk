@@ -137,6 +137,26 @@ pub struct Directory {
     invites: BTreeMap<InviteDigest, Invite>,
 }
 impl Directory {
+    // Backup/recovery checks historical memberships without requiring them active.
+    pub(crate) fn has_church_record(&self, id: ChurchId) -> bool { self.churches.contains_key(&id) }
+    pub(crate) fn has_membership_record(&self, church: ChurchId, account: AccountId) -> bool {
+        self.churches.get(&church).is_some_and(|c|c.members.contains_key(&account))
+    }
+    pub(crate) fn valid_backup(&self, accounts: &std::collections::BTreeSet<AccountId>) -> bool {
+        self.churches.iter().all(|(id,c)| id.0!=0 && !c.name.trim().is_empty()
+            && c.name.chars().count()<=120 && !c.name.chars().any(char::is_control)
+            && c.members.keys().all(|a|accounts.contains(a))
+            && c.members.values().filter(|m|m.role==Role::Owner&&m.active).count()==1)
+            && self.invites.iter().all(|(digest,i)| digest.0!=[0;32]
+                && self.has_membership_record(i.church,i.issuer) && accounts.contains(&i.audience)
+                && i.role!=Role::Owner && i.expires_at>i.issued_at
+                && i.expires_at-i.issued_at<=MAX_INVITE_TTL_SECS)
+    }
+    pub(crate) fn revoke_pending_for_restore(&mut self) {
+        for invite in self.invites.values_mut() {
+            if invite.status==InviteStatus::Pending { invite.status=InviteStatus::Revoked; }
+        }
+    }
     pub fn create_church(
         &mut self,
         actor: &VerifiedAccount,
