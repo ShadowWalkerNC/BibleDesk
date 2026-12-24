@@ -1,0 +1,26 @@
+# Loopback Church API contract (review v27)
+
+Base `http://127.0.0.1:45819` (configurable port, IPv4 loopback only). POST `/api`, Content-Type application/json, Origin header exactly the loopback origin, Host exactly 127.0.0.1:PORT. For authenticated calls Authorization: Bearer <opaque token>. Client must hold token in memory only; never include in URLs, logs or persisted app preferences. All request bodies below include `action`. All IDs are exactly 32 hexadecimal characters, not JSON numbers. Usernames are local ASCII alphanumeric plus . _ -, 3–60 chars. Passwords 12–128 chars. Role and kind values are case-sensitive.
+
+| action | input fields | success fields |
+| --- | --- | --- |
+| register | username, password | registered, account |
+| login | username, password | token, expires_at (Unix seconds), account |
+| logout | none | signed_out |
+| church | church | id, name, role (Owner/Admin/Publisher/Member) |
+| issue | church, recipient (existing local username), role, ttl (seconds <=604800) | token, expires_at, church, role |
+| preview_invite | church, token | church, role, expires_at |
+| redeem | church, token, accepted (true) | church, role |
+| decline_invite | church, token | declined |
+| revoke_invite | church, token | revoked |
+| revoke_member | church, recipient (username) | revoked |
+| draft | church, kind (Sermon/Devotional/Announcement), title, body, edition (ASV/WEB optional), verse (single reference optional) | id, revision |
+| preview_draft | church, id | church, id, kind, title, body, revision, status, verse (null or address/edition/text) |
+| edit | church, id, revision, title, body | revision |
+| publish | church, id, revision, published (true/false) | revision |
+| feed | church | entries[{id,kind,title,revision}], next_after (cap100); cursor consumption remains follow-up |
+| read | church, id | same as preview_draft, published only |
+
+Church bootstrap: explicitly local CLI `bibledesk-church-server.exe bootstrap DB REGISTERED_USERNAME "NAME"`. No HTTP owner creation. No external emails or verification claims. Guest cannot access any private feed. Owner can invite Admin/Publisher/Member; Admin only Member; Publisher and Member cannot invite. Owner/Publisher edit and publish. Admin cannot publish; current members see published entries only. Revoked roles and tokens rechecked each call. API statuses 400 invalid fields/reference, 404 unavailable including unauthorized/expired tokens/wrong tenant, 409 stale/conflicting revision, 422 malformed action JSON, 500 storage unavailable. UI shows plain text feedback. Bounds are not comprehensive production abuse protection.
+
+The scope is local review: TLS, remote devices, secure discovery, production authority verification, rate limit/password recovery, stable migration schema, account deletion, permission audit and group/prayer sharing are not implemented.

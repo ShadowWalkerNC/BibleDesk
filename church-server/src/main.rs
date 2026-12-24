@@ -1,0 +1,653 @@
+#[path = "../../native-reader/desktop/src/bundled.rs"]
+mod bundled;
+mod church;
+mod church_content;
+mod map_pairs;
+use axum::{
+    extract::{DefaultBodyLimit, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use bibledesk_native_reader::{catalog::Catalog, reference};
+use church::{
+    AccountId, ChurchId, Directory, InviteDigest, Role, VerifiedAccount, VerifiedChurchOwner,
+};
+use church_content::{ContentError, ContentId, Kind, Publications};
+use rand::{rngs::OsRng, RngCore};
+use rusqlite::{Connection, TransactionBehavior};
+use scrypt::{
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
+    Scrypt,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Serialize, Deserialize)]
+struct Account {
+    id: AccountId,
+    hash: String,
+}
+#[derive(Serialize, Deserialize)]
+struct Session {
+    account: AccountId,
+    expiry: u64,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct VerseLink {
+    edition: String,
+    address: String,
+}
+struct BibleLibrary {
+    asv: Catalog,
+    web: Catalog,
+}
+impl BibleLibrary {
+    fn load() -> R<Self> {
+        Ok(Self {
+            asv: bundled::edition("ASV").map_err(|_| internal())?,
+            web: bundled::edition("WEB").map_err(|_| internal())?,
+        })
+    }
+    fn catalog(&self, ed: &str) -> R<&Catalog> {
+        match ed {
+            "ASV" => Ok(&self.asv),
+            "WEB" => Ok(&self.web),
+            _ => Err(bad()),
+        }
+    }
+    fn resolve(&self, ed: &str, input: &str) -> R<VerseLink> {
+        let cat = self.catalog(ed)?;
+        let p = reference::resolve(cat, input).map_err(|e| Error(StatusCode::BAD_REQUEST, e))?;
+        Ok(VerseLink {
+            edition: ed.to_owned(),
+            address: format!("{} {}:{}", p.book, p.chapter, p.verse),
+        })
+    }
+    fn read(&self, link: &VerseLink) -> R<Value> {
+        let cat = self.catalog(&link.edition)?;
+        let p = reference::resolve(cat, &link.address).map_err(|_| internal())?;
+        let v = cat.lookup(&p).ok_or_else(internal)?;
+        Ok(json!({"edition":link.edition,"address":link.address,"text":v.text}))
+    }
+}
+#[derive(Default, Serialize, Deserialize)]
+struct Store {
+    accounts: BTreeMap<String, Account>,
+    sessions: BTreeMap<String, Session>,
+    directory: Directory,
+    publications: Publications,
+    #[serde(default, with = "crate::map_pairs")]
+    references: BTreeMap<(ChurchId, ContentId), VerseLink>,
+}
+// ponytail: global lock and one snapshot transaction are bounded to a private local review; use normalized per-tenant SQL rows and indexes before multi-church deployment.
+type Db = Arc<Mutex<Connection>>;
+#[derive(Clone)]
+struct App {
+    db: Db,
+    origin: String,
+    library: Arc<BibleLibrary>,
+}
+#[derive(Debug)]
+struct Error(StatusCode, &'static str);
+type R<T> = Result<T, Error>;
+fn denied() -> Error {
+    Error(StatusCode::NOT_FOUND, "Not available.")
+}
+fn bad() -> Error {
+    Error(StatusCode::BAD_REQUEST, "Check the supplied fields.")
+}
+fn internal() -> Error {
+    Error(StatusCode::INTERNAL_SERVER_ERROR, "Storage is unavailable.")
+}
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"error":self.1}))).into_response()
+    }
+}
+impl From<church::Denied> for Error {
+    fn from(e: church::Denied) -> Self {
+        match e {
+            church::Denied::Invalid => bad(),
+            _ => denied(),
+        }
+    }
+}
+impl From<ContentError> for Error {
+    fn from(e: ContentError) -> Self {
+        match e {
+            ContentError::Invalid => bad(),
+            ContentError::Conflict => Error(
+                StatusCode::CONFLICT,
+                "This item changed. Reload before trying again.",
+            ),
+            _ => denied(),
+        }
+    }
+}
+fn clock() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock")
+        .as_secs()
+}
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+fn random() -> [u8; 32] {
+    let mut b = [0; 32];
+    OsRng.fill_bytes(&mut b);
+    b
+}
+fn new_id() -> u128 {
+    u128::from_be_bytes(random()[..16].try_into().unwrap())
+}
+fn digest(raw: &str) -> [u8; 32] {
+    Sha256::digest(raw.as_bytes()).into()
+}
+fn id(s: &str) -> R<u128> {
+    if s.len() != 32 {
+        return Err(bad());
+    };
+    u128::from_str_radix(s, 16).map_err(|_| bad())
+}
+fn show(n: u128) -> String {
+    format!("{n:032x}")
+}
+fn token(s: &str) -> R<()> {
+    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Err(denied())
+    } else {
+        Ok(())
+    }
+}
+fn username(s: &str) -> R<String> {
+    if !(3..=60).contains(&s.len())
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return Err(bad());
+    }
+    Ok(s.to_ascii_lowercase())
+}
+fn pass(s: &str) -> R<()> {
+    if !(12..=128).contains(&s.len()) {
+        Err(Error(
+            StatusCode::BAD_REQUEST,
+            "Use 12–128 characters for the password.",
+        ))
+    } else {
+        Ok(())
+    }
+}
+fn db_open(path: &Path) -> R<Connection> {
+    let c = Connection::open(path).map_err(|_| internal())?;
+    c.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| internal())?;
+    c.execute_batch("PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=1), state TEXT NOT NULL);").map_err(|_|internal())?;
+    let empty = serde_json::to_string(&Store::default()).map_err(|_| internal())?;
+    c.execute(
+        "INSERT OR IGNORE INTO church_state VALUES (1,1,?1)",
+        [empty],
+    )
+    .map_err(|_| internal())?;
+    Ok(c)
+}
+fn transact<T>(c: &mut Connection, run: impl FnOnce(&mut Store) -> R<T>) -> R<T> {
+    let tx = c
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| internal())?;
+    let body: String = tx
+        .query_row(
+            "SELECT state FROM church_state WHERE singleton=1 AND version=1",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|_| internal())?;
+    let mut state: Store = serde_json::from_str(&body).map_err(|_| internal())?;
+    let out = run(&mut state)?;
+    let body = serde_json::to_string(&state).map_err(|_| internal())?;
+    tx.execute(
+        "UPDATE church_state SET state=?1 WHERE singleton=1 AND version=1",
+        [body],
+    )
+    .map_err(|_| internal())?;
+    tx.commit().map_err(|_| internal())?;
+    Ok(out)
+}
+fn actor(s: &Store, h: &HeaderMap, now: u64) -> R<VerifiedAccount> {
+    let raw = h
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .ok_or_else(denied)?;
+    token(raw)?;
+    let session = s
+        .sessions
+        .get(&hex(&digest(raw)))
+        .filter(|x| now < x.expiry)
+        .ok_or_else(denied)?;
+    VerifiedAccount::from_verified_session(session.account).map_err(Into::into)
+}
+fn entry(s: &Store, library: &BibleLibrary, e: church_content::Entry) -> R<Value> {
+    let link = s
+        .references
+        .get(&(e.church, e.id))
+        .map(|v| library.read(v))
+        .transpose()?;
+    Ok(
+        json!({"church":show(e.church.0),"id":show(e.id.0),"kind":e.kind,"title":e.title,"body":e.body,"revision":e.revision,"status":e.status,"verse":link}),
+    )
+}
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Register {
+        username: String,
+        password: String,
+    },
+    Login {
+        username: String,
+        password: String,
+    },
+    Logout,
+    Church {
+        church: String,
+    },
+    Issue {
+        church: String,
+        recipient: String,
+        role: Role,
+        ttl: u64,
+    },
+    PreviewInvite {
+        church: String,
+        token: String,
+    },
+    Redeem {
+        church: String,
+        token: String,
+        accepted: bool,
+    },
+    RevokeMember {
+        church: String,
+        recipient: String,
+    },
+    RevokeInvite {
+        church: String,
+        token: String,
+    },
+    DeclineInvite {
+        church: String,
+        token: String,
+    },
+    Draft {
+        church: String,
+        kind: Kind,
+        title: String,
+        body: String,
+        edition: Option<String>,
+        verse: Option<String>,
+    },
+    PreviewDraft {
+        church: String,
+        id: String,
+    },
+    Edit {
+        church: String,
+        id: String,
+        revision: u64,
+        title: String,
+        body: String,
+    },
+    Publish {
+        church: String,
+        id: String,
+        revision: u64,
+        published: bool,
+    },
+    Feed {
+        church: String,
+    },
+    Read {
+        church: String,
+        id: String,
+    },
+}
+fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now: u64) -> R<Value> {
+    match r {
+        Request::Register {
+            username: u,
+            password: p,
+        } => {
+            let u = username(&u)?;
+            pass(&p)?;
+            if s.accounts.contains_key(&u) {
+                return Err(Error(StatusCode::CONFLICT, "Choose a different username."));
+            }
+            let aid = AccountId(new_id());
+            let salt = SaltString::generate(&mut OsRng);
+            let hash = Scrypt
+                .hash_password(p.as_bytes(), &salt)
+                .map_err(|_| internal())?
+                .to_string();
+            s.accounts.insert(u, Account { id: aid, hash });
+            Ok(json!({"registered":true,"account":show(aid.0)}))
+        }
+        Request::Login {
+            username: u,
+            password: p,
+        } => {
+            let u = username(&u)?;
+            pass(&p)?;
+            let a = s.accounts.get(&u).ok_or_else(denied)?;
+            let hash = PasswordHash::new(&a.hash).map_err(|_| internal())?;
+            Scrypt
+                .verify_password(p.as_bytes(), &hash)
+                .map_err(|_| denied())?;
+            let aid = a.id;
+            let raw = hex(&random());
+            let expiry = now + 3600;
+            s.sessions.retain(|_, x| x.expiry > now);
+            s.sessions.insert(
+                hex(&digest(&raw)),
+                Session {
+                    account: aid,
+                    expiry,
+                },
+            );
+            Ok(json!({"token":raw,"expires_at":expiry,"account":show(aid.0)}))
+        }
+        r => {
+            let a = actor(s, h, now)?;
+            match r {
+                Request::Logout => {
+                    let raw = h
+                        .get(header::AUTHORIZATION)
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .strip_prefix("Bearer ")
+                        .unwrap();
+                    s.sessions.remove(&hex(&digest(raw)));
+                    Ok(json!({"signed_out":true}))
+                }
+                Request::Church { church } => {
+                    let v = s.directory.view(Some(&a), ChurchId(id(&church)?))?;
+                    Ok(json!({"id":show(v.id.0),"name":v.name,"role":v.role}))
+                }
+                Request::Issue {
+                    church,
+                    recipient,
+                    role,
+                    ttl,
+                } => {
+                    let c = ChurchId(id(&church)?);
+                    let target = s
+                        .accounts
+                        .get(&username(&recipient)?)
+                        .ok_or_else(denied)?
+                        .id;
+                    let raw = hex(&random());
+                    let expiry = now.checked_add(ttl).ok_or_else(bad)?;
+                    s.directory.issue_invite(
+                        &a,
+                        c,
+                        target,
+                        role,
+                        InviteDigest::from_trusted_digest(digest(&raw))?,
+                        now,
+                        expiry,
+                    )?;
+                    Ok(json!({"token":raw,"expires_at":expiry,"church":church,"role":role}))
+                }
+                Request::PreviewInvite { church, token: raw } => {
+                    token(&raw)?;
+                    let p = s.directory.preview_invite(
+                        &a,
+                        ChurchId(id(&church)?),
+                        InviteDigest::from_trusted_digest(digest(&raw))?,
+                        now,
+                    )?;
+                    Ok(json!({"church":show(p.church.0),"role":p.role,"expires_at":p.expires_at}))
+                }
+                Request::Redeem {
+                    church,
+                    token: raw,
+                    accepted,
+                } => {
+                    token(&raw)?;
+                    let role = s.directory.redeem_invite(
+                        &a,
+                        ChurchId(id(&church)?),
+                        InviteDigest::from_trusted_digest(digest(&raw))?,
+                        now,
+                        accepted,
+                    )?;
+                    Ok(json!({"role":role,"church":church}))
+                }
+                Request::RevokeMember { church, recipient } => {
+                    let target = s
+                        .accounts
+                        .get(&username(&recipient)?)
+                        .ok_or_else(denied)?
+                        .id;
+                    s.directory
+                        .revoke_member(&a, ChurchId(id(&church)?), target)?;
+                    Ok(json!({"revoked":true}))
+                }
+                Request::RevokeInvite { church, token: raw } => {
+                    token(&raw)?;
+                    s.directory.revoke_invite(
+                        &a,
+                        ChurchId(id(&church)?),
+                        InviteDigest::from_trusted_digest(digest(&raw))?,
+                    )?;
+                    Ok(json!({"revoked":true}))
+                }
+                Request::DeclineInvite { church, token: raw } => {
+                    token(&raw)?;
+                    s.directory.decline_invite(
+                        &a,
+                        ChurchId(id(&church)?),
+                        InviteDigest::from_trusted_digest(digest(&raw))?,
+                        now,
+                    )?;
+                    Ok(json!({"declined":true}))
+                }
+                Request::Draft {
+                    church,
+                    kind,
+                    title,
+                    body,
+                    edition,
+                    verse,
+                } => {
+                    let c = ChurchId(id(&church)?);
+                    let d = ContentId(new_id());
+                    let rev =
+                        s.publications
+                            .create_draft(&s.directory, &a, c, d, kind, &title, &body)?;
+                    if let Some(v) = verse.filter(|x| !x.trim().is_empty()) {
+                        let ed = edition.as_deref().ok_or_else(bad)?;
+                        let link = library.resolve(ed, &v)?;
+                        s.references.insert((c, d), link);
+                    }
+                    Ok(json!({"id":show(d.0),"revision":rev}))
+                }
+                Request::PreviewDraft { church, id: d } => entry(
+                    s,
+                    library,
+                    s.publications.preview(
+                        &s.directory,
+                        &a,
+                        ChurchId(id(&church)?),
+                        ContentId(id(&d)?),
+                    )?,
+                ),
+                Request::Edit {
+                    church,
+                    id: d,
+                    revision,
+                    title,
+                    body,
+                } => Ok(
+                    json!({"revision":s.publications.edit_draft(&s.directory,&a,ChurchId(id(&church)?),ContentId(id(&d)?),revision,&title,&body)?}),
+                ),
+                Request::Publish {
+                    church,
+                    id: d,
+                    revision,
+                    published,
+                } => Ok(
+                    json!({"revision":s.publications.set_published(&s.directory,&a,ChurchId(id(&church)?),ContentId(id(&d)?),revision,published)?}),
+                ),
+                Request::Feed { church } => {
+                    let page = s.publications.list_published(
+                        &s.directory,
+                        &a,
+                        ChurchId(id(&church)?),
+                        None,
+                        100,
+                    )?;
+                    Ok(
+                        json!({"entries":page.entries.into_iter().map(|e|json!({"id":show(e.id.0),"kind":e.kind,"title":e.title,"revision":e.revision})).collect::<Vec<_>>(),"next_after":page.next_after.map(|x|show(x.0))}),
+                    )
+                }
+                Request::Read { church, id: d } => entry(
+                    s,
+                    library,
+                    s.publications.read_published(
+                        &s.directory,
+                        &a,
+                        ChurchId(id(&church)?),
+                        ContentId(id(&d)?),
+                    )?,
+                ),
+                _ => Err(bad()),
+            }
+        }
+    }
+}
+fn check(h: &HeaderMap, app: &App, write: bool) -> R<()> {
+    let host = app.origin.strip_prefix("http://").unwrap();
+    if h.get(header::HOST).and_then(|v| v.to_str().ok()) != Some(host) {
+        return Err(denied());
+    }
+    if write && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(app.origin.as_str()) {
+        return Err(denied());
+    }
+    Ok(())
+}
+async fn api(State(app): State<App>, h: HeaderMap, Json(r): Json<Request>) -> R<Json<Value>> {
+    check(&h, &app, true)?;
+    tokio::task::spawn_blocking(move || {
+        let mut c = app.db.lock().map_err(|_| internal())?;
+        transact(&mut c, |s| process(s, &app.library, &h, r, clock())).map(Json)
+    })
+    .await
+    .map_err(|_| internal())?
+}
+async fn home(State(app): State<App>, h: HeaderMap) -> R<Response> {
+    check(&h, &app, false)?;
+    Ok((
+        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        include_str!("index.html"),
+    )
+        .into_response())
+}
+async fn script(State(app): State<App>, h: HeaderMap) -> R<Response> {
+    check(&h, &app, false)?;
+    Ok((
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
+        include_str!("church.js"),
+    )
+        .into_response())
+}
+async fn css(State(app): State<App>, h: HeaderMap) -> R<Response> {
+    check(&h, &app, false)?;
+    Ok((
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("church.css"),
+    )
+        .into_response())
+}
+async fn security(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let mut response = next.run(req).await;
+    let h = response.headers_mut();
+    for (k,v) in [("cache-control","no-store"),("x-content-type-options","nosniff"),("referrer-policy","no-referrer"),("content-security-policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")] {h.insert(k,v.parse().unwrap());}
+    response
+}
+#[tokio::main]
+async fn main() {
+    if let Err(e) = run().await {
+        eprintln!("{}", e.1);
+        std::process::exit(1)
+    }
+}
+async fn run() -> R<()> {
+    let args: Vec<String> = std::env::args().collect();
+    // No implicit default database: a disposable profile must be named.
+    if args.len() < 4 {
+        return Err(Error(
+            StatusCode::BAD_REQUEST,
+            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH",
+        ));
+    }
+    let path = Path::new(&args[2]);
+    let mut c = db_open(path)?;
+    if args[1] == "bootstrap" && args.len() == 5 {
+        let user = username(&args[3])?;
+        let name = &args[4];
+        let out = transact(&mut c, |s| {
+            let account = s.accounts.get(&user).ok_or_else(denied)?.id;
+            let a = VerifiedAccount::from_verified_session(account)?;
+            let church = ChurchId(new_id());
+            s.directory.create_church(
+                &a,
+                VerifiedChurchOwner::from_verified_authority(&a, church)?,
+                name,
+            )?;
+            Ok(show(church.0))
+        })?;
+        println!("Church created by local operator: {out}");
+        return Ok(());
+    }
+    if args[1] != "serve" || args.len() != 4 {
+        return Err(bad());
+    }
+    let port = args[3].parse::<u16>().map_err(|_| bad())?;
+    if port < 1024 {
+        return Err(bad());
+    }
+    let app = App {
+        db: Arc::new(Mutex::new(c)),
+        origin: format!("http://127.0.0.1:{port}"),
+        library: Arc::new(BibleLibrary::load()?),
+    };
+    let router = Router::new()
+        .route("/", get(home))
+        .route("/church.js", get(script))
+        .route("/church.css", get(css))
+        .route("/api", post(api))
+        .layer(DefaultBodyLimit::max(140 * 1024))
+        .layer(axum::middleware::from_fn(security))
+        .with_state(app);
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+        .await
+        .map_err(|_| internal())?;
+    println!("Local church review: http://127.0.0.1:{port}");
+    axum::serve(listener, router).await.map_err(|_| internal())
+}
