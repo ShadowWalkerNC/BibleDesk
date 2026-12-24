@@ -1,5 +1,6 @@
 #[path = "../../native-reader/desktop/src/bundled.rs"]
 mod bundled;
+mod auth_guard;
 mod church;
 mod church_content;
 mod community;
@@ -99,6 +100,10 @@ struct App {
     db: Db,
     origin: String,
     library: Arc<BibleLibrary>,
+    auth: Arc<Mutex<auth_guard::Throttle>>,
+    gate: Arc<auth_guard::Gate>,
+    auth_gate: Arc<auth_guard::Gate>,
+    dummy_hash: Arc<String>,
 }
 #[derive(Debug)]
 struct Error(StatusCode, &'static str);
@@ -114,7 +119,15 @@ fn internal() -> Error {
 }
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        (self.0, Json(json!({"error":self.1}))).into_response()
+        let mut out=(self.0, Json(json!({"error":self.1}))).into_response();
+        if let Some(wait) = match self.0 {
+            StatusCode::TOO_MANY_REQUESTS => Some("60"),
+            StatusCode::SERVICE_UNAVAILABLE => Some("1"),
+            _ => None,
+        } {
+            out.headers_mut().insert(header::RETRY_AFTER,wait.parse().unwrap());
+        }
+        out
     }
 }
 impl From<church::Denied> for Error {
@@ -369,7 +382,7 @@ fn summary_json(e:church_content::Summary,include_schedule:bool)->Value{
 fn page_json(page:church_content::Page,include_schedule:bool)->Value {
     json!({"entries":page.entries.into_iter().map(|e|summary_json(e,include_schedule)).collect::<Vec<_>>(),"next_after":page.next_after.map(|x|show(x.0))})
 }
-fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now: u64) -> R<Value> {
+fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now: u64, dummy_hash: &str) -> R<Value> {
     match r {
         Request::Register {
             username: u,
@@ -395,12 +408,10 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
         } => {
             let u = username(&u)?;
             pass(&p)?;
-            let a = s.accounts.get(&u).ok_or_else(denied)?;
-            let hash = PasswordHash::new(&a.hash).map_err(|_| internal())?;
-            Scrypt
-                .verify_password(p.as_bytes(), &hash)
-                .map_err(|_| denied())?;
-            let aid = a.id;
+            let a = s.accounts.get(&u);
+            let hash = PasswordHash::new(a.map(|a|a.hash.as_str()).unwrap_or(dummy_hash)).map_err(|_| internal())?;
+            let valid = Scrypt.verify_password(p.as_bytes(), &hash).is_ok();
+            let aid = a.filter(|_| valid).ok_or_else(denied)?.id;
             let raw = hex(&random());
             let expiry = now + 3600;
             s.sessions.retain(|_, x| x.expiry > now);
@@ -670,9 +681,20 @@ fn check(h: &HeaderMap, app: &App, write: bool) -> R<()> {
 }
 async fn api(State(app): State<App>, h: HeaderMap, Json(r): Json<Request>) -> R<Json<Value>> {
     check(&h, &app, true)?;
+    // Reject overload before queueing. Once spawned, the permit lives until DB work completes, even if the client disconnects.
+    let permit = app.gate.acquire()?;
+    let mut auth_permit=None;
+    if let Request::Register{username:u,password:p} | Request::Login{username:u,password:p} = &r {
+        auth_permit=Some(app.auth_gate.acquire_with_limit(2)?);
+        let name=username(u)?;
+        pass(p)?;
+        app.auth.lock().map_err(|_| internal())?.admit(name,matches!(&r,Request::Register{..}),std::time::Instant::now())?;
+    }
     tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let _auth_permit=auth_permit;
         let mut c = app.db.lock().map_err(|_| internal())?;
-        transact(&mut c, |s| process(s, &app.library, &h, r, clock())).map(Json)
+        transact(&mut c, |s| process(s, &app.library, &h, r, clock(), &app.dummy_hash)).map(Json)
     })
     .await
     .map_err(|_| internal())?
@@ -752,10 +774,15 @@ async fn run() -> R<()> {
     if port < 1024 {
         return Err(bad());
     }
+    let dummy_hash = Scrypt.hash_password(&random(), &SaltString::generate(&mut OsRng)).map_err(|_|internal())?.to_string();
     let app = App {
         db: Arc::new(Mutex::new(c)),
         origin: format!("http://127.0.0.1:{port}"),
         library: Arc::new(BibleLibrary::load()?),
+        auth: Arc::new(Mutex::new(auth_guard::Throttle::default())),
+        gate: Arc::new(auth_guard::Gate::default()),
+        auth_gate: Arc::new(auth_guard::Gate::default()),
+        dummy_hash: Arc::new(dummy_hash),
     };
     let router = Router::new()
         .route("/", get(home))
