@@ -60,7 +60,9 @@ fn parse_response(bytes:&[u8])->Result<Value>{
         404=>"Unavailable: check the session, church membership, invitation or item.",
         409=>"Conflict: refresh the current revision or choose another username.",
         422=>"Invalid request.",
+        429=>"Sign-in limit reached. Wait a minute and try again. If all sessions are in use, sign out on another device or wait for expiry.",
         500=>"Church service storage error.",
+        503=>"Church service is busy. Try again shortly.",
         _=>"Unexpected local server status.",
     }.into());}
     serde_json::from_slice(body).map_err(|_|"Invalid local JSON response.".into())
@@ -102,6 +104,8 @@ pub struct Church{
     feed:schedule::Feed, article:Option<Value>, reveal_article:bool,
     draft_id:String,revision:Option<u64>,kind:String,title:String,body:String,verse:String,edition:String,draft_dirty:bool,published:bool,event_text:String,event_original:Option<i64>,draft_verified:bool,
     notice:String, error:bool,
+    confirm_signout_all:bool,
+    denial_notice:String,
     pending:Option<(String,Receiver<Result<Value>>)>,
     jump:Option<(String,String)>,
     // Viewport-relative row position retained across one save/publish response chain.
@@ -116,9 +120,9 @@ impl Church{
         self.draft_id.clear();self.revision=None;self.kind="Announcement".into();self.title.clear();self.body.clear();self.verse.clear();self.edition="ASV".into();self.draft_dirty=false;self.published=false;self.event_text.clear();self.event_original=None;self.draft_verified=false;self.action_anchor=None;self.reveal_editor=false;
     }
     fn clear_scope(&mut self){
-        self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.reveal_article=false;self.drafts.clear();self.community.clear();self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.clear_draft();
+        self.jump=None;self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.reveal_article=false;self.drafts.clear();self.community.clear();self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.clear_draft();
     }
-    fn clear_auth(&mut self){self.token.clear();self.expiry=0;self.password.clear();self.clear_scope();self.scope_input.clear();self.memberships.clear();}
+    fn clear_auth(&mut self){self.confirm_signout_all=false;self.denial_notice.clear();self.token.clear();self.expiry=0;self.password.clear();self.clear_scope();self.scope_input.clear();self.memberships.clear();}
     fn say(&mut self,text:impl Into<String>,err:bool){self.notice=text.into();self.error=err;}
     fn send(&mut self,ctx:&egui::Context,action:&str,body:Value){
         if self.pending.is_some(){return;} let Some(port)=self.connected else{return;};
@@ -132,6 +136,11 @@ impl Church{
         let mut body=json!({"action":"my_churches"});
         if action=="more_churches"{if let Some(after)=&self.memberships.next{body["after"]=json!(after);}else{return;}}
         self.send(ctx,action,body);
+    }
+    fn verify_after_denial(&mut self,ctx:&egui::Context,notice:String){
+        self.confirm_signout_all=false;self.clear_scope();self.memberships.clear();
+        self.denial_notice=notice;
+        self.send(ctx,"verify_session_after_denial",json!({"action":"my_churches"}));
     }
     fn choose(&mut self,ctx:&egui::Context,id:String){
         if !hex(&id,32){self.say("Invalid church selection. Refresh your memberships.",true);return;}
@@ -150,19 +159,30 @@ impl Church{
         let r=match rx.try_recv(){Ok(r)=>r,Err(mpsc::TryRecvError::Empty)=>{self.pending=Some((action,rx));ctx.request_repaint_after(Duration::from_millis(100));return;},Err(_)=>Err("Local request interrupted.".into())};
         let v=match r{Ok(v)=>v,Err(e)=>{
             let unavailable=e.starts_with("Unavailable:");
+            if action=="verify_session_after_denial"{
+                let notice=std::mem::take(&mut self.denial_notice);
+                if unavailable{self.clear_auth();self.say("Your Church session ended. Sign in again.",true);}
+                else{self.say(format!("{notice} Could not verify the session. Refresh memberships before retrying."),true);}
+                return;
+            }
+            if action=="logout_all"{
+                self.confirm_signout_all=false;
+                if unavailable{
+                    // The bearer is no longer accepted. Never claim global revocation.
+                    self.clear_auth();self.say("Your local session is unavailable. All-device sign-out could not be confirmed. Sign in again to check.",true);
+                }else{self.say(format!("All-device sign-out was not confirmed. Try again or sign out locally. {e}"),true);}
+                return;
+            }
             if community::Community::is_action(&action){
                 // Capture confirmed mutation evidence before access-loss clears scope.
                 let notice=self.community.failure(&action,e);
-                if unavailable{self.clear_scope();self.memberships.clear();self.say(format!("{notice} Refresh memberships and sign in again if needed."),true);}
+                if unavailable{self.verify_after_denial(ctx,notice);}
                 else{self.say(notice,true);}
                 return;
             }
             if matches!(action.as_str(),"discover_churches"|"choose_churches"|"more_churches"){
                 self.memberships.clear();
                 if unavailable{self.clear_auth();self.say("Your local session is unavailable. Sign in again.",true);return;}
-            }
-            if (matches!(action.as_str(),"church"|"feed"|"feed_after_publish"|"read"|"preview_draft"|"preview_after_save"|"edit"|"publish"|"draft"|"issue"|"revoke_member"|"revoke_invite"|"drafts"|"more_drafts"|"drafts_after_publish"|"drafts_after_save")||action.starts_with("feed_more:")) && unavailable{
-                self.clear_scope();self.memberships.clear();
             }
             if action=="logout"{self.clear_auth();self.say("Signed out locally; server could not confirm revocation.",true);return;}
             if action=="feed_after_publish" && !self.church.is_empty(){
@@ -174,6 +194,7 @@ impl Church{
             }else if matches!(action.as_str(),"drafts"|"more_drafts"){self.drafts.clear();self.say(e,true);}
             else if action.starts_with("feed_more:"){self.say("Could not load more sermon updates. Refresh membership and feed before retrying.",true);}
             else{self.say(e,true);}
+            if unavailable&&!self.token.is_empty(){let notice=self.notice.clone();self.verify_after_denial(ctx,notice);}
             return;
         }};
         if community::Community::is_action(&action){
@@ -191,7 +212,17 @@ impl Church{
                 if !hex(t,64)||expires<=now(){self.clear_auth();self.say("Invalid session response.",true);return;}
                 self.token=t.into();self.expiry=expires;self.discover(ctx,"discover_churches");
             },
+            "verify_session_after_denial"=>{
+                let notice=std::mem::take(&mut self.denial_notice);
+                if self.memberships.apply(&v,false,true){self.say(format!("{notice} Session verified; choose an authorized church."),true);}
+                else{self.say(format!("{notice} Session verification was incomplete. Refresh memberships."),true);}
+            },
             "logout"=>{self.clear_auth();self.say("Signed out.",false);},
+            "logout_all"=>{
+                self.confirm_signout_all=false;
+                if v["signed_out"]==true {self.clear_auth();self.say("Signed out on all devices.",false);}
+                else{self.say("All-device sign-out was not confirmed. Try again or sign out locally.",true);}
+            },
             "discover_churches"|"choose_churches"|"more_churches"=>{
                 if !self.memberships.apply(&v,action=="more_churches",true){self.say("Membership list was invalid. Refresh your memberships.",true);return;}
                 if action=="discover_churches"{
@@ -343,9 +374,25 @@ impl Church{
             ui.horizontal_wrapped(|ui|{
                 ui.label(format!("Signed in as {}",self.user));
                 if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Sign out")).clicked(){self.send(&ctx,"logout",json!({"action":"logout"}));}
+                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Sign out all devices")).clicked(){self.confirm_signout_all=true;}
                 if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Disconnect locally")).clicked(){self.connected=None;self.clear_auth();self.say("Disconnected locally; server session expires separately.",false);}
             });
             if self.connected.is_none(){return;}
+            if self.confirm_signout_all {
+                if self.draft_dirty || self.community.dirty(){self.confirm_signout_all=false;}
+                else{
+                    ui.group(|ui|{
+                        ui.label("End every active Church session for this account, including this device?");
+                        ui.horizontal_wrapped(|ui|{
+                            if ui.button("Confirm sign out all devices").clicked(){
+                                self.confirm_signout_all=false;
+                                self.send(&ctx,"logout_all",json!({"action":"logout_all"}));
+                            }
+                            if ui.button("Cancel").clicked(){self.confirm_signout_all=false;}
+                        });
+                    });
+                }
+            }
             if self.church.is_empty(){
                 Self::section(ui,"Your churches");
                 if ui.button("Refresh memberships").clicked(){self.discover(&ctx,"choose_churches");}
@@ -722,4 +769,51 @@ fn church_v34_ui_punctuation_is_clean(){
     }
     assert!(source.contains("Event times in UTC | as of"));
     assert!(source.contains("Sermon date and time (UTC, optional)"));
+}
+
+#[test]
+fn church_signout_all_confirmation_boundary(){
+    fn seeded()->Church{
+        let mut c=Church::default();
+        c.connected=Some(45819);c.token="secret".into();c.church="tenant".into();c.user="fictional".into();
+        c.title="draft".into();c.issued="synthetic invite".into();c.jump=Some(("ASV".into(),"John 3:16".into()));
+        c.confirm_signout_all=true;c.article=Some(json!({"title":"Private content"}));
+        c
+    }
+    fn deliver(c:&mut Church,r:Result<Value>){
+        let (tx,rx)=mpsc::channel();tx.send(r).unwrap();
+        c.pending=Some(("logout_all".into(),rx));c.poll(&egui::Context::default());
+    }
+    let mut c=seeded();deliver(&mut c,Ok(json!({"signed_out":true})));
+    assert!(c.token.is_empty()&&c.church.is_empty()&&c.article.is_none()&&c.issued.is_empty()&&c.jump.is_none()&&!c.confirm_signout_all&&!c.error);
+    let mut c=seeded();deliver(&mut c,Ok(json!({"signed_out":false})));
+    assert_eq!(c.token,"secret");assert!(c.error&&!c.confirm_signout_all&&c.notice.contains("not confirmed"));
+    let mut c=seeded();deliver(&mut c,Err("Church service is busy. Try again shortly.".into()));
+    assert_eq!(c.token,"secret");assert!(c.error&&c.notice.contains("not confirmed"));
+    let mut c=seeded();deliver(&mut c,Err("Unavailable: check the session, church membership, invitation or item.".into()));
+    assert!(c.token.is_empty()&&c.church.is_empty()&&c.article.is_none()&&c.error&&c.notice.contains("could not be confirmed"));
+}
+#[test]
+fn church_auth_retry_response_hints(){
+    let message=|code:u16|parse_response(format!("HTTP/1.1 {code} Error\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}","{}").as_bytes()).unwrap_err();
+    assert!(message(429).contains("sign out on another device"));
+    assert!(message(503).contains("busy"));
+}
+
+#[test]
+fn church_denial_session_revalidation(){
+    fn candidate()->Church{
+        let mut c=Church::default();c.token="secret".into();c.user="fictional".into();
+        c.denial_notice="Unavailable.".into();c
+    }
+    fn deliver(c:&mut Church,r:Result<Value>){
+        let(tx,rx)=mpsc::channel();tx.send(r).unwrap();c.pending=Some(("verify_session_after_denial".into(),rx));
+        c.poll(&egui::Context::default());
+    }
+    let mut c=candidate();deliver(&mut c,Err("Unavailable: check the session, church membership, invitation or item.".into()));
+    assert!(c.token.is_empty()&&c.notice.contains("session ended")&&c.article.is_none());
+    let mut c=candidate();deliver(&mut c,Ok(json!({"entries":[],"next_after":null})));
+    assert_eq!(c.token,"secret");assert!(c.memberships.loaded&&c.notice.contains("Session verified"));
+    let mut c=candidate();deliver(&mut c,Err("Church service is busy.".into()));
+    assert_eq!(c.token,"secret");assert!(!c.memberships.loaded&&c.notice.contains("Could not verify"));
 }
