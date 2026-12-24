@@ -1,3 +1,4 @@
+mod community;
 use eframe::egui;
 use serde_json::{json, Value};
 use std::{io::{Read,Write},net::{Ipv4Addr,SocketAddrV4,TcpStream},sync::mpsc::{self,Receiver},time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
@@ -96,6 +97,7 @@ pub struct Church{
     token:String,expiry:u64,church:String,name:String,role:String,scope_input:String,
     invite:String,invite_role:String,invite_preview:Option<Value>,recipient:String,issued:String,
     memberships:DiscoveryPage,drafts:DiscoveryPage,
+    community:community::Community,
     feed:Vec<Value>, article:Option<Value>, truncated:bool,
     draft_id:String,revision:Option<u64>,kind:String,title:String,body:String,verse:String,edition:String,draft_dirty:bool,published:bool,
     notice:String, error:bool,
@@ -107,13 +109,13 @@ pub struct Church{
 }
 impl Church{
     pub fn open(&mut self){self.visible=true;if self.port.is_empty(){self.port="45819".into();}}
-    pub fn dirty(&self)->bool{self.pending.is_some() || self.draft_dirty}
+    pub fn dirty(&self)->bool{self.pending.is_some() || self.draft_dirty || self.community.dirty()}
     pub fn take_jump(&mut self)->Option<(String,String)>{self.jump.take()}
     fn clear_draft(&mut self){
         self.draft_id.clear();self.revision=None;self.kind="Announcement".into();self.title.clear();self.body.clear();self.verse.clear();self.edition="ASV".into();self.draft_dirty=false;self.published=false;self.action_anchor=None;self.reveal_editor=false;
     }
     fn clear_scope(&mut self){
-        self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.drafts.clear();self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.truncated=false;self.clear_draft();
+        self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.drafts.clear();self.community.clear();self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.truncated=false;self.clear_draft();
     }
     fn clear_auth(&mut self){self.token.clear();self.expiry=0;self.password.clear();self.clear_scope();self.scope_input.clear();self.memberships.clear();}
     fn say(&mut self,text:impl Into<String>,err:bool){self.notice=text.into();self.error=err;}
@@ -147,6 +149,11 @@ impl Church{
         let r=match rx.try_recv(){Ok(r)=>r,Err(mpsc::TryRecvError::Empty)=>{self.pending=Some((action,rx));ctx.request_repaint_after(Duration::from_millis(100));return;},Err(_)=>Err("Local request interrupted.".into())};
         let v=match r{Ok(v)=>v,Err(e)=>{
             let unavailable=e.starts_with("Unavailable:");
+            if community::Community::is_action(&action){
+                if unavailable{self.clear_scope();self.memberships.clear();self.say("Church or group access is unavailable. Refresh memberships and sign in again if needed.",true);}
+                else{let notice=self.community.failure(&action,e);self.say(notice,true);}
+                return;
+            }
             if matches!(action.as_str(),"discover_churches"|"choose_churches"|"more_churches"){
                 self.memberships.clear();
                 if unavailable{self.clear_auth();self.say("Your local session is unavailable. Sign in again.",true);return;}
@@ -165,6 +172,14 @@ impl Church{
             else{self.say(e,true);}
             return;
         }};
+        if community::Community::is_action(&action){
+            match self.community.handle(&action,v,&self.church,&self.role){
+                Ok((Some((a,b)),_))=>self.send(ctx,a,b),
+                Ok((None,notice))=>self.say(notice,false),
+                Err(e)=>{let notice=self.community.failure(&action,e);self.say(notice,true);}
+            }
+            return;
+        }
         match action.as_str(){
             "register"=>self.say("Local account registered. Sign in to continue.",false),
             "login"=>{
@@ -184,7 +199,7 @@ impl Church{
                 let role=val(&v,"role");let id=val(&v,"id");
                 if !hex(id,32)||id!=self.scope_input||!["Owner","Admin","Publisher","Member"].contains(&role){self.clear_scope();self.say("Invalid church membership response.",true);return;}
                 if self.church!=id || self.role!=role {self.clear_scope();}
-                self.church=id.into();self.name=val(&v,"name").into();self.role=role.into();self.say("Church membership verified.",false);
+                self.community.clear();self.church=id.into();self.name=val(&v,"name").into();self.role=role.into();self.say("Church membership verified.",false);
                 self.send(ctx,"feed",json!({"action":"feed","church":self.church}));
             },
             "feed"|"feed_after_publish"=>{
@@ -265,6 +280,7 @@ impl Church{
                 let message=if self.notice.is_empty(){"Local church review"}else{&self.notice};
                 if self.error{ui.colored_label(ui.visuals().error_fg_color,message);}else{ui.label(message);}
                 if self.draft_dirty{ui.weak("Unsaved draft. Save or discard before leaving this page.");}
+                else if self.community.dirty(){ui.weak("Unsaved shared request. Share, save or discard before leaving this page.");}
             }
         });
     }
@@ -310,8 +326,8 @@ impl Church{
             }
             ui.horizontal_wrapped(|ui|{
                 ui.label(format!("Signed in as {}",self.user));
-                if ui.add_enabled(!self.draft_dirty,egui::Button::new("Sign out")).clicked(){self.send(&ctx,"logout",json!({"action":"logout"}));}
-                if ui.add_enabled(!self.draft_dirty,egui::Button::new("Disconnect locally")).clicked(){self.connected=None;self.clear_auth();self.say("Disconnected locally; server session expires separately.",false);}
+                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Sign out")).clicked(){self.send(&ctx,"logout",json!({"action":"logout"}));}
+                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Disconnect locally")).clicked(){self.connected=None;self.clear_auth();self.say("Disconnected locally; server session expires separately.",false);}
             });
             if self.connected.is_none(){return;}
             if self.church.is_empty(){
@@ -343,8 +359,8 @@ impl Church{
             Self::section(ui,&self.name);
             ui.label(format!("Membership · {}",self.role));
             ui.horizontal_wrapped(|ui|{
-                if ui.add_enabled(!self.draft_dirty,egui::Button::new("Refresh membership and feed")).clicked(){self.scope_input=self.church.clone();self.send(&ctx,"church",json!({"action":"church","church":self.church}));}
-                if ui.add_enabled(!self.draft_dirty,egui::Button::new("Change church or join another")).clicked(){self.clear_scope();self.scope_input.clear();self.discover(&ctx,"choose_churches");}
+                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Refresh membership and feed")).clicked(){self.scope_input=self.church.clone();self.send(&ctx,"church",json!({"action":"church","church":self.church}));}
+                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Change church or join another")).clicked(){self.clear_scope();self.scope_input.clear();self.discover(&ctx,"choose_churches");}
             });
             if self.church.is_empty(){return;}
             Self::section(ui,"Published updates");
@@ -358,14 +374,15 @@ impl Church{
                     ui.strong(val(&a,"kind"));ui.heading(val(&a,"title"));ui.label(val(&a,"body"));
                     let verse=&a["verse"];if !verse.is_null(){
                         ui.separator();ui.strong(format!("{} · {}",val(verse,"edition"),val(verse,"address")));ui.label(val(verse,"text"));
-                        if ui.add_enabled(!self.draft_dirty,egui::Button::new("Open exact passage in reader")).clicked(){self.jump=Some((val(verse,"edition").into(),val(verse,"address").into()));}
+                        if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Open exact passage in reader")).clicked(){self.jump=Some((val(verse,"edition").into(),val(verse,"address").into()));}
                     }
-                    if self.may_publish() && ui.add_enabled(!self.draft_dirty,egui::Button::new("Open in publisher workspace")).clicked(){
+                    if self.may_publish() && ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Open in publisher workspace")).clicked(){
                         self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":val(&a,"id")}));
                     }
                     if ui.button("Close article").clicked(){self.article=None;}
                 });
             }
+            if let Some((a,b))=self.community.panel(ui,&self.church,&self.role,self.draft_dirty){self.send(&ctx,a,b);}
             if matches!(self.role.as_str(),"Owner"|"Admin"){
                 Self::section(ui,"Manage invitations");
                 ui.label("Recipient’s existing local username");Self::field(ui,&mut self.recipient,"Local username",60,false);
@@ -377,6 +394,8 @@ impl Church{
                 if !self.issued.is_empty(){ui.label("Invitation church ID (share with the intended recipient)");ui.label(&self.church);ui.label("Private token (copy only for the selected recipient)");ui.label(&self.issued);if ui.button("Hide token").clicked(){self.issued.clear();}}
             }
             if self.may_publish(){
+                let publication_enabled=!self.community.dirty();
+                ui.add_enabled_ui(publication_enabled,|ui|{
                 Self::section(ui,"Publisher workspace");
                 ui.label("Drafts are private until you explicitly publish a saved revision.");
                 ui.horizontal_wrapped(|ui|{
@@ -430,6 +449,7 @@ impl Church{
                         }
                     }
                 }
+                });
             }
         });
     }
@@ -600,3 +620,4 @@ fn church_v30_exact_v29_discovery_adapter(){
     assert!(call(&publisher,json!({"action":"drafts","church":c1})).is_err());
     drop(service);
 }
+
