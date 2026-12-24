@@ -38,6 +38,8 @@ use std::{
 struct Account {
     id: AccountId,
     hash: String,
+    #[serde(default)]
+    disabled: bool,
 }
 #[derive(Serialize, Deserialize)]
 struct Session {
@@ -121,7 +123,7 @@ impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let mut out=(self.0, Json(json!({"error":self.1}))).into_response();
         if let Some(wait) = match self.0 {
-            StatusCode::TOO_MANY_REQUESTS => Some("60"),
+            StatusCode::TOO_MANY_REQUESTS if self.1.starts_with("Too many sign-in") => Some("60"),
             StatusCode::SERVICE_UNAVAILABLE => Some("1"),
             _ => None,
         } {
@@ -205,7 +207,7 @@ fn pass(s: &str) -> R<()> {
     if !(12..=128).contains(&s.len()) {
         Err(Error(
             StatusCode::BAD_REQUEST,
-            "Use 12Ã¢â‚¬â€œ128 characters for the password.",
+            "Use 12 to 128 characters for the password.",
         ))
     } else {
         Ok(())
@@ -258,6 +260,7 @@ fn actor(s: &Store, h: &HeaderMap, now: u64) -> R<VerifiedAccount> {
         .get(&hex(&digest(raw)))
         .filter(|x| now < x.expiry)
         .ok_or_else(denied)?;
+    if !s.accounts.values().any(|a| a.id == session.account && !a.disabled) {return Err(denied());}
     VerifiedAccount::from_verified_session(session.account).map_err(Into::into)
 }
 fn entry(s: &Store, library: &BibleLibrary, e: church_content::Entry,include_schedule:bool) -> R<Value> {
@@ -295,6 +298,7 @@ enum Request {
         password: String,
     },
     Logout,
+    LogoutAll {},
     Groups { church:String },
     GroupCreate { church:String, name:String },
     GroupRoster { church:String, group:String },
@@ -399,7 +403,7 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                 .hash_password(p.as_bytes(), &salt)
                 .map_err(|_| internal())?
                 .to_string();
-            s.accounts.insert(u, Account { id: aid, hash });
+            s.accounts.insert(u, Account { id: aid, hash, disabled: false });
             Ok(json!({"registered":true,"account":show(aid.0)}))
         }
         Request::Login {
@@ -411,10 +415,13 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
             let a = s.accounts.get(&u);
             let hash = PasswordHash::new(a.map(|a|a.hash.as_str()).unwrap_or(dummy_hash)).map_err(|_| internal())?;
             let valid = Scrypt.verify_password(p.as_bytes(), &hash).is_ok();
-            let aid = a.filter(|_| valid).ok_or_else(denied)?.id;
+            let aid = a.filter(|a| valid && !a.disabled).ok_or_else(denied)?.id;
             let raw = hex(&random());
             let expiry = now + 3600;
             s.sessions.retain(|_, x| x.expiry > now);
+            if s.sessions.values().filter(|x| x.account==aid).count() >= 4 {
+                return Err(Error(StatusCode::TOO_MANY_REQUESTS,"Four sessions are active. Sign out on another device or wait for a session to expire."));
+            }
             s.sessions.insert(
                 hex(&digest(&raw)),
                 Session {
@@ -436,6 +443,10 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                         .strip_prefix("Bearer ")
                         .unwrap();
                     s.sessions.remove(&hex(&digest(raw)));
+                    Ok(json!({"signed_out":true}))
+                }
+                Request::LogoutAll {} => {
+                    s.sessions.retain(|_,x| x.account != a.account_id());
                     Ok(json!({"signed_out":true}))
                 }
                 Request::Groups { church } => {
@@ -745,16 +756,35 @@ async fn run() -> R<()> {
     if args.len() < 4 {
         return Err(Error(
             StatusCode::BAD_REQUEST,
-            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH",
+            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER",
         ));
     }
     let path = Path::new(&args[2]);
+    if matches!(args[1].as_str(),"account-disable"|"account-enable") {
+        if args.len()!=4 || !path.is_file() { return Err(bad()); }
+        let user = username(&args[3])?;
+        let disabled=args[1]=="account-disable";
+        // No CREATE flag: the operator must name an existing Church database.
+        let mut c=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|_|internal())?;
+        c.busy_timeout(std::time::Duration::from_secs(5)).map_err(|_|internal())?;
+        c.execute_batch("PRAGMA synchronous=FULL;").map_err(|_|internal())?;
+        transact(&mut c, |s| {
+            let account=s.accounts.get_mut(&user).ok_or_else(denied)?;
+            account.disabled=disabled;
+            let aid=account.id;
+            // Both operations invalidate any existing session; enabling never resurrects a token.
+            s.sessions.retain(|_,x| x.account!=aid);
+            Ok(())
+        })?;
+        println!("Account state saved by local operator.");
+        return Ok(());
+    }
     let mut c = db_open(path)?;
     if args[1] == "bootstrap" && args.len() == 5 {
         let user = username(&args[3])?;
         let name = &args[4];
         let out = transact(&mut c, |s| {
-            let account = s.accounts.get(&user).ok_or_else(denied)?.id;
+            let account = s.accounts.get(&user).filter(|a| !a.disabled).ok_or_else(denied)?.id;
             let a = VerifiedAccount::from_verified_session(account)?;
             let church = ChurchId(new_id());
             s.directory.create_church(
@@ -797,4 +827,29 @@ async fn run() -> R<()> {
         .map_err(|_| internal())?;
     println!("Local church review: http://127.0.0.1:{port}");
     axum::serve(listener, router).await.map_err(|_| internal())
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+    #[test] fn old_accounts_enabled_and_logout_all_rejects_target() {
+        let old:Account=serde_json::from_value(json!({"id":AccountId(1),"hash":"synthetic"})).unwrap();
+        assert!(!old.disabled);
+        assert!(matches!(serde_json::from_str::<Request>(r#"{"action":"logout_all"}"#),Ok(Request::LogoutAll{})));
+        assert!(serde_json::from_str::<Request>(r#"{"action":"logout_all","target":"other"}"#).is_err());
+        assert!(serde_json::from_str::<Request>(r#"{"action":"account_disable","username":"other"}"#).is_err());
+    }
+    #[test] fn actor_rejects_disabled_or_missing_account_even_with_unexpired_session() {
+        let mut s=Store::default();
+        let raw="a".repeat(64);
+        s.sessions.insert(hex(&digest(&raw)),Session{account:AccountId(1),expiry:120});
+        let mut h=HeaderMap::new();
+        h.insert(header::AUTHORIZATION,format!("Bearer {raw}").parse().unwrap());
+        assert!(actor(&s,&h,100).is_err());
+        s.accounts.insert("fixture".into(),Account{id:AccountId(1),hash:"synthetic".into(),disabled:true});
+        assert!(actor(&s,&h,100).is_err());
+        s.accounts.get_mut("fixture").unwrap().disabled=false;
+        assert_eq!(actor(&s,&h,100).unwrap().account_id(),AccountId(1));
+        assert!(actor(&s,&h,120).is_err());
+    }
 }
