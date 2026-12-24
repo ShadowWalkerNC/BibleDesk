@@ -6,6 +6,8 @@ use std::{fmt, marker::PhantomData};
 
 const V1_TABLE: &str = "CREATE TABLE church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=1), state TEXT NOT NULL)";
 const V2_TABLE: &str = "CREATE TABLE church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=2), state TEXT NOT NULL) STRICT";
+const V3_TABLE:&str="CREATE TABLE church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=3), state TEXT NOT NULL) STRICT";
+const COMMUNITY_TABLE:&str="CREATE TABLE church_community (church_id TEXT PRIMARY KEY NOT NULL CHECK(length(church_id)=32 AND church_id NOT GLOB '*[^0-9a-f]*' AND church_id!='00000000000000000000000000000000'), state TEXT NOT NULL) STRICT";
 const ACCOUNT_TABLE: &str = "CREATE TABLE accounts (username TEXT PRIMARY KEY NOT NULL CHECK(length(username) BETWEEN 3 AND 60 AND username NOT GLOB '*[^a-z0-9._-]*'), account_id TEXT NOT NULL UNIQUE CHECK(length(account_id)=32 AND account_id NOT GLOB '*[^0-9a-f]*' AND account_id!='00000000000000000000000000000000'), password_hash TEXT NOT NULL CHECK(length(password_hash)>0), disabled INTEGER NOT NULL CHECK(disabled IN (0,1))) STRICT";
 const SESSION_TABLE: &str = "CREATE TABLE sessions (digest TEXT PRIMARY KEY NOT NULL CHECK(length(digest)=64 AND digest NOT GLOB '*[^0-9a-f]*'), account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE RESTRICT, expires_at INTEGER NOT NULL CHECK(expires_at>=0)) STRICT";
 const SESSION_INDEX: &str =
@@ -21,6 +23,38 @@ struct ContentState {
     community: Community,
     #[serde(with = "crate::map_pairs")]
     references: BTreeMap<(ChurchId, ContentId), VerseLink>,
+}
+// v3 normal requests only load this non-community global snapshot.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GlobalContent {
+    directory: Directory,
+    publications: Publications,
+    #[serde(with = "crate::map_pairs")]
+    references: BTreeMap<(ChurchId, ContentId), VerseLink>,
+}
+impl GlobalContent {
+    fn from_store(s: Store) -> Self {
+        Self {
+            directory: s.directory,
+            publications: s.publications,
+            references: s.references,
+        }
+    }
+    fn into_store(
+        self,
+        accounts: BTreeMap<String, Account>,
+        sessions: BTreeMap<String, Session>,
+    ) -> Store {
+        Store {
+            accounts,
+            sessions,
+            directory: self.directory,
+            publications: self.publications,
+            community: Community::default(),
+            references: self.references,
+        }
+    }
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -207,6 +241,21 @@ fn valid_v2_schema(c: &Connection) -> R<()> {
     }
     Ok(())
 }
+fn valid_v3_schema(c: &Connection) -> R<()> {
+    let expected = [
+        ("church_state", V3_TABLE),
+        ("accounts", ACCOUNT_TABLE),
+        ("sessions", SESSION_TABLE),
+        ("sessions_account_expiry", SESSION_INDEX),
+        ("church_state_no_legacy_insert", LEGACY_TRIGGER),
+        ("church_state_no_delete", NO_DELETE_TRIGGER),
+        ("church_community", COMMUNITY_TABLE),
+    ];
+    if !schema_matches(&schema(c)?, &expected) {
+        return Err(internal());
+    }
+    Ok(())
+}
 fn pragma_version(c: &Connection) -> R<i64> {
     c.pragma_query_value(None, "user_version", |r| r.get(0))
         .map_err(|_| internal())
@@ -306,21 +355,25 @@ fn create_v2(tx: &Transaction, state: Store) -> R<()> {
         .map_err(|_| internal())?;
     valid_v2_schema(tx)?;
     integrity(tx)?;
-    let _ = load_state(tx)?;
+    let _ = load_v2_state(tx)?;
     Ok(())
 }
 fn initialize_or_validate(tx: &Transaction, allow_initialize: bool) -> R<()> {
     match pragma_version(tx)? {
+        3 => {
+            valid_v3_schema(tx)?;
+            integrity(tx)?;
+            let _ = load_v3_complete(tx)?;
+            Ok(())
+        }
         2 => {
             valid_v2_schema(tx)?;
-            integrity(tx)?;
-            let _ = load_state(tx)?;
-            Ok(())
+            Err(Error(StatusCode::BAD_REQUEST,"Normalized Church database requires migrate-community-copy to a fresh destination."))
         }
         0 => {
             let actual = schema(tx)?;
             if actual.is_empty() && allow_initialize {
-                return create_v2(tx, Store::default());
+                return create_v3(tx, Store::default());
             }
             if schema_matches(&actual, &[("church_state", V1_TABLE)]) {
                 return Err(Error(
@@ -355,9 +408,7 @@ fn prepare(mut c: Connection, allow_initialize: bool) -> R<Connection> {
     tx.commit().map_err(|_| internal())?;
     Ok(c)
 }
-fn load_state(c: &Connection) -> R<Store> {
-    let content: ContentState =
-        serde_json::from_str(&read_singleton(c, 2)?).map_err(|_| internal())?;
+fn load_auth(c: &Connection) -> R<(BTreeMap<String, Account>, BTreeMap<String, Session>)> {
     let mut accounts = BTreeMap::new();
     {
         let mut q = c
@@ -425,7 +476,129 @@ fn load_state(c: &Connection) -> R<Store> {
         }
     }
     validate_auth(&accounts, &sessions)?;
+    Ok((accounts, sessions))
+}
+fn load_v2_state(c: &Connection) -> R<Store> {
+    let content: ContentState =
+        serde_json::from_str(&read_singleton(c, 2)?).map_err(|_| internal())?;
+    let (accounts, sessions) = load_auth(c)?;
     Ok(content.into_store(accounts, sessions))
+}
+fn load_v3_global(c: &Connection) -> R<Store> {
+    let content: GlobalContent =
+        serde_json::from_str(&read_singleton(c, 3)?).map_err(|_| internal())?;
+    let (accounts, sessions) = load_auth(c)?;
+    Ok(content.into_store(accounts, sessions))
+}
+fn insert_partition(tx: &Transaction, church: ChurchId, community: &Community) -> R<()> {
+    let body = serde_json::to_string(community).map_err(|_| internal())?;
+    if tx
+        .execute(
+            "INSERT INTO church_community(church_id,state) VALUES(?1,?2)",
+            params![show(church.0), body],
+        )
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn load_partition(c: &Connection, church: ChurchId, dir: &Directory) -> R<(Community, String)> {
+    // The only normal request partition query. Caller must check actor/current membership first.
+    let body: String = c
+        .query_row(
+            "SELECT state FROM church_community WHERE church_id=?1",
+            [show(church.0)],
+            |r| r.get(0),
+        )
+        .map_err(|_| internal())?;
+    let part: Community = serde_json::from_str(&body).map_err(|_| internal())?;
+    if !part.valid_partition(church, dir) {
+        return Err(internal());
+    }
+    Ok((part, body))
+}
+// Full join is ONLY for startup integrity and explicit operator backup/copy/restore checks.
+fn load_v3_complete(c: &Connection) -> R<Store> {
+    let mut state = load_v3_global(c)?;
+    let mut found = std::collections::BTreeSet::new();
+    {
+        let mut q = c
+            .prepare("SELECT church_id FROM church_community")
+            .map_err(|_| internal())?;
+        let rows = q
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|_| internal())?;
+        for row in rows {
+            let raw = row.map_err(|_| internal())?;
+            if !canonical_hex(&raw, 32) {
+                return Err(internal());
+            }
+            let id = ChurchId(id(&raw).map_err(|_| internal())?);
+            if id.0 == 0 || !found.insert(id) {
+                return Err(internal());
+            }
+        }
+    }
+    if found != state.directory.church_ids() {
+        return Err(internal());
+    }
+    for church in found {
+        let (part, _) = load_partition(c, church, &state.directory)?;
+        if !state
+            .community
+            .join_partition(church, part, &state.directory)
+        {
+            return Err(internal());
+        }
+    }
+    Ok(state)
+}
+fn create_v3(tx: &Transaction, mut state: Store) -> R<()> {
+    validate_auth(&state.accounts, &state.sessions)?;
+    valid_backup_content(&state)?;
+    let mut partitions = std::mem::take(&mut state.community).split();
+    let ids = state.directory.church_ids();
+    if partitions.keys().any(|c| !ids.contains(c)) {
+        return Err(internal());
+    }
+    tx.execute_batch(&format!(
+        "{V3_TABLE}; {ACCOUNT_TABLE}; {SESSION_TABLE}; {SESSION_INDEX}; {COMMUNITY_TABLE};"
+    ))
+    .map_err(|_| internal())?;
+    for (name, a) in &state.accounts {
+        insert_account(tx, name, a)?;
+    }
+    for (digest, s) in &state.sessions {
+        insert_session(tx, digest, s)?;
+    }
+    for church in ids {
+        let part = partitions.remove(&church).unwrap_or_default();
+        if !part.valid_partition(church, &state.directory) {
+            return Err(internal());
+        }
+        insert_partition(tx, church, &part)?;
+    }
+    if !partitions.is_empty() {
+        return Err(internal());
+    }
+    let body = serde_json::to_string(&GlobalContent::from_store(state)).map_err(|_| internal())?;
+    if tx
+        .execute("INSERT INTO church_state VALUES(1,3,?1)", [body])
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    tx.execute_batch(&format!("{LEGACY_TRIGGER}; {NO_DELETE_TRIGGER};"))
+        .map_err(|_| internal())?;
+    tx.pragma_update(None, "user_version", 3i64)
+        .map_err(|_| internal())?;
+    valid_v3_schema(tx)?;
+    integrity(tx)?;
+    let _ = load_v3_complete(tx)?;
+    Ok(())
 }
 fn write_diff(
     tx: &Transaction,
@@ -469,32 +642,85 @@ fn write_diff(
     Ok(())
 }
 pub(super) fn transact<T>(c: &mut Connection, run: impl FnOnce(&mut Store) -> R<T>) -> R<T> {
+    transact_scoped(c, None, &HeaderMap::new(), 0, run)
+}
+pub(super) fn transact_scoped<T>(
+    c: &mut Connection,
+    scope: Option<CommunityScope>,
+    h: &HeaderMap,
+    now: u64,
+    run: impl FnOnce(&mut Store) -> R<T>,
+) -> R<T> {
     let tx = c
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| internal())?;
-    if pragma_version(&tx)? != 2 {
+    if pragma_version(&tx)? != 3 {
         return Err(internal());
     }
-    let mut state = load_state(&tx)?;
+    let mut state = load_v3_global(&tx)?;
     let before = (state.accounts.clone(), state.sessions.clone());
-    let out = run(&mut state)?;
+    let before_churches = state.directory.church_ids();
+    let selected = if let Some(scope) = scope {
+        let account = actor(&state, h, now)?;
+        let role = state.directory.role(&account, scope.church)?;
+        if scope.manager && !matches!(role, Role::Owner | Role::Admin) {
+            return Err(denied());
+        }
+        // No selected row is read before actor and current church membership are verified in this transaction.
+        let (part, body) = load_partition(&tx, scope.church, &state.directory)?;
+        state.community = part;
+        Some((scope.church, body))
+    } else {
+        None
+    };
+    let _out = run(&mut state)?;
+    let after_churches = state.directory.church_ids();
+    if !before_churches.is_subset(&after_churches) {
+        return Err(internal());
+    }
+    if let Some((church, before_body)) = selected {
+        if after_churches != before_churches
+            || !state.community.valid_partition(church, &state.directory)
+        {
+            return Err(internal());
+        }
+        let body = serde_json::to_string(&state.community).map_err(|_| internal())?;
+        if body != before_body
+            && tx
+                .execute(
+                    "UPDATE church_community SET state=?1 WHERE church_id=?2",
+                    params![body, show(church.0)],
+                )
+                .map_err(|_| internal())?
+                != 1
+        {
+            return Err(internal());
+        }
+    } else {
+        if !state.community.is_empty() {
+            return Err(internal());
+        }
+        // Trusted bootstrap is the only current global operation adding a church; insert explicit empty row atomically.
+        for church in after_churches.difference(&before_churches) {
+            insert_partition(&tx, *church, &Community::default())?;
+        }
+    }
     write_diff(&tx, &before, &state)?;
     let content =
-        serde_json::to_string(&ContentState::from_store(state)).map_err(|_| internal())?;
-    if content != read_singleton(&tx, 2)? {
-        if tx
+        serde_json::to_string(&GlobalContent::from_store(state)).map_err(|_| internal())?;
+    if content != read_singleton(&tx, 3)?
+        && tx
             .execute(
-                "UPDATE church_state SET state=?1 WHERE singleton=1 AND version=2",
+                "UPDATE church_state SET state=?1 WHERE singleton=1 AND version=3",
                 [content],
             )
             .map_err(|_| internal())?
             != 1
-        {
-            return Err(internal());
-        }
+    {
+        return Err(internal());
     }
     tx.commit().map_err(|_| internal())?;
-    Ok(out)
+    Ok(_out)
 }
 
 #[cfg(test)]
@@ -541,7 +767,7 @@ mod tests {
             create_v2(&tx, plan.state).unwrap();
             tx.commit().unwrap();
         }
-        let state = load_state(&dest).unwrap();
+        let state = load_v2_state(&dest).unwrap();
         assert_eq!(state.accounts["alpha"].id.0, u128::MAX);
         assert!(!state.accounts["alpha"].disabled);
         assert!(state.accounts["beta"].disabled);
@@ -621,7 +847,7 @@ mod tests {
         }
     }
     #[test]
-    fn v2_fk_and_mutation_rollback() {
+    fn v3_fk_and_mutation_rollback() {
         // Explicit fixture for transaction-only FK/session testing, not migration.
         let source = v1(&valid_fixture());
         let fixture = load_legacy_for_backup(&source).unwrap();
@@ -631,7 +857,7 @@ mod tests {
             let tx = c
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .unwrap();
-            create_v2(&tx, fixture).unwrap();
+            create_v3(&tx, fixture).unwrap();
             tx.commit().unwrap();
         }
         let digest = "c".repeat(64);
@@ -657,7 +883,7 @@ mod tests {
             Err(bad())
         });
         assert!(err.is_err());
-        let s = load_state(&c).unwrap();
+        let s = load_v3_global(&c).unwrap();
         assert!(!s.accounts["alpha"].disabled);
         assert_eq!(s.sessions.len(), 1);
         transact(&mut c, |s| {
@@ -666,7 +892,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        let s = load_state(&c).unwrap();
+        let s = load_v3_global(&c).unwrap();
         assert!(s.accounts["alpha"].disabled);
         assert!(s.sessions.is_empty());
         integrity(&c).unwrap();
@@ -754,12 +980,12 @@ fn encode_payload(p: &BackupPayload) -> R<zeroize::Zeroizing<Vec<u8>>> {
     serde_json::to_writer(&mut writer, p).map_err(|_| internal())?;
     Ok(writer.0)
 }
-fn check_snapshot_bounds(c: &Connection) -> R<()> {
+fn check_snapshot_bounds(c: &Connection, version: i64) -> R<()> {
     // Bound logical input before loading JSON/auth maps. Session rows are not exported but are loaded for integrity validation.
     let bytes: i64 = c
         .query_row(
-            "SELECT length(CAST(state AS BLOB)) FROM church_state WHERE singleton=1 AND version=2",
-            [],
+            "SELECT length(CAST(state AS BLOB)) FROM church_state WHERE singleton=1 AND version=?1",
+            [version],
             |r| r.get(0),
         )
         .map_err(|_| internal())?;
@@ -771,9 +997,15 @@ fn check_snapshot_bounds(c: &Connection) -> R<()> {
             |r| r.get(0),
         )
         .map_err(|_| internal())?;
+    let community = if version == 3 {
+        c.query_row("SELECT COALESCE(sum(length(CAST(state AS BLOB))+length(church_id)+64),0) FROM church_community",[],|r|r.get::<_,i64>(0)).map_err(|_|internal())?
+    } else {
+        0
+    };
     let total = bytes
         .checked_add(auth)
         .and_then(|n| n.checked_add(sessions))
+        .and_then(|n| n.checked_add(community))
         .ok_or_else(internal)?;
     if total < 0 || usize::try_from(total).map_err(|_| internal())? > crate::backup::MAX_PLAINTEXT {
         return Err(internal());
@@ -854,9 +1086,18 @@ pub(super) fn backup_snapshot(path: &Path, kind: BackupKind) -> R<zeroize::Zeroi
                 return Err(internal());
             }
             valid_v2_schema(&tx)?;
-            check_snapshot_bounds(&tx)?;
+            check_snapshot_bounds(&tx, 2)?;
             integrity(&tx)?;
-            load_state(&tx)?
+            load_v2_state(&tx)?
+        }
+        BackupKind::CommunityV3 => {
+            if pragma_version(&tx)? != 3 {
+                return Err(internal());
+            }
+            valid_v3_schema(&tx)?;
+            check_snapshot_bounds(&tx, 3)?;
+            integrity(&tx)?;
+            load_v3_complete(&tx)?
         }
     };
     let out = encode_snapshot(state, kind)?;
@@ -883,6 +1124,19 @@ pub(super) fn migration_copy_plan(path: &Path) -> R<RestorePlan> {
     let payload = backup_snapshot(path, BackupKind::Legacy)?;
     migration_plan_from_payload(&payload)
 }
+pub(super) fn migration_community_copy_plan(path: &Path) -> R<RestorePlan> {
+    let payload = backup_snapshot(path, BackupKind::Normalized)?;
+    let mut plan = validate_restore_payload(&payload, BackupKind::Normalized)?;
+    if !plan
+        .state
+        .community
+        .valid_all_partitions(&plan.state.directory)
+    {
+        return Err(internal());
+    }
+    plan.kind = BackupKind::CommunityV3;
+    Ok(plan)
+}
 pub(super) fn validate_restore_payload(bytes: &[u8], kind: BackupKind) -> R<RestorePlan> {
     if bytes.len() > crate::backup::MAX_PLAINTEXT {
         return Err(internal());
@@ -900,6 +1154,12 @@ pub(super) fn validate_restore_payload(bytes: &[u8], kind: BackupKind) -> R<Rest
         .into_store(payload.accounts, BTreeMap::new());
     validate_auth(&state.accounts, &state.sessions)?;
     valid_backup_content(&state)?;
+    // v3 requires stricter partition invariants before even a staging file is created.
+    if kind == BackupKind::CommunityV3 {
+        if !state.community.valid_all_partitions(&state.directory) {
+            return Err(internal());
+        }
+    }
     // Preserve terminal history but disable ALL pending invitation capabilities, including those already used after backup.
     state.directory.revoke_pending_for_restore();
     Ok(RestorePlan { kind, state })
@@ -925,7 +1185,13 @@ pub(super) fn restore_to_staged_db(path: &Path, plan: RestorePlan) -> R<()> {
         BackupKind::Legacy => create_legacy_restored(&tx, plan.state)?,
         BackupKind::Normalized => {
             create_v2(&tx, plan.state)?;
-            if !load_state(&tx)?.sessions.is_empty() {
+            if !load_v2_state(&tx)?.sessions.is_empty() {
+                return Err(internal());
+            }
+        }
+        BackupKind::CommunityV3 => {
+            create_v3(&tx, plan.state)?;
+            if !load_v3_global(&tx)?.sessions.is_empty() {
                 return Err(internal());
             }
         }
@@ -1007,5 +1273,305 @@ mod legacy_backup_payload_tests {
         assert!(
             validate_restore_payload(&encode_payload(&v2).unwrap(), BackupKind::Legacy).is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod partition_tests {
+    use super::*;
+    const PHC: &str =
+        "$scrypt$ln=17,r=8,p=1$c29tZXNhbHQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    fn make_state() -> Store {
+        let mut state = Store::default();
+        for (name, id, raw) in [
+            ("owner-a", 1u128, "a".repeat(64)),
+            ("owner-b", 2u128, "b".repeat(64)),
+        ] {
+            state.accounts.insert(
+                name.into(),
+                Account {
+                    id: AccountId(id),
+                    hash: PHC.into(),
+                    disabled: false,
+                },
+            );
+            state.sessions.insert(
+                hex(&digest(&raw)),
+                Session {
+                    account: AccountId(id),
+                    expiry: 100,
+                },
+            );
+            let actor = VerifiedAccount::from_verified_session(AccountId(id)).unwrap();
+            let church = ChurchId(id);
+            state
+                .directory
+                .create_church(
+                    &actor,
+                    VerifiedChurchOwner::from_verified_authority(&actor, church).unwrap(),
+                    name,
+                )
+                .unwrap();
+            state
+                .community
+                .create_group(&state.directory, &actor, church, GroupId(id + 10), name)
+                .unwrap();
+        }
+        state
+    }
+    fn bearer(c: char) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(
+            header::AUTHORIZATION,
+            format!("Bearer {}", c.to_string().repeat(64))
+                .parse()
+                .unwrap(),
+        );
+        h
+    }
+    fn v3() -> Connection {
+        let mut c = Connection::open_in_memory().unwrap();
+        configure(&c).unwrap();
+        let tx = c
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        create_v3(&tx, make_state()).unwrap();
+        tx.commit().unwrap();
+        c
+    }
+    fn row(c: &Connection, church: ChurchId) -> String {
+        c.query_row(
+            "SELECT state FROM church_community WHERE church_id=?1",
+            [show(church.0)],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn scope_map_explicit_private_and_public() {
+        let church = show(1);
+        let cases = [
+            ("groups", json!({"church":church}), false),
+            (
+                "group_create",
+                json!({"church":church,"name":"Group"}),
+                true,
+            ),
+            (
+                "group_roster",
+                json!({"church":church,"group":show(11)}),
+                true,
+            ),
+            (
+                "group_member",
+                json!({"church":church,"group":show(11),"recipient":"owner-a","add":true}),
+                true,
+            ),
+            ("shared_prayers", json!({"church":church}), false),
+            (
+                "shared_prayer",
+                json!({"church":church,"id":show(21)}),
+                false,
+            ),
+            (
+                "create_shared_prayer",
+                json!({"church":church,"visibility":"Church","consent":true,"title":"T","body":"B"}),
+                false,
+            ),
+            (
+                "edit_shared_prayer",
+                json!({"church":church,"id":show(21),"revision":1,"title":"T","body":"B","status":"Active"}),
+                false,
+            ),
+            (
+                "archive_shared_prayer",
+                json!({"church":church,"id":show(21),"revision":1,"archived":true}),
+                false,
+            ),
+            (
+                "revoke_member",
+                json!({"church":church,"recipient":"owner-a"}),
+                true,
+            ),
+        ];
+        for (action, fields, manager) in cases {
+            let mut fields = fields;
+            fields["action"] = json!(action);
+            let r: Request = serde_json::from_value(fields).unwrap();
+            assert_eq!(
+                r.community_scope().unwrap(),
+                Some(CommunityScope {
+                    church: ChurchId(1),
+                    manager
+                })
+            );
+        }
+        for action in ["my_churches", "logout", "logout_all"] {
+            let r: Request = serde_json::from_value(json!({"action":action})).unwrap();
+            assert_eq!(r.community_scope().unwrap(), None);
+        }
+        let r: Request = serde_json::from_value(json!({"action":"groups","church":"bad"})).unwrap();
+        assert!(r.community_scope().is_err());
+    }
+    #[test]
+    fn selected_only_read_and_mutation_before_corrupt_other_partition() {
+        let mut c = v3();
+        let a = ChurchId(1);
+        let b = ChurchId(2);
+        let scope_a = Some(CommunityScope {
+            church: a,
+            manager: true,
+        });
+        let scope_b = Some(CommunityScope {
+            church: b,
+            manager: false,
+        });
+        let b_before = row(&c, b);
+        let actor_a = VerifiedAccount::from_verified_session(AccountId(1)).unwrap();
+        transact_scoped(&mut c, scope_a, &bearer('a'), 50, |s| {
+            s.community
+                .create_group(&s.directory, &actor_a, a, GroupId(12), "New A")
+                .map_err(Into::into)
+        })
+        .unwrap();
+        assert_eq!(row(&c, b), b_before);
+        assert!(!read_singleton(&c, 3).unwrap().contains("\"community\""));
+        c.execute(
+            "UPDATE church_community SET state='broken' WHERE church_id=?1",
+            [show(b.0)],
+        )
+        .unwrap();
+        assert!(transact(&mut c, |s| {
+            assert!(s.community.is_empty());
+            Ok(())
+        })
+        .is_ok());
+        assert!(transact_scoped(&mut c, scope_a, &bearer('a'), 50, |s| {
+            assert_eq!(
+                s.community.groups(&s.directory, &actor_a, a).unwrap().len(),
+                2
+            );
+            Ok(())
+        })
+        .is_ok());
+        // Invalid and nonmember bearer are denied before B's corrupt row could produce storage failure.
+        assert_eq!(
+            transact_scoped::<()>(&mut c, scope_b, &HeaderMap::new(), 50, |_| panic!(
+                "must not enter process"
+            ))
+            .unwrap_err()
+            .0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            transact_scoped::<()>(&mut c, scope_b, &bearer('a'), 50, |_| panic!(
+                "must not enter process"
+            ))
+            .unwrap_err()
+            .0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            transact_scoped::<()>(&mut c, scope_b, &bearer('b'), 50, |_| panic!(
+                "must not enter process"
+            ))
+            .unwrap_err()
+            .0,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(row(&c, b), "broken");
+        assert!(load_v3_complete(&c).is_err());
+    }
+    #[test]
+    fn missing_or_foreign_partition_fails_and_bootstrap_inserts_exact_row() {
+        let mut c = v3();
+        let a = ChurchId(1);
+        let b = ChurchId(2);
+        let a_body = row(&c, a);
+        let b_body = row(&c, b);
+        c.execute(
+            "UPDATE church_community SET state=?1 WHERE church_id=?2",
+            params![a_body, show(b.0)],
+        )
+        .unwrap();
+        assert!(load_v3_complete(&c).is_err());
+        c.execute(
+            "UPDATE church_community SET state=?1 WHERE church_id=?2",
+            params![b_body, show(b.0)],
+        )
+        .unwrap();
+        let before = load_v3_complete(&c).unwrap();
+        assert_eq!(before.directory.church_ids().len(), 2);
+        let actor = VerifiedAccount::from_verified_session(AccountId(1)).unwrap();
+        transact(&mut c, |s| {
+            let ch = ChurchId(3);
+            s.directory.create_church(
+                &actor,
+                VerifiedChurchOwner::from_verified_authority(&actor, ch)?,
+                "Third",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(serde_json::from_str::<Community>(&row(&c, ChurchId(3)))
+            .unwrap()
+            .is_empty());
+        c.execute(
+            "DELETE FROM church_community WHERE church_id=?1",
+            [show(b.0)],
+        )
+        .unwrap();
+        let scope = Some(CommunityScope {
+            church: b,
+            manager: false,
+        });
+        assert!(
+            transact_scoped::<()>(&mut c, scope, &bearer('b'), 50, |_| panic!(
+                "missing partition cannot be defaulted"
+            ))
+            .is_err()
+        );
+        assert!(load_v3_complete(&c).is_err());
+    }
+    #[test]
+    fn v2_normal_open_refused_and_v3_full_kind_payload_roundtrip() {
+        let mut old = Connection::open_in_memory().unwrap();
+        configure(&old).unwrap();
+        {
+            let tx = old
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            create_v2(&tx, make_state()).unwrap();
+            tx.commit().unwrap();
+        }
+        let body = read_singleton(&old, 2).unwrap();
+        {
+            let tx = old
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            assert!(initialize_or_validate(&tx, true).is_err());
+        }
+        assert_eq!(read_singleton(&old, 2).unwrap(), body);
+        let state = load_v2_state(&old).unwrap();
+        let encoded = encode_snapshot(state, BackupKind::Normalized).unwrap();
+        let mut plan = validate_restore_payload(&encoded, BackupKind::Normalized).unwrap();
+        assert!(plan.state.sessions.is_empty());
+        plan.kind = BackupKind::CommunityV3;
+        let mut next = Connection::open_in_memory().unwrap();
+        configure(&next).unwrap();
+        {
+            let tx = next
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            create_v3(&tx, plan.state).unwrap();
+            tx.commit().unwrap();
+        }
+        assert_eq!(pragma_version(&next).unwrap(), 3);
+        assert!(row(&next, ChurchId(1)).contains("owner-a"));
+        assert!(row(&next, ChurchId(2)).contains("owner-b"));
+        let payload =
+            encode_snapshot(load_v3_complete(&next).unwrap(), BackupKind::CommunityV3).unwrap();
+        assert!(validate_restore_payload(&payload, BackupKind::CommunityV3).is_ok());
+        assert!(validate_restore_payload(&payload, BackupKind::Normalized).is_err());
     }
 }
