@@ -79,7 +79,7 @@ impl Reader {
         let width = available.width().min(w).max(1.);
         // A narrow viewport needs a full-width study surface, not a dock that
         // consumes most of the reading column. Separate panel IDs retain sizes.
-        let dock = if width < 740. {
+        let dock = if width < 740. || (!self.workspace.nav_rail && !self.workspace.desk) {
             let max_height = (available.height() * 0.55).max(120.);
             egui::Panel::bottom("margin-bottom").resizable(true)
                 .default_size((available.height() * 0.42).clamp(120., max_height))
@@ -371,7 +371,7 @@ impl Reader {
         if key(egui::Key::PageDown) && index + 1 < starts.len() {
             jump = Some(first(index + 1).clone());
         }
-        let simple_page = self.workspace.nav_rail && !in_desk && !self.workspace.controls;
+        let simple_page = !in_desk && !self.workspace.controls && (self.workspace.nav_rail || (!self.workspace.desk && !self.files && matches!(p.edition.as_str(), "ASV" | "WEB")));
         if !self.workspace.focus && !simple_page {
             if !in_desk {
                 let can_open_desk = ui.available_width() >= 850.;
@@ -618,12 +618,14 @@ impl Reader {
                     let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49,44,38) };
                     let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
                     ui.add_space(8.);
-                    ui.horizontal_wrapped(|ui| {ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));});
+                    ui.horizontal_wrapped(|ui| {ui.spacing_mut().item_spacing.x=8.;ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));});
                     ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(15.).color(ink));
                     ui.add_space(3.);
                     if simple_page {
                         ui.separator();
                         ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x=8.;
+                            ui.spacing_mut().button_padding.x=5.;
                             if ui.add_enabled(index>0,Button::new(RichText::new("Earlier chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index-1).clone());}
                             ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(15.).strong().color(ink));
                             if ui.add_enabled(index+1<starts.len(),Button::new(RichText::new("Later chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index+1).clone());}
@@ -1209,4 +1211,9 @@ fn word_inspector_paper_paint_stays_inside_reader_viewport() {
     }
     assert!(output.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.fill==egui::Color32::from_rgb(250,247,237))), "paper missing");
     output.drop_without_applying_deltas();
+}
+
+#[cfg(test)]
+impl Workspace {
+    pub(super) fn tab_word_for_test(&mut self) { self.drawer=true; self.tab=6; }
 }

@@ -345,7 +345,7 @@ impl Reader {
                 surface_style(ui,self.preferences.active.night);
                 ui.spacing_mut().button_padding=egui::vec2(12.,4.);
                 ui.spacing_mut().interact_size.y=28.;
-                let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 740.;
+                let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 1080.;
                 ui.horizontal(|ui|{
                     {
                         let mut menus = |ui: &mut egui::Ui| {
@@ -405,13 +405,14 @@ impl Reader {
             }
             if self.destination()!="Read" {self.content_page(ui);return;}
             if self.desk(ui) {return;}
-            ui.add_space(8.);
+            let compact_shell = !self.workspace.nav_rail && !self.workspace.desk && !self.workspace.controls && !self.files && matches!(self.current.edition.as_str(), "ASV" | "WEB");
+            if !compact_shell { ui.add_space(8.); }
             let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 740.;
             ui.horizontal_wrapped(|ui| {
                 self.query_controls(ui, compact);
                 ui.separator();
                 let (mut asv,mut web)=(false,false);
-                if self.workspace.nav_rail {
+                if self.workspace.nav_rail || compact_shell {
                     ui.menu_button(format!("Edition: {}",self.current.edition), |ui| {
                         if ui.button("Read ASV").clicked(){asv=true;ui.close();}
                         if ui.button("Read WEB").clicked(){web=true;ui.close();}
@@ -421,7 +422,7 @@ impl Reader {
                     ui.label("Edition");ui.strong(&self.current.edition);
                     asv=ui.button("Read ASV").clicked();web=ui.button("Read WEB").clicked();
                 }
-                if !self.workspace.nav_rail || self.workspace.controls { ui.toggle_value(&mut self.files,"Add translation"); }
+                if (!self.workspace.nav_rail && !compact_shell) || self.workspace.controls { ui.toggle_value(&mut self.files,"Add translation"); }
                 let mut import = false;
                 let mut demo = false;
                 if self.files && (!self.workspace.nav_rail || self.workspace.controls) {
@@ -433,7 +434,7 @@ impl Reader {
                     import = ui.button("Import").clicked();
                     demo = ui.button("Demo").clicked();
                 }
-                if !self.workspace.nav_rail && ui.button("Imports").clicked() {
+                if !self.workspace.nav_rail && !compact_shell && ui.button("Imports").clicked() {
                     self.library.visible = true;
                 }
                 if import || demo || asv || web {
@@ -463,7 +464,7 @@ impl Reader {
                     }
                 }
                 ui.separator();
-                if !self.workspace.nav_rail {
+                if !self.workspace.nav_rail && !compact_shell {
                     if ui.button("Bookmarks and notes").clicked() { self.show_study(); }
                     if ui.button("Settings").clicked() { self.preferences.begin(); }
                 }
@@ -473,7 +474,7 @@ impl Reader {
             }
             ui.separator();
             self.query_results(ui, compact);
-            if !self.workspace.nav_rail || self.workspace.controls {
+            if (!self.workspace.nav_rail && !compact_shell) || self.workspace.controls {
                 ui.separator();
                 self.references(ui);
             }
@@ -1052,7 +1053,7 @@ fn first_launch_layout_and_shortcuts() {
     ));
     let mut reader = Reader::startup(journal.clone()).unwrap();
     assert_eq!(reader.current.edition, "ASV");
-    for (width, height) in [(540., 650.), (1440., 960.)] {
+    for (width, height) in [(540., 650.), (903., 644.), (1280., 720.), (1440., 960.)] {
         let ctx = egui::Context::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
         let frame = |reader: &mut Reader, key: Option<(Modifiers, Key)>| {
@@ -1128,7 +1129,7 @@ fn first_launch_layout_and_shortcuts() {
             for name in ["Notebook","Library","Edition: ASV","View","File","Study","Preferences","Study panel","Go to verse","Search","Later chapter","Genesis 1:1"] { assert!(seen.iter().any(|s|s==name),"Missing {name}: {seen:?}"); }
             assert!(!seen.iter().any(|s|s=="Cross-references" || s=="Compare / size"),"Advanced tools exposed at first launch");
         } else {
-            for name in ["Menu", "Go to verse", "Search", "Read WEB", "Imports", "Bookmarks and notes", "Cross-references", "Inspect", "Compare / size", "Later chapter", "Genesis 1:1"] {
+            for name in ["Menu", "Go to verse", "Search", "Edition: ASV", "Study panel", "Later chapter", "Genesis 1:1"] {
                 assert!(seen.iter().any(|s| s == name), "Missing compact control {name}: {seen:?}");
             }
             assert!(!seen.iter().any(|s| ["File", "View", "Study", "Preferences"].contains(&s.as_str())), "Compact menu should not duplicate controls");
@@ -1389,3 +1390,37 @@ fn test_clicks(ctx: egui::Context, wide: std::cell::Cell<bool>) -> impl Fn(&mut 
 
 #[cfg(test)]
 mod session_test;
+
+#[test]
+fn compact_word_drawer_keeps_header_and_reading_in_separate_regions() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let journal = env::temp_dir().join(format!("compact-word-{}-{}.state",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+    let mut r = Reader::startup(journal).unwrap();
+    r.workspace.words.choose_english_at(&r.current, "God", 3);
+    r.workspace.tab_word_for_test();
+    for (w,h) in [(540.,650.),(903.,644.),(1280.,720.)] {
+        let screen=egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w,h));
+        let ctx=egui::Context::default();
+        let frame=|r:&mut Reader|ctx.run_ui(egui::RawInput {screen_rect:Some(screen), ..Default::default()},|ui|r.render(ui));
+        frame(&mut r).drop_without_applying_deltas();
+        let out=frame(&mut r);
+        let mut reading=None;
+        let mut study=None;
+        let mut word_detail=false;
+        for shape in &out.shapes {
+            if let egui::Shape::Text(t)=&shape.shape {
+                let bounds=egui::Rect::from_min_size(t.pos,t.galley.size());
+                if t.galley.text()=="In" && shape.clip_rect.expand(2.).contains_rect(bounds) {reading=Some(bounds);}
+                if t.galley.text()=="English word: God" && shape.clip_rect.expand(2.).contains_rect(bounds) && screen.expand(2.).contains_rect(bounds) { word_detail=true; }
+                if t.galley.text()=="Study panel" && shape.clip_rect.expand(2.).contains_rect(bounds) && bounds.top()>100. {study=Some(bounds);}
+            }
+        }
+        let reading=reading.expect("Visible reading token");
+        let study=study.expect("Visible drawer heading");
+        assert!(word_detail,"Word detail must be readable in drawer at {w}x{h}");
+        assert!(screen.expand(2.).contains_rect(reading) && screen.expand(2.).contains_rect(study));
+        assert!(!reading.intersects(study),"overlap {w} {reading:?} {study:?}");
+        if w<1080. { assert!(reading.bottom() < study.top(),"compact drawer must be stacked: {reading:?} {study:?}"); }
+        out.drop_without_applying_deltas();
+    }
+}
