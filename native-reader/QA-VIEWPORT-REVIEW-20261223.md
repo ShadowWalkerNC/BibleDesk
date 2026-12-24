@@ -40,3 +40,7 @@ Added one scroll surface for the stacked map and request list, preserving the in
 
 ## Physical Windows v24 recheck — PASS for reproduced Atlas clipping
 Rebuilt executable SHA-256 `926623F203EA184217878717D86E2C101C20153FEBD15A55E1E1644E92A15EBE`, isolated fresh profile. Verified actual maximized map/request columns, then restored ~903×650 window to reproduce former failure. Wheel scroll over the stacked map now visibly moves the content, exposes `Prayer requests: 0` and `No matching requests`, and displays scrollbar. Restoring wide view retained both map and list. Build exit 0 and 2/2 focused tests passed. This passes the specifically reproduced Atlas overflow; very narrow physical resize, full day/night accessibility, fixture-dependent tests, full v24 suite after this scoped adjustment, and broader release gates remain open. No merge or deployment.
+
+
+## Final combined v24 native suite
+Exact latest test executable completed all 45 tests: **38 passed, 2 failed, 5 ignored** in 153.06s, exit 101 due to the unchanged unavailable hardlink and trusted canonical reference fixture tests. Both previously failing viewport/bookmark workflows and the new compact Atlas scroll test pass. The two fixture failures and five ignored gates remain explicit; no release approval or deployment.
