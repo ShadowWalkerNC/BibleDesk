@@ -21,7 +21,7 @@ function editMode(existing){const f=el('draft');f.elements.kind.disabled=existin
 function resetDraft(){draft=null;dirty=false;el('draft').reset();el('publish').disabled=true;el('draftstate').textContent='';editMode(false)}
 function resetInvite(){preview=null;el('invite').reset();el('accept').disabled=true;el('preview').textContent=''}
 function clearChurch(){
-    epoch++;church='';role='';draftCursor=null;el('churchhome').hidden=true;el('heading').textContent='Your church, together.';el('role').textContent='';el('feed').replaceChildren();el('empty').textContent='';wipeArticle();resetDraft();el('draftlist').replaceChildren();el('draftempty').textContent='';el('moredrafts').hidden=true;el('publisher').hidden=true;el('manager').hidden=true;el('issued').textContent='';el('issue').reset();resetInvite();
+    epoch++;church='';role='';draftCursor=null;el('churchhome').hidden=true;el('heading').textContent='Your church, together.';el('role').textContent='';el('feed').replaceChildren();el('empty').textContent='';wipeArticle();resetDraft();el('draftlist').replaceChildren();el('draftempty').textContent='';el('moredrafts').hidden=true;el('publisher').hidden=true;el('manager').hidden=true;el('issued').textContent='';el('issue').reset();resetInvite();resetCommunity();
 }
 function signOut(){clearChurch();session='';churchCursor=null;el('auth').hidden=false;el('workspace').hidden=true;el('logout').hidden=true;el('connectpanel').hidden=true;el('changechurch').setAttribute('aria-expanded','false');el('memberships').replaceChildren();el('membershipstatus').textContent='';el('morechurches').hidden=true;el('connect').reset()}
 function showConnect(show){el('connectpanel').hidden=!show;el('changechurch').setAttribute('aria-expanded',String(show))}
@@ -62,7 +62,7 @@ async function drafts(append=false){
     for(const item of r.entries){const row=document.createElement('div');row.className='draftrow';const title=document.createElement('span');title.textContent=item.title+' · '+item.kind;row.append(title,button('Open draft',()=>loadDraft(item.id)));el('draftlist').append(row)}
     draftCursor=r.next_after;el('moredrafts').hidden=!draftCursor;el('draftempty').textContent=el('draftlist').children.length?'':'No saved drafts.';
 }
-async function refresh(){await feed();if(canPublish())await drafts()}
+async function refresh(){await feed();if(canPublish())await drafts();if(el('communitypanel').open)await refreshCommunity()}
 el('refresh').onclick=run(()=>refresh());
 el('moredrafts').onclick=run(()=>drafts(true));
 async function loadDraft(id){
@@ -79,3 +79,83 @@ el('draft').oninput=()=>{dirty=true;el('publish').disabled=true;el('draftstate')
 el('publish').onclick=run(async()=>{if(!draft||dirty)return;await scoped('publish',{id:draft.id,revision:draft.revision,published:true});resetDraft();el('draftstate').textContent='Published.';await refresh()});
 el('unpublish').onclick=run(async()=>{if(!article||!canPublish())return;await scoped('publish',{id:article.id,revision:article.revision,published:false});wipeArticle();await refresh();notice('Unpublished. Available in Church drafts.')});
 el('issue').onsubmit=run(async()=>{const r=await scoped('issue',{...data(el('issue')),ttl:3600});el('issued').textContent=r.token});
+
+let communityGroups=[],prayerCursor=null;
+function resetCommunity(){
+    communityGroups=[];prayerCursor=null;el('communitypanel').open=false;el('groupslist').replaceChildren();el('groupempty').textContent='';el('groupmanagement').hidden=true;el('groupmembers').hidden=true;el('roster').replaceChildren();el('groupcreate').reset();el('groupmembers').reset();el('groupmembers').elements.group.replaceChildren();el('prayerlist').replaceChildren();el('prayerempty').textContent='';el('moreprayers').hidden=true;el('showarchive').checked=false;el('shareprayer').reset();el('shareprayer').elements.audience.replaceChildren(new Option('Select visibility',''),new Option('All current church members','Church'));
+}
+async function communityRequest(action,fields={}){
+    try{return await call(action,{church,...fields})}
+    catch(err){
+        if(err instanceof ApiError&&err.status===404){
+            try{await call('church',{church})}catch(e){if(e instanceof ApiError&&e.status===404)return unavailable();throw e}
+            el('groupslist').replaceChildren();el('prayerlist').replaceChildren();el('roster').replaceChildren();communityGroups=[];el('groupmembers').elements.group.replaceChildren();el('shareprayer').elements.audience.replaceChildren(new Option('Select visibility',''),new Option('All current church members','Church'));
+            throw Error('This group, member, or request is unavailable. Check current membership or refresh the community.');
+        }
+        throw err;
+    }
+}
+function groupCard(g){const box=document.createElement('article');box.className='membership';const title=document.createElement('h4');title.textContent=g.name;const lab=document.createElement('p');lab.textContent=g.is_member?'Group member':(g.can_manage?'Manage only · not a prayer participant':'');box.append(title,lab);return box}
+async function loadGroups(){
+    const r=await communityRequest('groups');communityGroups=r.entries;
+    const list=el('groupslist');list.replaceChildren(...communityGroups.map(groupCard));el('groupempty').textContent=communityGroups.length?'':'No groups available yet.';
+    el('groupmanagement').hidden=!canManage();const managed=communityGroups.filter(g=>g.can_manage);
+    const select=el('groupmembers').elements.group,previous=select.value;
+    select.replaceChildren(...managed.map(g=>new Option(g.name,g.id)));if(managed.some(g=>g.id===previous))select.value=previous;
+    el('groupmembers').hidden=!canManage()||!managed.length;el('roster').replaceChildren();
+    const scope=el('shareprayer').elements.audience,old=scope.value;
+    scope.replaceChildren(new Option('Select visibility',''),new Option('All current church members','Church'),...communityGroups.filter(g=>g.is_member).map(g=>new Option('Group: '+g.name,g.id)));
+    if([...scope.options].some(o=>o.value===old))scope.value=old;else scope.value='';
+}
+async function roster(){
+    const group=el('groupmembers').elements.group.value;if(!group)return;
+    const r=await communityRequest('group_roster',{group});el('roster').replaceChildren(...r.entries.map(username=>{const li=document.createElement('li');li.textContent=username;return li}));
+}
+el('groupmembers').elements.group.onchange=()=>el('roster').replaceChildren();
+el('viewroster').onclick=run(roster);
+el('groupcreate').onsubmit=run(async()=>{await communityRequest('group_create',data(el('groupcreate')));el('groupcreate').reset();await refreshCommunity();notice('Group created.')});
+async function changeGroupMember(add){
+    const f=el('groupmembers');if(!f.reportValidity())return;
+    const fields=data(f);await communityRequest('group_member',{...fields,add});f.elements.recipient.value='';await refreshCommunity();await roster();notice(add?'Group member added.':'Group member removed.');
+}
+el('groupmembers').onsubmit=run(()=>changeGroupMember(true));
+el('removemember').onclick=run(()=>changeGroupMember(false));
+function prayerCard(p){
+    const card=document.createElement('article');card.className='card shared-prayer';
+    const visibility=document.createElement('p');visibility.className='eyebrow';const group=communityGroups.find(g=>g.id===p.group);
+    visibility.textContent=(p.visibility==='Church'?'Church':'Group: '+(group?.name||'Current group'))+' · '+p.status+(p.archived?' · Archived':'')+(p.country?' · '+p.country:'');
+    const title=document.createElement('h4');title.textContent=p.title;const body=document.createElement('p');body.className='body';body.textContent=p.body;card.append(visibility,title,body);
+    if(p.is_author){
+        const badge=document.createElement('span');badge.className='badge';badge.textContent='Your request';card.append(badge);
+        if(!p.archived){
+            const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Edit request / status';details.append(summary);
+            const form=document.createElement('form');
+            function field(name,label,value,type='input'){const l=document.createElement('label');l.textContent=label;const i=document.createElement(type);i.name=name;i.value=value??'';l.append(i);form.append(l);return i}
+            const title=field('title','Title',p.title);title.required=true;title.maxLength=120;
+            const body=field('body','Request',p.body,'textarea');body.required=true;body.maxLength=4096;body.rows=4;
+            const country=field('country','Country code (optional)',p.country);country.maxLength=2;country.pattern='[A-Za-z]{2}';
+            const stat=field('status','Status',p.status,'select');stat.replaceChildren(new Option('Active','Active'),new Option('Answered','Answered'));stat.value=p.status;
+            const save=document.createElement('button');save.textContent='Save changes';form.append(save);
+            form.onsubmit=run(async()=>{await communityRequest('edit_shared_prayer',{id:p.id,revision:p.revision,...data(form)});await refreshCommunity();notice('Shared prayer updated.')});
+            details.append(form);card.append(details)
+        }
+        card.append(button(p.archived?'Restore request':'Archive request',async()=>{await communityRequest('archive_shared_prayer',{id:p.id,revision:p.revision,archived:!p.archived});await refreshCommunity();notice(p.archived?'Request restored.':'Request archived. Other members can no longer see it.')}));
+    }
+    return card;
+}
+async function loadPrayers(append=false){
+    const r=await communityRequest('shared_prayers',{after:append?prayerCursor:null,include_archived:el('showarchive').checked});
+    const list=el('prayerlist');if(!append)list.replaceChildren();
+    for(const p of r.entries)list.append(prayerCard(p));
+    prayerCursor=r.next_after;el('moreprayers').hidden=!prayerCursor;el('prayerempty').textContent=list.children.length?'':'No shared requests in your current church/group scope.';
+}
+async function refreshCommunity(){await loadGroups();await loadPrayers()}
+el('communitypanel').ontoggle=run(async()=>{if(el('communitypanel').open&&church)await refreshCommunity()});
+el('refreshcommunity').onclick=run(refreshCommunity);
+el('showarchive').onchange=run(()=>loadPrayers());
+el('moreprayers').onclick=run(()=>loadPrayers(true));
+el('shareprayer').onsubmit=run(async()=>{
+    const f=el('shareprayer'),values=data(f);const audience=values.audience;
+    await communityRequest('create_shared_prayer',{visibility:audience==='Church'?'Church':'Group',group:audience==='Church'?null:audience,consent:f.elements.consent.checked,title:values.title,body:values.body,country:values.country});
+    f.reset();await refreshCommunity();notice('Shared prayer request posted to the selected audience.');
+});

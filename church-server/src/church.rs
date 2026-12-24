@@ -31,6 +31,7 @@ pub struct VerifiedAccount {
     id: AccountId,
 }
 impl VerifiedAccount {
+    pub(crate) fn account_id(&self) -> AccountId { self.id }
     #[allow(dead_code)] // No production authenticator yet.
     pub(crate) fn from_verified_session(id: AccountId) -> Result<Self> {
         if id.0 == 0 {
@@ -221,6 +222,9 @@ impl Directory {
         if has_more { entries.pop(); }
         let next = has_more.then(|| entries.last().expect("nonzero limit").id);
         Ok((entries, next))
+    }
+    pub(crate) fn has_current_membership(&self, church: ChurchId, account: AccountId) -> bool {
+        self.churches.get(&church).and_then(|c| c.role(account)).is_some()
     }
     pub fn can_publish(&self, actor: &VerifiedAccount, id: ChurchId) -> bool {
         matches!(self.role(actor, id), Ok(Role::Owner | Role::Publisher))
