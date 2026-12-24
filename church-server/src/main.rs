@@ -344,6 +344,24 @@ enum Request {
         include_schedule:Option<bool>,
     },
 }
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct CommunityScope { church: ChurchId, manager: bool }
+impl Request {
+    // Exhaustive: each route declares whether it may load one private community partition.
+    fn community_scope(&self)->R<Option<CommunityScope>>{
+        let (church,manager)=match self {
+            Self::Groups{church}|Self::SharedPrayers{church,..}|Self::SharedPrayer{church,..}
+            |Self::CreateSharedPrayer{church,..}|Self::EditSharedPrayer{church,..}|Self::ArchiveSharedPrayer{church,..}=>(church,false),
+            Self::GroupCreate{church,..}|Self::GroupRoster{church,..}|Self::GroupMember{church,..}
+            |Self::RevokeMember{church,..}=>(church,true),
+            Self::Register{..}|Self::Login{..}|Self::Logout|Self::LogoutAll{}|Self::MyChurches{..}
+            |Self::Drafts{..}|Self::Church{..}|Self::Issue{..}|Self::PreviewInvite{..}|Self::Redeem{..}
+            |Self::RevokeInvite{..}|Self::DeclineInvite{..}|Self::Draft{..}|Self::PreviewDraft{..}
+            |Self::Edit{..}|Self::Publish{..}|Self::ScheduledFeed{..}|Self::Feed{..}|Self::Read{..}=>return Ok(None),
+        };
+        Ok(Some(CommunityScope{church:ChurchId(id(church)?),manager}))
+    }
+}
 fn summary_json(e:church_content::Summary,include_schedule:bool)->Value{
     let mut item=json!({"id":show(e.id.0),"kind":e.kind,"title":e.title,"revision":e.revision});
     if include_schedule{item["scheduled_at"]=json!(e.scheduled_at);}
@@ -671,7 +689,9 @@ async fn api(State(app): State<App>, h: HeaderMap, Json(r): Json<Request>) -> R<
         let _permit = permit;
         let _auth_permit=auth_permit;
         let mut c = app.db.lock().map_err(|_| internal())?;
-        transact(&mut c, |s| process(s, &app.library, &h, r, clock(), &app.dummy_hash)).map(Json)
+        let scope=r.community_scope()?;
+        let now=clock();
+        storage::transact_scoped(&mut c,scope,&h,now,|s|process(s,&app.library,&h,r,now,&app.dummy_hash)).map(Json)
     })
     .await
     .map_err(|_| internal())?
@@ -722,11 +742,12 @@ async fn run() -> R<()> {
     if args.len() < 4 {
         return Err(Error(
             StatusCode::BAD_REQUEST,
-            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER | backup DB DEST --passphrase-stdin | restore BACKUP FRESH_DB --passphrase-stdin | backup-legacy DB DEST --passphrase-stdin | restore-legacy BACKUP FRESH_DB --passphrase-stdin | migrate-copy V1_SOURCE FRESH_V2_DEST",
+            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER | backup DB DEST --passphrase-stdin | restore BACKUP FRESH_DB --passphrase-stdin | backup-legacy DB DEST --passphrase-stdin | restore-legacy BACKUP FRESH_DB --passphrase-stdin | migrate-copy V1_SOURCE FRESH_V2_DEST | migrate-community-copy V2_SOURCE FRESH_V3_DEST | backup-v3 DB DEST --passphrase-stdin | restore-v3 BACKUP FRESH_DB --passphrase-stdin",
         ));
     }
-    if matches!(args[1].as_str(),"backup"|"restore"|"backup-legacy"|"restore-legacy") { return backup::run(&args); }
+    if matches!(args[1].as_str(),"backup"|"restore"|"backup-legacy"|"restore-legacy"|"backup-v3"|"restore-v3") { return backup::run(&args); }
     if args[1]=="migrate-copy" { return backup::run_migrate_copy(&args); }
+    if args[1]=="migrate-community-copy" { return backup::run_migrate_community_copy(&args); }
     let path = Path::new(&args[2]);
     if matches!(args[1].as_str(),"account-disable"|"account-enable") {
         if args.len()!=4 || !path.is_file() { return Err(bad()); }
