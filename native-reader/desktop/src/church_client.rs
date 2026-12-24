@@ -1,4 +1,5 @@
 mod community;
+mod schedule;
 use eframe::egui;
 use serde_json::{json, Value};
 use std::{io::{Read,Write},net::{Ipv4Addr,SocketAddrV4,TcpStream},sync::mpsc::{self,Receiver},time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
@@ -76,7 +77,7 @@ impl DiscoveryPage {
         if entries.iter().any(|e|!hex(val(e,"id"),32)||if memberships{
             val(e,"name").is_empty()||!matches!(val(e,"role"),"Owner"|"Admin"|"Publisher"|"Member")
         }else{
-            val(e,"title").is_empty()||!matches!(val(e,"kind"),"Sermon"|"Devotional"|"Announcement")||e["revision"].as_u64().is_none_or(|n|n==0)
+            val(e,"title").is_empty()||!matches!(val(e,"kind"),"Sermon"|"Devotional"|"Announcement")||e["revision"].as_u64().is_none_or(|n|n==0)||e.get("scheduled_at").is_some()&&schedule::entry_date(e).is_err()
         }){self.clear();return false;}
         let next=match &v["next_after"]{Value::Null=>None,Value::String(s) if hex(s,32)=>Some(s.clone()),_=>{self.clear();return false;}};
         if append && next.is_some() && next==self.next {self.clear();return false;}
@@ -98,8 +99,8 @@ pub struct Church{
     invite:String,invite_role:String,invite_preview:Option<Value>,recipient:String,issued:String,
     memberships:DiscoveryPage,drafts:DiscoveryPage,
     community:community::Community,
-    feed:Vec<Value>, article:Option<Value>, truncated:bool,
-    draft_id:String,revision:Option<u64>,kind:String,title:String,body:String,verse:String,edition:String,draft_dirty:bool,published:bool,
+    feed:schedule::Feed, article:Option<Value>, reveal_article:bool,
+    draft_id:String,revision:Option<u64>,kind:String,title:String,body:String,verse:String,edition:String,draft_dirty:bool,published:bool,event_text:String,event_original:Option<i64>,draft_verified:bool,
     notice:String, error:bool,
     pending:Option<(String,Receiver<Result<Value>>)>,
     jump:Option<(String,String)>,
@@ -112,10 +113,10 @@ impl Church{
     pub fn dirty(&self)->bool{self.pending.is_some() || self.draft_dirty || self.community.dirty()}
     pub fn take_jump(&mut self)->Option<(String,String)>{self.jump.take()}
     fn clear_draft(&mut self){
-        self.draft_id.clear();self.revision=None;self.kind="Announcement".into();self.title.clear();self.body.clear();self.verse.clear();self.edition="ASV".into();self.draft_dirty=false;self.published=false;self.action_anchor=None;self.reveal_editor=false;
+        self.draft_id.clear();self.revision=None;self.kind="Announcement".into();self.title.clear();self.body.clear();self.verse.clear();self.edition="ASV".into();self.draft_dirty=false;self.published=false;self.event_text.clear();self.event_original=None;self.draft_verified=false;self.action_anchor=None;self.reveal_editor=false;
     }
     fn clear_scope(&mut self){
-        self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.drafts.clear();self.community.clear();self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.truncated=false;self.clear_draft();
+        self.church.clear();self.name.clear();self.role.clear();self.feed.clear();self.article=None;self.reveal_article=false;self.drafts.clear();self.community.clear();self.invite_preview=None;self.invite.clear();self.issued.clear();self.recipient.clear();self.clear_draft();
     }
     fn clear_auth(&mut self){self.token.clear();self.expiry=0;self.password.clear();self.clear_scope();self.scope_input.clear();self.memberships.clear();}
     fn say(&mut self,text:impl Into<String>,err:bool){self.notice=text.into();self.error=err;}
@@ -139,7 +140,7 @@ impl Church{
     }
     fn load_drafts(&mut self,ctx:&egui::Context,action:&str){
         if !self.may_publish(){self.drafts.clear();return;}
-        let mut body=json!({"action":"drafts","church":self.church});
+        let mut body=json!({"action":"drafts","church":self.church,"include_schedule":true});
         if action=="more_drafts"{if let Some(after)=&self.drafts.next{body["after"]=json!(after);}else{return;}}
         self.send(ctx,action,body);
     }
@@ -160,7 +161,7 @@ impl Church{
                 self.memberships.clear();
                 if unavailable{self.clear_auth();self.say("Your local session is unavailable. Sign in again.",true);return;}
             }
-            if matches!(action.as_str(),"church"|"feed"|"feed_after_publish"|"read"|"preview_draft"|"preview_after_save"|"edit"|"publish"|"draft"|"issue"|"revoke_member"|"revoke_invite"|"drafts"|"more_drafts"|"drafts_after_publish"|"drafts_after_save") && unavailable{
+            if (matches!(action.as_str(),"church"|"feed"|"feed_after_publish"|"read"|"preview_draft"|"preview_after_save"|"edit"|"publish"|"draft"|"issue"|"revoke_member"|"revoke_invite"|"drafts"|"more_drafts"|"drafts_after_publish"|"drafts_after_save")||action.starts_with("feed_more:")) && unavailable{
                 self.clear_scope();self.memberships.clear();
             }
             if action=="logout"{self.clear_auth();self.say("Signed out locally; server could not confirm revocation.",true);return;}
@@ -171,6 +172,7 @@ impl Church{
             }else if matches!(action.as_str(),"drafts_after_save"|"preview_after_save") && !self.church.is_empty(){
                 self.drafts.clear();self.say(format!("Draft saved, but its follow-up read failed. Refresh the draft or list. {e}"),true);
             }else if matches!(action.as_str(),"drafts"|"more_drafts"){self.drafts.clear();self.say(e,true);}
+            else if action.starts_with("feed_more:"){self.say("Could not load more sermon updates. Refresh membership and feed before retrying.",true);}
             else{self.say(e,true);}
             return;
         }};
@@ -202,16 +204,20 @@ impl Church{
                 if !hex(id,32)||id!=self.scope_input||!["Owner","Admin","Publisher","Member"].contains(&role){self.clear_scope();self.say("Invalid church membership response.",true);return;}
                 if self.church!=id || self.role!=role {self.clear_scope();}
                 self.community.clear();self.church=id.into();self.name=val(&v,"name").into();self.role=role.into();self.say("Church membership verified.",false);
-                self.send(ctx,"feed",json!({"action":"feed","church":self.church}));
+                self.send(ctx,"feed",schedule::Feed::initial_request(&self.church));
             },
             "feed"|"feed_after_publish"=>{
-                self.apply_feed(&v);
+                if !self.apply_feed(&v){return;}
                 if self.may_publish(){
                     self.load_drafts(ctx,if action=="feed_after_publish"{"drafts_after_publish"}else{"drafts"});
                 }else{
                     self.drafts.clear();
                     self.say("Published feed refreshed.",false);
                 }
+            },
+            action if action.starts_with("feed_more:")=>{
+                let Some(category)=schedule::Category::from_key(action.trim_start_matches("feed_more:")) else{return;};
+                if let Err(e)=self.feed.append(category,&v){self.say(e,true);}else{self.say("More published updates loaded.",false);}
             },
             "drafts"|"more_drafts"|"drafts_after_publish"|"drafts_after_save"=>{
                 if !self.may_publish(){self.drafts.clear();self.say("Publisher access is unavailable.",true);return;}
@@ -222,31 +228,39 @@ impl Church{
                     _=>"Current draft list refreshed.",
                 },false);
             },
-            "read"=>{self.article=Some(v);self.say("Published entry opened.",false);},
+            "read"=>{
+                if val(&v,"church")!=self.church||!hex(val(&v,"id"),32)||val(&v,"status")!="Published"||!matches!(val(&v,"kind"),"Sermon"|"Devotional"|"Announcement")||schedule::entry_date(&v).is_err(){
+                    self.article=None;self.reveal_article=false;self.say("Invalid or outdated published entry. Refresh the feed.",true);return;
+                }
+                self.article=Some(v);self.reveal_article=true;self.say("Published entry opened.",false);
+            },
             "preview_invite"=>{self.invite_preview=Some(v);self.say("Review the church ID, role and expiry before deciding.",false);},
             "redeem"=>{self.invite.clear();self.invite_preview=None;self.memberships.clear();self.send(ctx,"church",json!({"action":"church","church":self.scope_input}));},
             "decline_invite"=>{self.invite.clear();self.invite_preview=None;self.say("Invitation declined.",false);},
             "issue"=>{self.issued=val(&v,"token").into();self.say("Invitation issued. Share the token privately with the intended local account.",false);},
             "revoke_member"|"revoke_invite"=>{self.issued.clear();self.say("Revoked.",false);},
             "draft"=>{
-                self.draft_id=val(&v,"id").into();self.revision=v["revision"].as_u64();self.draft_dirty=false;
+                self.draft_id=val(&v,"id").into();self.revision=v["revision"].as_u64();self.draft_dirty=false;self.draft_verified=false;
                 self.say("Draft saved. Preview it before publication.",false);
-                self.send(ctx,"preview_after_save",json!({"action":"preview_draft","church":self.church,"id":self.draft_id}));
+                self.send(ctx,"preview_after_save",json!({"action":"preview_draft","church":self.church,"id":self.draft_id,"include_schedule":true}));
             },
             "preview_draft"|"preview_after_save"=>{
+                self.draft_verified=false;let date=match schedule::entry_date(&v){Ok(date)=>date,Err(e)=>{self.say(e,true);return;}};
+                if val(&v,"church")!=self.church||!hex(val(&v,"id"),32)||!matches!(val(&v,"status"),"Draft"|"Published")||!matches!(val(&v,"kind"),"Sermon"|"Devotional"|"Announcement")||v["revision"].as_u64().is_none_or(|n|n==0){self.say("Invalid publication revision. Refresh drafts.",true);return;}
+                self.event_original=date;self.event_text=date.and_then(schedule::format_date).unwrap_or_default();
                 self.draft_id=val(&v,"id").into();self.revision=v["revision"].as_u64();self.title=val(&v,"title").into();self.body=val(&v,"body").into();self.kind=val(&v,"kind").into();
-                self.verse=val(&v["verse"],"address").into();self.edition=val(&v["verse"],"edition").into();self.published=val(&v,"status")=="Published";self.draft_dirty=false;
+                self.verse=val(&v["verse"],"address").into();self.edition=val(&v["verse"],"edition").into();self.published=val(&v,"status")=="Published";self.draft_dirty=false;self.draft_verified=true;
                 if action=="preview_after_save"{self.load_drafts(ctx,"drafts_after_save");}
                 else{self.reveal_editor=true;self.say("Current server revision loaded.",false);}
             },
             "edit"=>{
-                self.revision=v["revision"].as_u64();self.draft_dirty=false;
-                self.send(ctx,"preview_after_save",json!({"action":"preview_draft","church":self.church,"id":self.draft_id}));
+                self.revision=v["revision"].as_u64();self.draft_dirty=false;self.draft_verified=false;
+                self.send(ctx,"preview_after_save",json!({"action":"preview_draft","church":self.church,"id":self.draft_id,"include_schedule":true}));
             },
             "publish"=>{
                 match self.confirm_publication(&v) {
                     Some(body)=>self.send(ctx,"feed_after_publish",body),
-                    None=>self.say("Publication response was incomplete. Refresh the draft revision before trying again.",true),
+                    None=>{self.draft_verified=false;self.say("Publication response was incomplete. Refresh the draft revision before trying again.",true);},
                 }
             },
             _=>{}
@@ -255,14 +269,14 @@ impl Church{
     // Only the confirmed publish reply changes local publication status. Exactly one
     // authenticated feed read follows; it never repeats a write or retries a failed read.
     fn confirm_publication(&mut self,v:&Value)->Option<Value>{
-        let revision=v["revision"].as_u64().filter(|n|*n>0)?;
+        let old=self.revision?;let revision=v["revision"].as_u64().filter(|n|old.checked_add(1)==Some(*n))?;
         self.revision=Some(revision);self.published=!self.published;self.draft_dirty=false;
-        Some(json!({"action":"feed","church":self.church}))
+        Some(schedule::Feed::initial_request(&self.church))
     }
-    fn apply_feed(&mut self,v:&Value){
-        self.feed=v["entries"].as_array().cloned().unwrap_or_default();
-        self.truncated=!v["next_after"].is_null();
-        if self.article.as_ref().is_some_and(|a|!self.feed.iter().any(|item|val(item,"id")==val(a,"id") && item["revision"]==a["revision"])){self.article=None;}
+    fn apply_feed(&mut self,v:&Value)->bool{
+        if let Err(e)=self.feed.apply(v){self.feed.clear();self.article=None;self.reveal_article=false;self.say(e,true);return false;}
+        if self.article.as_ref().is_some_and(|a|!self.feed.contains_revision(a)){self.article=None;self.reveal_article=false;}
+        true
     }
     fn field_id(hint:&str)->egui::Id{egui::Id::unique(("church-edit",hint))}
     fn field(ui:&mut egui::Ui,value:&mut String,hint:&str,max:usize,secret:bool)->bool{
@@ -366,22 +380,32 @@ impl Church{
             });
             if self.church.is_empty(){return;}
             Self::section(ui,"Published updates");
-            if self.feed.is_empty(){ui.label("No published updates yet.");}
-            if self.truncated{ui.label("First 100 updates. Further pages are not supported by this review service.");}
-            for item in self.feed.clone(){
-                if ui.button(format!("{} · {}",val(&item,"kind"),val(&item,"title"))).clicked(){self.send(&ctx,"read",json!({"action":"read","church":self.church,"id":val(&item,"id")}));}
+            if self.feed.is_empty(){ui.label(if self.feed.loaded(){"No published updates yet."}else{"Refresh membership and feed using the matching Church v33 or newer service."});}
+            if let Some(as_of)=self.feed.as_of_text(){ui.weak(format!("Event times in UTC | as of {as_of}"));}
+            for category in schedule::Category::ALL{
+                let rows=self.feed.entries(category).to_vec();
+                if rows.is_empty(){continue;}
+                ui.add_space(6.);ui.strong(category.title());
+                for item in rows{
+                    let title=if category==schedule::Category::Other{format!("{} | {}",val(&item,"kind"),val(&item,"title"))}else{val(&item,"title").to_owned()};
+                    if ui.button(title).clicked(){self.send(&ctx,"read",json!({"action":"read","church":self.church,"id":val(&item,"id"),"include_schedule":true}));}
+                    if let Some(date)=schedule::label(&item){ui.weak(date);}
+                }
+                if self.feed.has_more(category)&&ui.button(format!("More {}",category.title().to_lowercase())).clicked(){
+                    if let Some(body)=self.feed.more_request(&self.church,category){self.send(&ctx,&format!("feed_more:{}",category.key()),body);}
+                }
             }
             if let Some(a)=self.article.clone(){
                 ui.group(|ui|{
-                    ui.strong(val(&a,"kind"));ui.heading(val(&a,"title"));ui.label(val(&a,"body"));
+                    ui.strong(val(&a,"kind"));let detail=ui.heading(val(&a,"title"));if self.reveal_article{detail.scroll_to_me(Some(egui::Align::Min));self.reveal_article=false;}if let Some(date)=schedule::label(&a){ui.weak(date);}ui.label(val(&a,"body"));
                     let verse=&a["verse"];if !verse.is_null(){
                         ui.separator();ui.strong(format!("{} · {}",val(verse,"edition"),val(verse,"address")));ui.label(val(verse,"text"));
                         if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Open exact passage in reader")).clicked(){self.jump=Some((val(verse,"edition").into(),val(verse,"address").into()));}
                     }
                     if self.may_publish() && ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Open in publisher workspace")).clicked(){
-                        self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":val(&a,"id")}));
+                        self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":val(&a,"id"),"include_schedule":true}));
                     }
-                    if ui.button("Close article").clicked(){self.article=None;}
+                    if ui.button("Close article").clicked(){self.article=None;self.reveal_article=false;}
                 });
             }
             if let Some((a,b))=self.community.panel(ui,&self.church,&self.role,self.draft_dirty){self.send(&ctx,a,b);}
@@ -399,7 +423,7 @@ impl Church{
                 let publication_enabled=!self.community.dirty();
                 ui.add_enabled_ui(publication_enabled,|ui|{
                 Self::section(ui,"Publisher workspace");
-                ui.label("Drafts are private until you explicitly publish a saved revision.");
+                ui.label("Drafts are private until you explicitly publish a saved revision. Sermon dates are event times, not automatic publish times.");
                 ui.horizontal_wrapped(|ui|{
                     if ui.add_enabled(!self.draft_dirty,egui::Button::new("New draft")).clicked(){self.clear_draft();}
                     if ui.add_enabled(!self.draft_dirty,egui::Button::new("Refresh drafts")).clicked(){self.load_drafts(&ctx,"drafts");}
@@ -408,15 +432,16 @@ impl Church{
                 if !self.drafts.loaded && self.pending.is_none(){ui.label("Refresh to load authorized drafts.");}
                 for item in self.drafts.entries.clone(){
                     if ui.add_enabled(!self.draft_dirty,egui::Button::new(format!("{} · {} · rev {}",val(&item,"kind"),val(&item,"title"),item["revision"]))).clicked(){
-                        self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":val(&item,"id")}));
+                        self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":val(&item,"id"),"include_schedule":true}));
                     }
+                    if let Some(date)=schedule::label(&item){ui.weak(date);}
                 }
                 if self.drafts.next.is_some() && ui.add_enabled(!self.draft_dirty,egui::Button::new("Load more drafts")).clicked(){self.load_drafts(&ctx,"more_drafts");}
                 let editor=ui.heading(if self.revision.is_some(){"Current publication editor"}else{"New draft editor"});
                 if self.reveal_editor{editor.scroll_to_me(Some(egui::Align::Min));self.reveal_editor=false;}
                 if self.kind.is_empty(){self.clear_draft();}
                 if self.revision.is_none(){
-                    egui::ComboBox::from_id_salt("content-kind").selected_text(&self.kind).show_ui(ui,|ui|{for k in ["Announcement","Devotional","Sermon"]{if ui.selectable_value(&mut self.kind,k.into(),k).changed(){self.draft_dirty=true;}}});
+                    egui::ComboBox::from_id_salt("content-kind").selected_text(&self.kind).show_ui(ui,|ui|{for k in ["Announcement","Devotional","Sermon"]{if ui.selectable_value(&mut self.kind,k.into(),k).changed(){self.draft_dirty=true;if self.kind!="Sermon"{self.event_text.clear();}}}});
                     ui.label("Optional exact Scripture reference (ASV or WEB)");
                     ui.horizontal_wrapped(|ui|{for e in ["ASV","WEB"]{if ui.selectable_value(&mut self.edition,e.into(),e).changed(){self.draft_dirty=true;}}});
                     self.draft_dirty|=Self::field(ui,&mut self.verse,"John 3:16",100,false);
@@ -424,19 +449,32 @@ impl Church{
                     ui.label(format!("{} · Revision {} · {}",self.kind,self.revision.unwrap_or(0),if self.published{"Published"}else{"Draft"}));
                     if !self.verse.is_empty(){ui.label(format!("Scripture: {} {}",self.edition,self.verse));}
                 }
-                ui.label("Title");self.draft_dirty|=Self::field(ui,&mut self.title,"Title",150,false);
-                ui.label("Content");
-                self.draft_dirty|=ui.add(egui::TextEdit::multiline(&mut self.body).id(Self::field_id("draft-body")).desired_rows(6).desired_width(ui.available_width()).char_limit(12000)).changed();
-                let valid=!self.title.trim().is_empty()&&!self.body.trim().is_empty();
+                if self.published{ui.weak("Unpublish this revision before editing its content or event date.");}
+                ui.add_enabled_ui(!self.published,|ui|{
+                    ui.label("Title");self.draft_dirty|=Self::field(ui,&mut self.title,"Title",150,false);
+                    if self.kind=="Sermon"{
+                        ui.label("Sermon date and time (UTC, optional)");
+                        self.draft_dirty|=Self::field(ui,&mut self.event_text,"2027-01-15 14:00 UTC",24,false);
+                        ui.weak("Enter YYYY-MM-DD HH:MM UTC (optional :SS). Leave blank for an undated sermon. This never publishes automatically.");
+                    }
+                    ui.label("Content");
+                    self.draft_dirty|=ui.add(egui::TextEdit::multiline(&mut self.body).id(Self::field_id("draft-body")).desired_rows(6).desired_width(ui.available_width()).char_limit(12000)).changed();
+                });
+                let event=if self.kind=="Sermon"{schedule::parse_date(&self.event_text)}else{Ok(None)};
+                if let Err(e)=event{ui.colored_label(ui.visuals().error_fg_color,e);}
+                let valid=!self.published&&(self.revision.is_none()||self.draft_verified)&&!self.title.trim().is_empty()&&!self.body.trim().is_empty()&&event.is_ok();
                 let was_pending=self.pending.is_some();
                 let row=ui.horizontal_wrapped(|ui|{
                     if ui.add_enabled(valid&&self.draft_dirty,egui::Button::new("Save draft")).clicked(){
-                        if let Some(revision)=self.revision{self.send(&ctx,"edit",json!({"action":"edit","church":self.church,"id":self.draft_id,"revision":revision,"title":self.title,"body":self.body}));}
-                        else{let mut b=json!({"action":"draft","church":self.church,"kind":self.kind,"title":self.title,"body":self.body});if !self.verse.trim().is_empty(){b["verse"]=json!(self.verse);b["edition"]=json!(self.edition);}self.send(&ctx,"draft",b);}
+                        if let Some(revision)=self.revision{
+                            let mut b=json!({"action":"edit","church":self.church,"id":self.draft_id,"revision":revision,"title":self.title,"body":self.body});
+                            match schedule::edit_change(&self.kind,&self.event_text,self.event_original){Ok(Some(change))=>{b["schedule"]=change;self.send(&ctx,"edit",b);},Ok(None)=>self.send(&ctx,"edit",b),Err(e)=>self.say(e,true)}
+                        }else{let mut b=json!({"action":"draft","church":self.church,"kind":self.kind,"title":self.title,"body":self.body});if !self.verse.trim().is_empty(){b["verse"]=json!(self.verse);b["edition"]=json!(self.edition);}if self.kind=="Sermon"{b["scheduled_at"]=json!(event.ok().flatten());}self.send(&ctx,"draft",b);}
                     }
                     if let Some(revision)=self.revision{
-                        if ui.add_enabled(!self.draft_dirty,egui::Button::new(if self.published{"Unpublish revision"}else{"Publish revision"})).clicked(){self.send(&ctx,"publish",json!({"action":"publish","church":self.church,"id":self.draft_id,"revision":revision,"published":!self.published}));}
-                        if ui.add_enabled(!self.draft_dirty,egui::Button::new("Refresh draft revision")).clicked(){self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":self.draft_id}));}
+                        if !self.draft_verified{ui.weak("Refresh the server revision before editing or publishing.");}
+                        if ui.add_enabled(!self.draft_dirty&&self.draft_verified,egui::Button::new(if self.published{"Unpublish revision"}else{"Publish revision"})).clicked(){self.send(&ctx,"publish",json!({"action":"publish","church":self.church,"id":self.draft_id,"revision":revision,"published":!self.published}));}
+                        if ui.add_enabled(!self.draft_dirty,egui::Button::new("Refresh draft revision")).clicked(){self.send(&ctx,"preview_draft",json!({"action":"preview_draft","church":self.church,"id":self.draft_id,"include_schedule":true}));}
                     }
                     if ui.button(if self.draft_dirty{"Discard unsaved changes"}else{"Close draft"}).clicked(){self.clear_draft();}
                 }).response.rect;
@@ -465,10 +503,16 @@ fn church_protocol_parser_guards(){
     assert!(parse_response(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 3\r\n\r\n{}").is_err());
     assert!(request(45819,"not-valid",&json!({})).is_err());
 }
+#[cfg(test)]
+fn schedule_test_feed(with_entry:bool)->Value{
+    let empty=json!({"entries":[],"next_offset":null});
+    let upcoming=if with_entry{json!({"entries":[{"id":"11111111111111111111111111111111","kind":"Sermon","title":"Synthetic","revision":2,"scheduled_at":1798763400i64}],"next_offset":null})}else{empty.clone()};
+    json!({"as_of_utc":1798763400i64,"sections":{"Upcoming":upcoming,"Past":empty,"Unscheduled":empty,"Other":empty}})
+}
 #[test]
 fn church_scope_guard(){
-    let mut c=Church::default();c.open();c.token="secret".into();c.church="tenant".into();c.title="draft".into();c.draft_dirty=true;c.feed.push(json!("private"));
-    assert!(c.dirty());c.clear_auth();assert!(c.token.is_empty()&&c.church.is_empty()&&c.title.is_empty()&&c.feed.is_empty()&&!c.dirty());
+    let mut c=Church::default();c.open();c.token="secret".into();c.church="tenant".into();c.title="draft".into();c.draft_dirty=true;c.event_text="2027-01-01 00:30 UTC".into();c.event_original=Some(1798763400);c.draft_verified=true;assert!(c.feed.apply(&schedule_test_feed(true)).is_ok());
+    assert!(c.dirty());c.clear_auth();assert!(c.token.is_empty()&&c.church.is_empty()&&c.title.is_empty()&&c.event_text.is_empty()&&c.event_original.is_none()&&!c.draft_verified&&c.feed.is_empty()&&!c.dirty());
 }
 #[test]
 fn church_exact_service_adapter(){
@@ -529,13 +573,13 @@ fn church_v29_publish_confirms_once_and_refreshes_authorized_scope(){
     // Malformed completion does not toggle status or mutate revision.
     assert!(c.confirm_publication(&json!({})).is_none());assert!(!c.published);assert_eq!(c.revision,Some(1));
     let follow=c.confirm_publication(&json!({"revision":2})).unwrap();
-    assert_eq!(follow,json!({"action":"feed","church":"same-church"}));assert!(c.published);assert_eq!(c.revision,Some(2));
+    assert_eq!(follow,schedule::Feed::initial_request("same-church"));assert!(c.published);assert_eq!(c.revision,Some(2));
     assert_eq!(c.title,"Kept draft");assert_eq!(c.body,"Kept text");
-    c.article=Some(json!({"id":"entry","body":"Published","revision":2}));
-    c.apply_feed(&json!({"entries":[{"id":"entry","title":"Kept draft","revision":2}],"next_after":null}));assert!(c.article.is_some());assert_eq!(c.feed.len(),1);
+    c.article=Some(json!({"id":"11111111111111111111111111111111","body":"Published","revision":2}));
+    assert!(c.apply_feed(&schedule_test_feed(true)));assert!(c.article.is_some());assert_eq!(c.feed.entries(schedule::Category::Upcoming).len(),1);
     let follow=c.confirm_publication(&json!({"revision":3})).unwrap();
-    assert_eq!(follow["action"],"feed");assert!(!c.published);
-    c.apply_feed(&json!({"entries":[],"next_after":null}));assert!(c.feed.is_empty()&&c.article.is_none());
+    assert_eq!(follow["action"],"scheduled_feed");assert!(!c.published);
+    assert!(c.apply_feed(&schedule_test_feed(false)));assert!(c.feed.is_empty()&&c.article.is_none());
 }
 #[test]
 fn church_v29_stable_field_ids_and_anchor_math(){
@@ -623,3 +667,59 @@ fn church_v30_exact_v29_discovery_adapter(){
     drop(service);
 }
 
+
+#[test]
+fn church_v34_exact_v33_schedule_adapter(){
+    use std::{process::{Child,Command,Stdio},net::TcpListener,path::PathBuf};
+    struct Stop(Child);
+    impl Drop for Stop {fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
+    let exe=std::env::var_os("BIBLEDESK_V33_TEST_EXE").expect("exact v33 Church service executable");
+    let root=PathBuf::from(std::env::var_os("BIBLEDESK_CHURCH_TEST_ROOT").expect("dedicated disposable fixture directory"));
+    let db=root.join("native-schedule-v34.sqlite");assert!(!db.exists());
+    let listener=TcpListener::bind((Ipv4Addr::LOCALHOST,0)).unwrap();let port=listener.local_addr().unwrap().port();drop(listener);
+    let service=Stop(Command::new(&exe).args(["serve",db.to_str().unwrap(),&port.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut ready=false;for _ in 0..100{if TcpStream::connect((Ipv4Addr::LOCALHOST,port)).is_ok(){ready=true;break;}std::thread::sleep(Duration::from_millis(100));}assert!(ready);
+    let call=|token:&str,v:Value|request(port,token,&v);
+    for u in ["native_schedule_owner","native_schedule_member"]{assert_eq!(call("",json!({"action":"register","username":u,"password":"synthetic-schedule-review-2026"})).unwrap()["registered"],true);}
+    let login=|u:&str|call("",json!({"action":"login","username":u,"password":"synthetic-schedule-review-2026"})).unwrap()["token"].as_str().unwrap().to_owned();
+    let owner=login("native_schedule_owner");let member=login("native_schedule_member");
+    let made=Command::new(&exe).args(["bootstrap",db.to_str().unwrap(),"native_schedule_owner","Native schedule fixture"]).stderr(Stdio::null()).output().unwrap();assert!(made.status.success());
+    let output=String::from_utf8(made.stdout).unwrap();let church=output.split_whitespace().last().unwrap();assert!(hex(church,32));
+    let inv=call(&owner,json!({"action":"issue","church":church,"recipient":"native_schedule_member","role":"Member","ttl":3600})).unwrap();
+    call(&member,json!({"action":"redeem","church":church,"token":inv["token"],"accepted":true})).unwrap();
+    let at=now() as i64+7200;let exact=schedule::format_date(at).unwrap();assert_eq!(schedule::parse_date(&exact),Ok(Some(at)));
+    let draft=call(&owner,json!({"action":"draft","church":church,"kind":"Sermon","title":"Future synthetic sermon","body":"Fictional text","scheduled_at":at})).unwrap();
+    let id=val(&draft,"id");let mut grouped=schedule::Feed::default();
+    assert!(grouped.apply(&call(&member,schedule::Feed::initial_request(church)).unwrap()).is_ok());assert!(grouped.is_empty());
+    let original=call(&owner,json!({"action":"preview_draft","church":church,"id":id,"include_schedule":true})).unwrap();
+    assert_eq!(schedule::entry_date(&original),Ok(Some(at)));
+    assert_eq!(call(&owner,json!({"action":"publish","church":church,"id":id,"revision":1,"published":true})).unwrap()["revision"],2);
+    let past=call(&owner,json!({"action":"draft","church":church,"kind":"Sermon","title":"Past synthetic sermon","body":"Fictional text","scheduled_at":now() as i64-3600})).unwrap();
+    call(&owner,json!({"action":"publish","church":church,"id":past["id"],"revision":1,"published":true})).unwrap();
+    assert!(grouped.apply(&call(&member,schedule::Feed::initial_request(church)).unwrap()).is_ok());
+    assert_eq!(val(&grouped.entries(schedule::Category::Upcoming)[0],"id"),id);assert_eq!(val(&grouped.entries(schedule::Category::Past)[0],"id"),val(&past,"id"));
+    let article=call(&member,json!({"action":"read","church":church,"id":id,"include_schedule":true})).unwrap();assert_eq!(schedule::label(&article).as_deref(),Some(exact.as_str()));
+    assert!(call(&member,json!({"action":"edit","church":church,"id":id,"revision":2,"title":"Not authorized","body":"Synthetic","schedule":{"mode":"clear"}})).is_err());
+    let revision=call(&owner,json!({"action":"publish","church":church,"id":id,"revision":2,"published":false})).unwrap()["revision"].as_u64().unwrap();
+    let mut edit=json!({"action":"edit","church":church,"id":id,"revision":revision,"title":"Edited synthetic","body":"Text"});
+    if let Some(change)=schedule::edit_change("Sermon",&exact,Some(at)).unwrap(){edit["schedule"]=change;}assert!(edit.get("schedule").is_none());
+    let revision=call(&owner,edit).unwrap()["revision"].as_u64().unwrap();
+    assert_eq!(schedule::entry_date(&call(&owner,json!({"action":"preview_draft","church":church,"id":id,"include_schedule":true})).unwrap()),Ok(Some(at)));
+    let change=schedule::edit_change("Sermon","",Some(at)).unwrap().unwrap();
+    let revision=call(&owner,json!({"action":"edit","church":church,"id":id,"revision":revision,"title":"Undated synthetic","body":"Text","schedule":change})).unwrap()["revision"].as_u64().unwrap();
+    call(&owner,json!({"action":"publish","church":church,"id":id,"revision":revision,"published":true})).unwrap();
+    assert!(grouped.apply(&call(&member,schedule::Feed::initial_request(church)).unwrap()).is_ok());
+    assert_eq!(val(&grouped.entries(schedule::Category::Unscheduled)[0],"id"),id);assert!(grouped.entries(schedule::Category::Upcoming).is_empty());
+    drop(service);std::fs::remove_file(db).unwrap();
+}
+
+
+#[test]
+fn church_v34_ui_punctuation_is_clean(){
+    let source=include_str!("church_client.rs").split("\n#[test]\nfn church_v34_ui_punctuation_is_clean").next().unwrap();
+    for bad in ["\u{00c2}\u{00b7}","\u{00e2}\u{20ac}","\u{fffd}"]{
+        assert!(!source.contains(bad),"invalid UI encoding");
+    }
+    assert!(source.contains("Event times in UTC | as of"));
+    assert!(source.contains("Sermon date and time (UTC, optional)"));
+}
