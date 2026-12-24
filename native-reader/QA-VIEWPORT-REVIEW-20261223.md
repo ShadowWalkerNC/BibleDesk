@@ -32,3 +32,7 @@ The isolated combined source candidate (both #12 and #13 applied over #9) compil
 
 ## Physical Windows v23 review
 Exact rebuilt v23 SHA-256 `0C98127C7177CAF69B4BA1A00534330072FFAFBB249C2B0EAD4A8534041F1FF5` opened with a fresh disposable profile. Maximized 1280-wide view: reader text wraps within bounds, Notebook and annotations show filters/list, both ASV and WEB edition cards fit, WEB switch works, right Study panel visible alongside readable chapter, Prayer Atlas map and request list visible. Remaining FAIL at restored roughly 903×644 window: Atlas stacking put request list below viewport; scrolling the map area did not move it. Compact stacked scroll repair under development; do not claim full responsive acceptance until rebuilt and retested. Header controls also need visual spacing polish (not a release claim).
+
+
+## Follow-up: stacked Prayer Atlas
+Added one scroll surface for the stacked map and request list, preserving the independent list scroll on wide views. New synthetic 900×620 test sends a scroll event and requires the request-list header to become visible inside the viewport. `prayer_atlas_stacked_list_reachable_after_scroll` and existing `prayer_atlas_offline_map_workflow` both passed (2/2, 2.77s, 43 filtered). Combined native build and actual resized physical check pending. Restored v23 reader also remained readable with the Study panel at ~903×644. No merge/deploy.
