@@ -3,6 +3,7 @@ mod bundled;
 mod auth_guard;
 mod backup;
 mod storage;
+mod tls_loopback;
 use storage::{db_open,operator_open,transact};
 mod church;
 mod church_content;
@@ -96,7 +97,7 @@ struct Store {
     community: Community,
     references: BTreeMap<(ChurchId, ContentId), VerseLink>,
 }
-// Local review remains serialized; B1a normalizes auth only. Content still uses a v2 snapshot.
+// Local review remains serialized; auth is typed, and v3 private community rows are church-scoped.
 type Db = Arc<Mutex<Connection>>;
 #[derive(Clone)]
 struct App {
@@ -665,7 +666,7 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
     }
 }
 fn check(h: &HeaderMap, app: &App, write: bool) -> R<()> {
-    let host = app.origin.strip_prefix("http://").unwrap();
+    let host = app.origin.split_once("://").unwrap().1;
     if h.get(header::HOST).and_then(|v| v.to_str().ok()) != Some(host) {
         return Err(denied());
     }
@@ -742,7 +743,7 @@ async fn run() -> R<()> {
     if args.len() < 4 {
         return Err(Error(
             StatusCode::BAD_REQUEST,
-            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER | backup DB DEST --passphrase-stdin | restore BACKUP FRESH_DB --passphrase-stdin | backup-legacy DB DEST --passphrase-stdin | restore-legacy BACKUP FRESH_DB --passphrase-stdin | migrate-copy V1_SOURCE FRESH_V2_DEST | migrate-community-copy V2_SOURCE FRESH_V3_DEST | backup-v3 DB DEST --passphrase-stdin | restore-v3 BACKUP FRESH_DB --passphrase-stdin",
+            "Usage: church-server serve DB PORT | serve-tls-loopback DB PORT CERT_PEM KEY_PEM | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER | backup DB DEST --passphrase-stdin | restore BACKUP FRESH_DB --passphrase-stdin | backup-legacy DB DEST --passphrase-stdin | restore-legacy BACKUP FRESH_DB --passphrase-stdin | migrate-copy V1_SOURCE FRESH_V2_DEST | migrate-community-copy V2_SOURCE FRESH_V3_DEST | backup-v3 DB DEST --passphrase-stdin | restore-v3 BACKUP FRESH_DB --passphrase-stdin",
         ));
     }
     if matches!(args[1].as_str(),"backup"|"restore"|"backup-legacy"|"restore-legacy"|"backup-v3"|"restore-v3") { return backup::run(&args); }
@@ -753,7 +754,7 @@ async fn run() -> R<()> {
         if args.len()!=4 || !path.is_file() { return Err(bad()); }
         let user = username(&args[3])?;
         let disabled=args[1]=="account-disable";
-        // Existing validated v2 database only; no implicit creation or migration by operator commands.
+        // Existing validated v3 database only; no implicit creation or migration by operator commands.
         let mut c=operator_open(path)?;
         transact(&mut c, |s| {
             let account=s.accounts.get_mut(&user).ok_or_else(denied)?;
@@ -766,6 +767,11 @@ async fn run() -> R<()> {
         println!("Account state saved by local operator.");
         return Ok(());
     }
+    // Invalid TLS configuration must fail before opening or creating any database.
+    let tls_config = if args[1] == "serve-tls-loopback" {
+        if args.len() != 6 || args[3].parse::<u16>().map_or(true, |p| p < 1024) { return Err(bad()); }
+        Some(tls_loopback::config(Path::new(&args[4]), Path::new(&args[5]))?)
+    } else { None };
     let mut c = db_open(path)?;
     if args[1] == "bootstrap" && args.len() == 5 {
         let user = username(&args[3])?;
@@ -784,7 +790,7 @@ async fn run() -> R<()> {
         println!("Church created by local operator: {out}");
         return Ok(());
     }
-    if args[1] != "serve" || args.len() != 4 {
+    if tls_config.is_none() && (args[1] != "serve" || args.len() != 4) {
         return Err(bad());
     }
     let port = args[3].parse::<u16>().map_err(|_| bad())?;
@@ -792,9 +798,11 @@ async fn run() -> R<()> {
         return Err(bad());
     }
     let dummy_hash = Scrypt.hash_password(&random(), &SaltString::generate(&mut OsRng)).map_err(|_|internal())?.to_string();
+    let scheme = if tls_config.is_some() { "https" } else { "http" };
+    let origin = format!("{scheme}://127.0.0.1:{port}");
     let app = App {
         db: Arc::new(Mutex::new(c)),
-        origin: format!("http://127.0.0.1:{port}"),
+        origin: origin.clone(),
         library: Arc::new(BibleLibrary::load()?),
         auth: Arc::new(Mutex::new(auth_guard::Throttle::default())),
         gate: Arc::new(auth_guard::Gate::default()),
@@ -807,8 +815,14 @@ async fn run() -> R<()> {
         .route("/church.css", get(css))
         .route("/api", post(api))
         .layer(DefaultBodyLimit::max(140 * 1024))
-        .layer(axum::middleware::from_fn(security))
         .with_state(app);
+    // The TLS guard runs before request extraction, including JSON parsing.
+    let router = if tls_config.is_some() {
+        router.layer(axum::middleware::from_fn_with_state(origin, tls_loopback::guard))
+    } else { router }.layer(axum::middleware::from_fn(security));
+    if let Some(config) = tls_config {
+        return tls_loopback::serve(port, config, router).await;
+    }
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|_| internal())?;
