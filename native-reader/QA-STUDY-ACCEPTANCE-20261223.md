@@ -11,3 +11,6 @@ Baseline: draft PR #9 at `7accf0d613d33393e292fa4a20731b574bc8b1f2`. Real dispos
 
 ## Test-run constraints
 The latest isolated combined desktop run reported 35 passed, 5 ignored fixture-dependent tests, two known environment/fixture failures (hardlink creation and local cross-reference file unavailable), and two UI expectation/control failures under investigation. Do not mark any unexecuted workflow as passed. The separate synthetic word-alignment candidate passed 16 direct Rust tests; real edition provenance/import and native rendering remain unverified. No real data or release.
+
+## Focused repeat, isolated combined candidate
+`clicking_english_word_opens_actual_study_panel_and_concordance` exited 0 (1/1, 24.53 seconds). This is a synthetic rendered-UI test, not independent live Hebrew/Greek alignment, translation switching or church acceptance.
