@@ -28,6 +28,9 @@ pub struct Entry {
     pub body: String,
     pub revision: u64,
     pub status: Status,
+    // Event date only; never a publish trigger. Old stored entries default undated.
+    #[serde(default)]
+    pub scheduled_at: Option<i64>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
@@ -35,11 +38,55 @@ pub struct Summary {
     pub kind: Kind,
     pub title: String,
     pub revision: u64,
+    pub scheduled_at: Option<i64>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub entries: Vec<Summary>,
     pub next_after: Option<ContentId>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ScheduleEdit {
+    Preserve,
+    Set { at: i64 },
+    Clear,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+pub enum FeedCategory {
+    Upcoming,
+    Past,
+    Unscheduled,
+    Other,
+}
+pub struct ScheduledPage {
+    pub entries: Vec<Summary>,
+    pub next_offset: Option<usize>,
+}
+// UTC range 1900-01-01 through 2100-12-31, inclusive, signed Unix seconds.
+const MIN_EVENT: i64 = -2_208_988_800;
+const MAX_EVENT: i64 = 4_133_980_799;
+fn valid_schedule(kind: Kind, at: Option<i64>) -> bool {
+    at.is_none_or(|t| kind == Kind::Sermon && (MIN_EVENT..=MAX_EVENT).contains(&t))
+}
+fn category(entry: &Entry, now: i64) -> FeedCategory {
+    if entry.kind != Kind::Sermon {
+        return FeedCategory::Other;
+    }
+    match entry.scheduled_at {
+        None => FeedCategory::Unscheduled,
+        Some(at) if at >= now => FeedCategory::Upcoming,
+        Some(_) => FeedCategory::Past,
+    }
+}
+fn summary(v: &Entry) -> Summary {
+    Summary {
+        id: v.id,
+        kind: v.kind,
+        title: v.title.clone(),
+        revision: v.revision,
+        scheduled_at: v.scheduled_at,
+    }
 }
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ContentError {
@@ -89,8 +136,21 @@ impl Publications {
         title: &str,
         body: &str,
     ) -> Result<u64> {
+        self.create_scheduled_draft(dir, actor, church, id, kind, title, body, None)
+    }
+    pub fn create_scheduled_draft(
+        &mut self,
+        dir: &Directory,
+        actor: &VerifiedAccount,
+        church: ChurchId,
+        id: ContentId,
+        kind: Kind,
+        title: &str,
+        body: &str,
+        scheduled_at: Option<i64>,
+    ) -> Result<u64> {
         require_publish(dir, actor, church)?;
-        if id.0 == 0 || !valid_text(title, body) {
+        if id.0 == 0 || !valid_text(title, body) || !valid_schedule(kind, scheduled_at) {
             return Err(ContentError::Invalid);
         }
         if self.entries.contains_key(&(church, id)) {
@@ -106,6 +166,7 @@ impl Publications {
                 body: body.to_owned(),
                 revision: 1,
                 status: Status::Draft,
+                scheduled_at,
             },
         );
         Ok(1)
@@ -133,6 +194,28 @@ impl Publications {
         title: &str,
         body: &str,
     ) -> Result<u64> {
+        self.edit_scheduled_draft(
+            dir,
+            actor,
+            church,
+            id,
+            expected,
+            title,
+            body,
+            ScheduleEdit::Preserve,
+        )
+    }
+    pub fn edit_scheduled_draft(
+        &mut self,
+        dir: &Directory,
+        actor: &VerifiedAccount,
+        church: ChurchId,
+        id: ContentId,
+        expected: u64,
+        title: &str,
+        body: &str,
+        schedule: ScheduleEdit,
+    ) -> Result<u64> {
         require_publish(dir, actor, church)?;
         if !valid_text(title, body) {
             return Err(ContentError::Invalid);
@@ -144,9 +227,19 @@ impl Publications {
         if item.revision != expected || item.status != Status::Draft {
             return Err(ContentError::Conflict);
         }
+        let scheduled_at = match schedule {
+            ScheduleEdit::Preserve => item.scheduled_at,
+            ScheduleEdit::Set { at } => Some(at),
+            ScheduleEdit::Clear if item.kind == Kind::Sermon => None,
+            ScheduleEdit::Clear => return Err(ContentError::Invalid),
+        };
+        if !valid_schedule(item.kind, scheduled_at) {
+            return Err(ContentError::Invalid);
+        }
         let next = item.revision.checked_add(1).ok_or(ContentError::Conflict)?;
         item.title = title.trim().to_owned();
         item.body = body.to_owned();
+        item.scheduled_at = scheduled_at;
         item.revision = next;
         Ok(next)
     }
@@ -221,7 +314,61 @@ impl Publications {
         self.list_by_status(church, after, limit, Status::Draft)
     }
 
-    fn list_by_status(&self, church: ChurchId, after: Option<ContentId>, limit: usize, status: Status) -> Result<Page> {
+    /// Schedule categorization is a query over already-published entries only.
+    /// Upcoming includes the exact current second; passing the date cannot publish a draft.
+    pub fn scheduled_feed(
+        &self,
+        dir: &Directory,
+        actor: &VerifiedAccount,
+        church: ChurchId,
+        filter: FeedCategory,
+        now: i64,
+        offset: usize,
+        limit: usize,
+    ) -> Result<ScheduledPage> {
+        require_member(dir, actor, church)?;
+        if limit == 0 || limit > 100 || offset > 100_000 {
+            return Err(ContentError::Invalid);
+        }
+        // ponytail: local review sorts one tenant's published reference list;
+        // normalized SQL indexes/cursors replace this before production scale.
+        let mut matches: Vec<_> = self
+            .entries
+            .range((church, ContentId(0))..=(church, ContentId(u128::MAX)))
+            .filter_map(|(_, e)| {
+                (e.status == Status::Published && category(e, now) == filter).then_some(e)
+            })
+            .collect();
+        match filter {
+            FeedCategory::Upcoming => matches.sort_by_key(|e| (e.scheduled_at, e.id)),
+            FeedCategory::Past => {
+                matches.sort_by_key(|e| (std::cmp::Reverse(e.scheduled_at), e.id))
+            }
+            _ => {}
+        }
+        let mut entries: Vec<_> = matches
+            .into_iter()
+            .skip(offset)
+            .take(limit + 1)
+            .map(summary)
+            .collect();
+        let more = entries.len() > limit;
+        if more {
+            entries.pop();
+        }
+        Ok(ScheduledPage {
+            entries,
+            next_offset: more.then_some(offset + limit),
+        })
+    }
+
+    fn list_by_status(
+        &self,
+        church: ChurchId,
+        after: Option<ContentId>,
+        limit: usize,
+        status: Status,
+    ) -> Result<Page> {
         if limit == 0 || limit > 100 {
             return Err(ContentError::Invalid);
         }
@@ -235,12 +382,7 @@ impl Publications {
             .range((lower, upper))
             .filter(|(_, v)| v.status == status)
             .take(limit + 1)
-            .map(|(_, v)| Summary {
-                id: v.id,
-                kind: v.kind,
-                title: v.title.clone(),
-                revision: v.revision,
-            })
+            .map(|(_, v)| summary(v))
             .collect();
         let more = entries.len() > limit;
         if more {
