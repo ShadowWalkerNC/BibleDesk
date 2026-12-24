@@ -312,15 +312,19 @@ impl Reader {
     }
     fn content_page(&mut self, ui: &mut egui::Ui) {
         self.apply_surface(ui);
-        let w=ui.available_width();
+        let w=ui.available_rect_before_wrap().intersect(ui.clip_rect()).width().max(1.);
         let h=ui.available_height();
-        egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(24.).show(ui,|ui|{
-            ui.set_min_size(egui::vec2((w-48.).max(0.),(h-48.).max(0.)));
+        let margin=if w<740. {12.} else {24.}; egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(margin).show(ui,|ui|{
+            ui.set_min_height((h-2.*margin).max(0.));
             ui.horizontal_top(|ui|{
-                let width=ui.available_width().min(960.);
-                ui.add_space(((ui.available_width()-width)/2.).max(0.));
+                let available=ui.available_rect_before_wrap().intersect(ui.clip_rect()).width().max(1.);
+                let width=available.min(960.);
+                ui.spacing_mut().item_spacing.x=0.;
+                ui.add_space(((available-width)/2.).max(0.));
                 ui.allocate_ui_with_layout(egui::vec2(width,ui.available_height()),egui::Layout::top_down(egui::Align::Min),|ui|{
+                    ui.set_max_width(width);
                     ui.set_width(width);
+                    ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
                     if self.nav_locked(){ui.label("Save or discard changes before switching pages.");}
                     if self.settings_panel(ui) || self.tags_panel(ui) || self.study_panel(ui) || self.library_panel(ui) {return;}
                     if self.atlas.panel(ui,&self.current,&self.catalog){
@@ -341,7 +345,10 @@ impl Reader {
                 surface_style(ui,self.preferences.active.night);
                 ui.spacing_mut().button_padding=egui::vec2(12.,4.);
                 ui.spacing_mut().interact_size.y=28.;
+                let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 740.;
                 ui.horizontal(|ui|{
+                    {
+                        let mut menus = |ui: &mut egui::Ui| {
                     ui.menu_button("File",|ui|{
                         if ui.add_enabled(!self.nav_locked(),Button::new("Open Library")).clicked(){destination=Some("Library");ui.close();}
                         if ui.add_enabled(!self.nav_locked(),Button::new("Local backup and restore")).clicked(){destination=Some("Settings");ui.close();}
@@ -362,9 +369,13 @@ impl Reader {
                     ui.menu_button("Preferences",|ui|{
                         if ui.add_enabled(!self.nav_locked(),Button::new("Open reading settings")).clicked(){destination=Some("Settings");ui.close();}
                     });
+                        };
+                        if compact { ui.menu_button("Menu", |ui| menus(ui)); }
+                        else { menus(ui); }
+                    }
                     if self.destination()=="Read" {
                         if let Some(prev)=self.refs.history.last().cloned(){
-                            if ui.button("←").on_hover_text("Back to previous passage").clicked(){self.visit(prev,false);}
+                            if ui.button(if compact {"Back"} else {"←"}).on_hover_text("Back to previous passage").clicked(){self.visit(prev,false);}
                         }
                     }
                 });
@@ -382,7 +393,7 @@ impl Reader {
             ui.spacing_mut().button_padding=egui::vec2(9.,7.);
             ui.spacing_mut().interact_size.y=32.;
             let page=self.destination()!="Read";
-            self.workspace.nav_rail=ui.available_width()>=1080. && (page || (!self.workspace.focus && !self.workspace.desk));
+            self.workspace.nav_rail=ui.available_rect_before_wrap().intersect(ui.clip_rect()).width()>=1080. && (page || (!self.workspace.focus && !self.workspace.desk));
             if self.workspace.nav_rail {self.primary_navigation(ui);}
             else if page {
                 let active=self.destination();
@@ -395,7 +406,7 @@ impl Reader {
             if self.destination()!="Read" {self.content_page(ui);return;}
             if self.desk(ui) {return;}
             ui.add_space(8.);
-            let compact = ui.available_width() < 740.;
+            let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 740.;
             ui.horizontal_wrapped(|ui| {
                 self.query_controls(ui, compact);
                 ui.separator();
@@ -579,8 +590,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900., 780.])
-            .with_min_inner_size([540., 650.]),
+            .with_inner_size([900., 620.]).with_maximized(true)
+            .with_min_inner_size([480., 360.]),
         ..Default::default()
     };
     eframe::run_native(
@@ -784,6 +795,9 @@ fn import_search_click_and_resume() {
     ctx.run_ui(raw, |ui| reader.render(ui))
         .drop_without_applying_deltas();
     click(&mut reader, "Bookmarks only");
+    let (_, entry) = reader.study.saved_context_entry(&saved).unwrap().expect("Saved passage must persist after reopen");
+    assert!(entry.marked, "Bookmark flag must persist after reopen");
+    assert_eq!(entry.note, "Edited synthetic note");
     click(&mut reader, "Bookmark | Field Notes");
     assert_eq!(reader.current, saved);
     assert_eq!(reader.saved_note(), "Edited synthetic note");
@@ -1086,6 +1100,7 @@ fn first_launch_layout_and_shortcuts() {
                         "File",
                         "Study",
                         "Preferences",
+                        "Menu",
                         "Inspect",
                         "Study panel",
                         "Genesis 1:1",
@@ -1112,9 +1127,39 @@ fn first_launch_layout_and_shortcuts() {
         if width >= 1080. {
             for name in ["Notebook","Library","Edition: ASV","View","File","Study","Preferences","Study panel","Go to verse","Search","Later chapter","Genesis 1:1"] { assert!(seen.iter().any(|s|s==name),"Missing {name}: {seen:?}"); }
             assert!(!seen.iter().any(|s|s=="Cross-references" || s=="Compare / size"),"Advanced tools exposed at first launch");
-        } else { assert_eq!(seen.len(),14,"{seen:?}"); }
+        } else {
+            for name in ["Menu", "Go to verse", "Search", "Read WEB", "Imports", "Bookmarks and notes", "Cross-references", "Inspect", "Compare / size", "Later chapter", "Genesis 1:1"] {
+                assert!(seen.iter().any(|s| s == name), "Missing compact control {name}: {seen:?}");
+            }
+            assert!(!seen.iter().any(|s| ["File", "View", "Study", "Preferences"].contains(&s.as_str())), "Compact menu should not duplicate controls");
+        }
         assert!(first_token,"First visible verse word must be rendered");
         output.drop_without_applying_deltas();
+        if width < 740. {
+            use egui::PointerButton;
+            let render = |reader: &mut Reader, events| ctx.run_ui(RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| reader.render(ui));
+            let output = render(&mut reader, vec![]);
+            let pos = output.shapes.iter().find_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Menu" => Some(t.pos + t.galley.size() * 0.5),
+                _ => None,
+            }).expect("Compact menu must be visible");
+            output.drop_without_applying_deltas();
+            for pressed in [true, false] {
+                render(&mut reader, vec![Event::PointerMoved(pos), Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() }]).drop_without_applying_deltas();
+            }
+            let output = render(&mut reader, vec![]);
+            for name in ["File", "View", "Study", "Preferences"] {
+                assert!(output.shapes.iter().any(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == name => {
+                        let bounds = egui::Rect::from_min_size(t.pos, t.galley.size());
+                        screen.expand(1.).contains_rect(bounds) && shape.clip_rect.expand(2.).contains_rect(bounds)
+                    },
+                    _ => false,
+                }), "Compact Menu must reveal {name} within viewport");
+            }
+            output.drop_without_applying_deltas();
+            frame(&mut reader, Some((Modifiers::NONE, Key::Escape))).drop_without_applying_deltas();
+        }
         for (k, ch, v) in [
             (Key::ArrowRight, 1, 2),
             (Key::PageDown, 2, 1),
