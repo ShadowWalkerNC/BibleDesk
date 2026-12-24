@@ -24,3 +24,11 @@ Base `http://127.0.0.1:45819` (configurable port, IPv4 loopback only). POST `/ap
 Church bootstrap: explicitly local CLI `bibledesk-church-server.exe bootstrap DB REGISTERED_USERNAME "NAME"`. No HTTP owner creation. No external emails or verification claims. Guest cannot access any private feed. Owner can invite Admin/Publisher/Member; Admin only Member; Publisher and Member cannot invite. Owner/Publisher edit and publish. Admin cannot publish; current members see published entries only. Revoked roles and tokens rechecked each call. API statuses 400 invalid fields/reference, 404 unavailable including unauthorized/expired tokens/wrong tenant, 409 stale/conflicting revision, 422 malformed action JSON, 500 storage unavailable. UI shows plain text feedback. Bounds are not comprehensive production abuse protection.
 
 The scope is local review: TLS, remote devices, secure discovery, production authority verification, rate limit/password recovery, stable migration schema, account deletion, permission audit and group/prayer sharing are not implemented.
+
+## Membership and draft discovery (web UX)
+| action | input | success |
+| --- | --- | --- |
+| my_churches | after (optional church ID cursor) | entries[{id,name,role}], next_after |
+| drafts | church, after (optional content ID cursor) | entries[{id,kind,title,revision}], next_after |
+
+Both return up to 100 current authorized entries. The requester supplies no account ID; membership discovery uses only the verified bearer session. Revoked or unknown memberships are not returned. Draft discovery requires active Owner or Publisher in the specified church, matching existing preview/edit permissions. It does not imply per-author draft ownership. The private Church home endpoint additionally checks current membership independently of any future explicitly public domain view. The browser hides connect/join controls after selection, shows discovery only on request, clears prior church data on access loss, and updates the feed and draft list after save/publish/unpublish. The linked verse on an existing draft remains read-only in this editor because the current edit API changes title/body only.

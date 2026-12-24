@@ -260,6 +260,8 @@ enum Request {
         password: String,
     },
     Logout,
+    MyChurches { after: Option<String> },
+    Drafts { church: String, after: Option<String> },
     Church {
         church: String,
     },
@@ -323,6 +325,9 @@ enum Request {
         id: String,
     },
 }
+fn page_json(page:church_content::Page)->Value {
+    json!({"entries":page.entries.into_iter().map(|e|json!({"id":show(e.id.0),"kind":e.kind,"title":e.title,"revision":e.revision})).collect::<Vec<_>>(),"next_after":page.next_after.map(|x|show(x.0))})
+}
 fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now: u64) -> R<Value> {
     match r {
         Request::Register {
@@ -381,8 +386,22 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                     s.sessions.remove(&hex(&digest(raw)));
                     Ok(json!({"signed_out":true}))
                 }
+                Request::MyChurches { after } => {
+                    let after = after.as_deref().map(id).transpose()?.map(ChurchId);
+                    let (entries, next) = s.directory.memberships(&a, after, 100)?;
+                    Ok(json!({"entries":entries.into_iter().map(|v|json!({"id":show(v.id.0),"name":v.name,"role":v.role})).collect::<Vec<_>>(),"next_after":next.map(|v|show(v.0))}))
+                }
+                Request::Drafts { church, after } => {
+                    let after=after.as_deref().map(id).transpose()?.map(ContentId);
+                    let page=s.publications.list_drafts(&s.directory,&a,ChurchId(id(&church)?),after,100)?;
+                    Ok(page_json(page))
+                }
                 Request::Church { church } => {
-                    let v = s.directory.view(Some(&a), ChurchId(id(&church)?))?;
+                    let c=ChurchId(id(&church)?);
+                    // Church home is private and requires current membership even if
+                    // a future domain adapter enables a separate public view.
+                    s.directory.role(&a,c)?;
+                    let v = s.directory.view(Some(&a), c)?;
                     Ok(json!({"id":show(v.id.0),"name":v.name,"role":v.role}))
                 }
                 Request::Issue {
@@ -519,9 +538,7 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                         None,
                         100,
                     )?;
-                    Ok(
-                        json!({"entries":page.entries.into_iter().map(|e|json!({"id":show(e.id.0),"kind":e.kind,"title":e.title,"revision":e.revision})).collect::<Vec<_>>(),"next_after":page.next_after.map(|x|show(x.0))}),
-                    )
+                    Ok(page_json(page))
                 }
                 Request::Read { church, id: d } => entry(
                     s,
