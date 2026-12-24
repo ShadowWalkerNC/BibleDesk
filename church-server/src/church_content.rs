@@ -126,6 +126,14 @@ fn require_member(dir: &Directory, actor: &VerifiedAccount, church: ChurchId) ->
 }
 
 impl Publications {
+    pub(crate) fn has_record(&self,church:ChurchId,id:ContentId)->bool {
+        self.entries.contains_key(&(church,id))
+    }
+    pub(crate) fn valid_backup(&self,dir:&Directory)->bool {
+        self.entries.iter().all(|((church,id),e)| id.0!=0 && dir.has_church_record(*church)
+            && e.church==*church && e.id==*id && e.revision>0
+            && valid_text(&e.title,&e.body) && valid_schedule(e.kind,e.scheduled_at))
+    }
     pub fn create_draft(
         &mut self,
         dir: &Directory,
