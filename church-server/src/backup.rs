@@ -289,6 +289,9 @@ fn restore_file(kind: BackupKind, source: &Path, dest: &Path, pass: &[u8]) -> R<
     // Authenticate and validate fully before creating even a staging file.
     let plan = storage::validate_restore_payload(&plaintext, kind).map_err(|_| failure())?;
     drop(plaintext);
+    publish_recovered(plan, dest)
+}
+fn publish_recovered(plan: storage::RestorePlan, dest: &Path) -> R<()> {
     let stage = Stage::create(dest)?;
     drop(stage.create_file()?);
     storage::restore_to_staged_db(&stage.file, plan).map_err(|_| failure())?;
@@ -299,6 +302,24 @@ fn restore_file(kind: BackupKind, source: &Path, dest: &Path, pass: &[u8]) -> R<
     file.sync_all().map_err(|_| failure())?;
     drop(file);
     stage.publish(dest)
+}
+pub(super) fn run_migrate_copy(args: &[String]) -> R<()> {
+    let fail = || {
+        Error(
+            StatusCode::BAD_REQUEST,
+            "Migration copy failed. Use a valid legacy Church database and a fresh destination.",
+        )
+    };
+    if args.len() != 4 {
+        return Err(fail());
+    }
+    let source = Path::new(&args[2]);
+    let dest = Path::new(&args[3]);
+    require_absent(dest).map_err(|_| fail())?;
+    let plan = storage::migration_copy_plan(source).map_err(|_| fail())?;
+    publish_recovered(plan, dest).map_err(|_| fail())?;
+    println!("Fresh normalized Church migration copy created. Sign in again.");
+    Ok(())
 }
 pub(super) fn run(args: &[String]) -> R<()> {
     if args.len() != 5 || args[4] != "--passphrase-stdin" {

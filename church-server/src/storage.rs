@@ -309,7 +309,7 @@ fn create_v2(tx: &Transaction, state: Store) -> R<()> {
     let _ = load_state(tx)?;
     Ok(())
 }
-fn migrate_or_validate(tx: &Transaction, allow_migrate: bool) -> R<()> {
+fn initialize_or_validate(tx: &Transaction, allow_initialize: bool) -> R<()> {
     match pragma_version(tx)? {
         2 => {
             valid_v2_schema(tx)?;
@@ -317,27 +317,23 @@ fn migrate_or_validate(tx: &Transaction, allow_migrate: bool) -> R<()> {
             let _ = load_state(tx)?;
             Ok(())
         }
-        0 if allow_migrate => {
+        0 => {
             let actual = schema(tx)?;
-            if actual.is_empty() {
+            if actual.is_empty() && allow_initialize {
                 return create_v2(tx, Store::default());
             }
-            if !schema_matches(&actual, &[("church_state", V1_TABLE)]) {
-                return Err(internal());
+            if schema_matches(&actual, &[("church_state", V1_TABLE)]) {
+                return Err(Error(
+                    StatusCode::BAD_REQUEST,
+                    "Legacy Church database requires migrate-copy to a fresh destination.",
+                ));
             }
-            integrity(tx)?;
-            let body = read_singleton(tx, 1)?;
-            let state: LegacyStore = serde_json::from_str(&body).map_err(|_| internal())?;
-            let state = state.into_store();
-            validate_auth(&state.accounts, &state.sessions)?;
-            tx.execute_batch("DROP TABLE church_state;")
-                .map_err(|_| internal())?;
-            create_v2(tx, state)
+            Err(internal())
         }
         _ => Err(internal()),
     }
 }
-// Open/read version+schema before any migration. Operator path cannot create or migrate.
+// Existing v1 is never migrated by opening. Only an empty DB initializes automatically.
 pub(super) fn db_open(path: &Path) -> R<Connection> {
     let c = Connection::open(path).map_err(|_| internal())?;
     prepare(c, true)
@@ -350,12 +346,12 @@ pub(super) fn operator_open(path: &Path) -> R<Connection> {
         .map_err(|_| internal())?;
     prepare(c, false)
 }
-fn prepare(mut c: Connection, allow_migrate: bool) -> R<Connection> {
+fn prepare(mut c: Connection, allow_initialize: bool) -> R<Connection> {
     configure(&c)?;
     let tx = c
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| internal())?;
-    migrate_or_validate(&tx, allow_migrate)?;
+    initialize_or_validate(&tx, allow_initialize)?;
     tx.commit().map_err(|_| internal())?;
     Ok(c)
 }
@@ -526,48 +522,65 @@ mod tests {
             u128::MAX
         ))
     }
-    #[test]
-    fn legacy_typed_u128_roundtrip_and_marker() {
-        let mut c = v1(&valid_fixture());
-        {
-            let tx = c
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .unwrap();
-            migrate_or_validate(&tx, true).unwrap();
-            tx.commit().unwrap();
-        }
-        let s = load_state(&c).unwrap();
-        assert_eq!(s.accounts["alpha"].id.0, u128::MAX);
-        assert!(!s.accounts["alpha"].disabled);
-        assert!(s.accounts["beta"].disabled);
-        assert_eq!(s.sessions[&"a".repeat(64)].account.0, u128::MAX);
-        assert_eq!(pragma_version(&c).unwrap(), 2);
-        let body = read_singleton(&c, 2).unwrap();
-        assert!(
-            !body.contains("\"accounts\"") && !body.contains("\"sessions\"") && !body.contains(PHC)
-        );
-        assert!(c
-            .execute("INSERT OR IGNORE INTO church_state VALUES(1,1,'{}')", [])
-            .is_err());
-        assert!(read_singleton(&c, 1).is_err());
-        valid_v2_schema(&c).unwrap();
+    fn copy_plan(source: &Connection) -> RestorePlan {
+        let state = load_legacy_for_backup(source).unwrap();
+        let bytes = encode_snapshot(state, BackupKind::Legacy).unwrap();
+        migration_plan_from_payload(&bytes).unwrap()
     }
     #[test]
-    fn migration_rollback_after_ddl_and_insert() {
+    fn legacy_typed_u128_explicit_copy_and_marker() {
         let body = valid_fixture();
-        let mut c = v1(&body);
+        let source = v1(&body);
+        let plan = copy_plan(&source);
+        let mut dest = Connection::open_in_memory().unwrap();
+        configure(&dest).unwrap();
         {
-            let tx = c
+            let tx = dest
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .unwrap();
-            migrate_or_validate(&tx, true).unwrap();
-            assert_eq!(pragma_version(&tx).unwrap(), 2);
-            // Simulate interruption before commit: the entire DDL/data/version transaction rolls back.
+            create_v2(&tx, plan.state).unwrap();
+            tx.commit().unwrap();
         }
-        assert_eq!(pragma_version(&c).unwrap(), 0);
-        assert_eq!(read_singleton(&c, 1).unwrap(), body);
+        let state = load_state(&dest).unwrap();
+        assert_eq!(state.accounts["alpha"].id.0, u128::MAX);
+        assert!(!state.accounts["alpha"].disabled);
+        assert!(state.accounts["beta"].disabled);
+        assert!(state.sessions.is_empty());
+        assert_eq!(pragma_version(&dest).unwrap(), 2);
+        let new_body = read_singleton(&dest, 2).unwrap();
+        assert!(
+            !new_body.contains("\"accounts\"")
+                && !new_body.contains("\"sessions\"")
+                && !new_body.contains(PHC)
+        );
+        assert!(dest
+            .execute("INSERT OR IGNORE INTO church_state VALUES(1,1,'{}')", [])
+            .is_err());
+        assert!(read_singleton(&dest, 1).is_err());
+        valid_v2_schema(&dest).unwrap();
+        assert_eq!(pragma_version(&source).unwrap(), 0);
+        assert_eq!(read_singleton(&source, 1).unwrap(), body);
+        assert_eq!(load_legacy_for_backup(&source).unwrap().sessions.len(), 1);
+    }
+    #[test]
+    fn migration_copy_rollback_leaves_source_and_destination_unchanged() {
+        let body = valid_fixture();
+        let source = v1(&body);
+        let plan = copy_plan(&source);
+        let mut dest = Connection::open_in_memory().unwrap();
+        configure(&dest).unwrap();
+        {
+            let tx = dest
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            create_v2(&tx, plan.state).unwrap();
+            assert_eq!(pragma_version(&tx).unwrap(), 2);
+        }
+        assert_eq!(pragma_version(&dest).unwrap(), 0);
+        assert!(schema(&dest).unwrap().is_empty());
+        assert_eq!(read_singleton(&source, 1).unwrap(), body);
         assert!(schema_matches(
-            &schema(&c).unwrap(),
+            &schema(&source).unwrap(),
             &[("church_state", V1_TABLE)]
         ));
     }
@@ -600,13 +613,8 @@ mod tests {
         ];
         for content in cases {
             let body = fixture(&content);
-            let mut c = v1(&body);
-            {
-                let tx = c
-                    .transaction_with_behavior(TransactionBehavior::Immediate)
-                    .unwrap();
-                assert!(migrate_or_validate(&tx, true).is_err());
-            }
+            let c = v1(&body);
+            assert!(load_legacy_for_backup(&c).is_err());
             assert_eq!(pragma_version(&c).unwrap(), 0);
             assert_eq!(read_singleton(&c, 1).unwrap(), body);
             assert_eq!(schema(&c).unwrap().len(), 1);
@@ -614,12 +622,16 @@ mod tests {
     }
     #[test]
     fn v2_fk_and_mutation_rollback() {
-        let mut c = v1(&valid_fixture());
+        // Explicit fixture for transaction-only FK/session testing, not migration.
+        let source = v1(&valid_fixture());
+        let fixture = load_legacy_for_backup(&source).unwrap();
+        let mut c = Connection::open_in_memory().unwrap();
+        configure(&c).unwrap();
         {
             let tx = c
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .unwrap();
-            migrate_or_validate(&tx, true).unwrap();
+            create_v2(&tx, fixture).unwrap();
             tx.commit().unwrap();
         }
         let digest = "c".repeat(64);
@@ -666,14 +678,15 @@ mod tests {
             let tx = c
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .unwrap();
-            assert!(migrate_or_validate(&tx, false).is_err());
+            assert!(initialize_or_validate(&tx, false).is_err());
+            assert!(initialize_or_validate(&tx, true).is_err());
         }
         c.pragma_update(None, "user_version", 42i64).unwrap();
         {
             let tx = c
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .unwrap();
-            assert!(migrate_or_validate(&tx, true).is_err());
+            assert!(initialize_or_validate(&tx, true).is_err());
         }
         assert_eq!(pragma_version(&c).unwrap(), 42);
         assert_eq!(schema(&c).unwrap().len(), 1);
@@ -834,7 +847,7 @@ pub(super) fn backup_snapshot(path: &Path, kind: BackupKind) -> R<zeroize::Zeroi
     let tx = c
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(|_| internal())?;
-    let mut state = match kind {
+    let state = match kind {
         BackupKind::Legacy => load_legacy_for_backup(&tx)?,
         BackupKind::Normalized => {
             if pragma_version(&tx)? != 2 {
@@ -846,17 +859,29 @@ pub(super) fn backup_snapshot(path: &Path, kind: BackupKind) -> R<zeroize::Zeroi
             load_state(&tx)?
         }
     };
+    let out = encode_snapshot(state, kind)?;
+    tx.commit().map_err(|_| internal())?;
+    Ok(out)
+}
+fn encode_snapshot(mut state: Store, kind: BackupKind) -> R<zeroize::Zeroizing<Vec<u8>>> {
     valid_backup_content(&state)?;
     // Source is not modified; no bearer or session digest included in payload.
     let accounts = std::mem::take(&mut state.accounts);
-    let payload = BackupPayload {
+    encode_payload(&BackupPayload {
         schema: kind.schema(),
         accounts,
         content: ContentState::from_store(state),
-    };
-    let out = encode_payload(&payload)?;
-    tx.commit().map_err(|_| internal())?;
-    Ok(out)
+    })
+}
+fn migration_plan_from_payload(bytes: &[u8]) -> R<RestorePlan> {
+    let mut plan = validate_restore_payload(bytes, BackupKind::Legacy)?;
+    // Explicit upgrade creates a new server identity: no copied sessions, no pending invites.
+    plan.kind = BackupKind::Normalized;
+    Ok(plan)
+}
+pub(super) fn migration_copy_plan(path: &Path) -> R<RestorePlan> {
+    let payload = backup_snapshot(path, BackupKind::Legacy)?;
+    migration_plan_from_payload(&payload)
 }
 pub(super) fn validate_restore_payload(bytes: &[u8], kind: BackupKind) -> R<RestorePlan> {
     if bytes.len() > crate::backup::MAX_PLAINTEXT {
