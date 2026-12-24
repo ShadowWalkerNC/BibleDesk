@@ -669,3 +669,203 @@ mod tests {
         assert_eq!(schema(&c).unwrap().len(), 1);
     }
 }
+
+// B2: logical v2 backups only. No private reader data and no session capability.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackupPayload {
+    schema: u8,
+    #[serde(deserialize_with = "unique_map")]
+    accounts: BTreeMap<String, Account>,
+    content: ContentState,
+}
+pub(super) struct RestorePlan(Store);
+
+fn valid_backup_content(s: &Store) -> R<()> {
+    let ids = s
+        .accounts
+        .values()
+        .map(|a| a.id)
+        .collect::<std::collections::BTreeSet<_>>();
+    if !s.directory.valid_backup(&ids)
+        || !s.publications.valid_backup(&s.directory)
+        || !s.community.valid_backup(&s.directory)
+    {
+        return Err(internal());
+    }
+    if !s.references.is_empty() {
+        let library = BibleLibrary::load()?;
+        for ((church, entry), link) in &s.references {
+            if !s.publications.has_record(*church, *entry) {
+                return Err(internal());
+            }
+            let canonical = library
+                .resolve(&link.edition, &link.address)
+                .map_err(|_| internal())?;
+            if canonical.address != link.address || canonical.edition != link.edition {
+                return Err(internal());
+            }
+        }
+    }
+    Ok(())
+}
+struct CappedJson(zeroize::Zeroizing<Vec<u8>>);
+impl std::io::Write for CappedJson {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if buf.len() > crate::backup::MAX_PLAINTEXT.saturating_sub(self.0.len()) {
+            return Err(std::io::Error::other("Backup exceeds supported limit"));
+        }
+        self.0.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+fn encode_payload(p: &BackupPayload) -> R<zeroize::Zeroizing<Vec<u8>>> {
+    let mut writer = CappedJson(zeroize::Zeroizing::new(Vec::new()));
+    serde_json::to_writer(&mut writer, p).map_err(|_| internal())?;
+    Ok(writer.0)
+}
+fn check_snapshot_bounds(c: &Connection) -> R<()> {
+    // Bound logical input before loading JSON/auth maps. Session rows are not exported but are loaded for integrity validation.
+    let bytes: i64 = c
+        .query_row(
+            "SELECT length(CAST(state AS BLOB)) FROM church_state WHERE singleton=1 AND version=2",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|_| internal())?;
+    let auth:i64=c.query_row("SELECT COALESCE(sum(length(username)+length(account_id)+length(password_hash)+128),0) FROM accounts",[],|r|r.get(0)).map_err(|_|internal())?;
+    let sessions: i64 = c
+        .query_row(
+            "SELECT COALESCE(sum(length(digest)+length(account_id)+64),0) FROM sessions",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|_| internal())?;
+    let total = bytes
+        .checked_add(auth)
+        .and_then(|n| n.checked_add(sessions))
+        .ok_or_else(internal)?;
+    if total < 0 || usize::try_from(total).map_err(|_| internal())? > crate::backup::MAX_PLAINTEXT {
+        return Err(internal());
+    }
+    Ok(())
+}
+pub(super) fn backup_snapshot(path: &Path) -> R<zeroize::Zeroizing<Vec<u8>>> {
+    if !path.is_file() {
+        return Err(internal());
+    }
+    // Read-only, no SQLite initialization or migration. A deferred transaction yields a consistent logical snapshot.
+    let mut c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|_| internal())?;
+    c.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| internal())?;
+    c.execute_batch("PRAGMA foreign_keys=ON;")
+        .map_err(|_| internal())?;
+    if c.pragma_query_value(None, "foreign_keys", |r| r.get::<_, i64>(0))
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    let tx = c
+        .transaction_with_behavior(TransactionBehavior::Deferred)
+        .map_err(|_| internal())?;
+    if pragma_version(&tx)? != 2 {
+        return Err(internal());
+    }
+    valid_v2_schema(&tx)?;
+    check_snapshot_bounds(&tx)?;
+    integrity(&tx)?;
+    let mut state = load_state(&tx)?;
+    valid_backup_content(&state)?;
+    // Source is not modified; no bearer or session digest included in payload.
+    let accounts = std::mem::take(&mut state.accounts);
+    let payload = BackupPayload {
+        schema: 2,
+        accounts,
+        content: ContentState::from_store(state),
+    };
+    let out = encode_payload(&payload)?;
+    tx.commit().map_err(|_| internal())?;
+    Ok(out)
+}
+pub(super) fn validate_restore_payload(bytes: &[u8]) -> R<RestorePlan> {
+    if bytes.len() > crate::backup::MAX_PLAINTEXT {
+        return Err(internal());
+    }
+    let payload: BackupPayload = serde_json::from_slice(bytes).map_err(|_| internal())?;
+    if payload.schema != 2 {
+        return Err(internal());
+    }
+    // Only accept the format this version writes. Canonical roundtrip also detects ignored/duplicate nested fields.
+    if encode_payload(&payload)?.as_slice() != bytes {
+        return Err(internal());
+    }
+    let mut state = payload
+        .content
+        .into_store(payload.accounts, BTreeMap::new());
+    validate_auth(&state.accounts, &state.sessions)?;
+    valid_backup_content(&state)?;
+    // Preserve terminal history but disable ALL pending invitation capabilities, including those already used after backup.
+    state.directory.revoke_pending_for_restore();
+    Ok(RestorePlan(state))
+}
+pub(super) fn restore_to_staged_db(path: &Path, plan: RestorePlan) -> R<()> {
+    // Caller owns an exclusive, newly created empty staging file in trusted destination parent.
+    let mut c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|_| internal())?;
+    configure(&c)?;
+    let mode: String = c
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .map_err(|_| internal())?;
+    if mode != "delete" {
+        return Err(internal());
+    }
+    let tx = c
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| internal())?;
+    if pragma_version(&tx)? != 0 || !schema(&tx)?.is_empty() {
+        return Err(internal());
+    }
+    create_v2(&tx, plan.0)?;
+    if !load_state(&tx)?.sessions.is_empty() {
+        return Err(internal());
+    }
+    tx.commit().map_err(|_| internal())?;
+    integrity(&c)?;
+    c.close().map_err(|_| internal())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod backup_payload_tests {
+    use super::*;
+    #[test]
+    fn canonical_v2_payload_has_no_session_field_and_rejects_unknown() {
+        let payload = BackupPayload {
+            schema: 2,
+            accounts: BTreeMap::new(),
+            content: ContentState::default(),
+        };
+        let encoded = encode_payload(&payload).unwrap();
+        assert!(validate_restore_payload(&encoded).is_ok());
+        assert!(!std::str::from_utf8(&encoded)
+            .unwrap()
+            .contains("\"sessions\""));
+        let mut extra = encoded.to_vec();
+        extra.push(b' ');
+        assert!(validate_restore_payload(&extra).is_err());
+        let mut v: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
+        v["sessions"] = json!({});
+        assert!(validate_restore_payload(&serde_json::to_vec(&v).unwrap()).is_err());
+        let wrong = BackupPayload {
+            schema: 3,
+            accounts: BTreeMap::new(),
+            content: ContentState::default(),
+        };
+        assert!(validate_restore_payload(&encode_payload(&wrong).unwrap()).is_err());
+    }
+}

@@ -1,6 +1,7 @@
 #[path = "../../native-reader/desktop/src/bundled.rs"]
 mod bundled;
 mod auth_guard;
+mod backup;
 mod storage;
 use storage::{db_open,operator_open,transact};
 mod church;
@@ -721,9 +722,10 @@ async fn run() -> R<()> {
     if args.len() < 4 {
         return Err(Error(
             StatusCode::BAD_REQUEST,
-            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER",
+            "Usage: church-server serve DB PORT | bootstrap DB USER CHURCH | account-disable DB USER | account-enable DB USER | backup DB DEST --passphrase-stdin | restore BACKUP FRESH_DB --passphrase-stdin",
         ));
     }
+    if matches!(args[1].as_str(),"backup"|"restore") { return backup::run(&args); }
     let path = Path::new(&args[2]);
     if matches!(args[1].as_str(),"account-disable"|"account-enable") {
         if args.len()!=4 || !path.is_file() { return Err(bad()); }
