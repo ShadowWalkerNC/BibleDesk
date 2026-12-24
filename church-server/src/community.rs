@@ -100,6 +100,16 @@ fn country(s: Option<&str>) -> Result<Option<String>> {
     Ok(Some(s.to_ascii_uppercase()))
 }
 impl Community {
+    pub(crate) fn valid_backup(&self,dir:&Directory)->bool {
+        self.groups.iter().all(|((church,id),g)| id.0!=0 && dir.has_church_record(*church)
+            && name(&g.name,100).is_ok() && g.members.len()<=500
+            && g.members.iter().all(|a|dir.has_membership_record(*church,*a)))
+            && self.prayers.iter().all(|((church,id),p)| id.0!=0 && p.id==*id
+                && p.revision>0 && dir.has_membership_record(*church,p.author)
+                && name(&p.title,120).is_ok() && body(&p.body).is_ok()
+                && country(p.country.as_deref()).is_ok()
+                && match p.scope { Scope::Church=>true,Scope::Group(g)=>self.groups.contains_key(&(*church,g)) })
+    }
     pub fn create_group(
         &mut self,
         dir: &Directory,
