@@ -75,17 +75,27 @@ impl Workspace {
 
 impl Reader {
     fn margin_panel(&mut self, ui: &mut egui::Ui, w: f32) {
-        egui::Panel::right("margin")
-            .resizable(true)
-            .default_size(305.)
-            .size_range(220. ..=(w * 0.37).max(245.))
+        let available = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+        let width = available.width().min(w).max(1.);
+        // A narrow viewport needs a full-width study surface, not a dock that
+        // consumes most of the reading column. Separate panel IDs retain sizes.
+        let dock = if width < 740. {
+            let max_height = (available.height() * 0.55).max(120.);
+            egui::Panel::bottom("margin-bottom").resizable(true)
+                .default_size((available.height() * 0.42).clamp(120., max_height))
+                .size_range(120. ..=max_height)
+        } else {
+            egui::Panel::right("margin").resizable(true)
+                .default_size(305.).size_range(220. ..=(width * 0.37).max(245.))
+        };
+        dock
             .frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(30,39,51)}else{egui::Color32::from_rgb(255,253,247)}).inner_margin(16.))
             .show(ui, |ui| {
                 surface_style(ui,self.preferences.active.night);
                 ui.spacing_mut().item_spacing.y=5.;
                 ui.spacing_mut().button_padding=egui::vec2(8.,4.);
                 ui.spacing_mut().interact_size.y=25.;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Study panel").size(18.).strong());
                     if (!self.workspace.desk || self.workspace.drawer) && ui.button("Dismiss").on_hover_text("Close study panel").clicked(){self.workspace.drawer=false;}
                 });
@@ -608,7 +618,7 @@ impl Reader {
                     let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49,44,38) };
                     let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
                     ui.add_space(8.);
-                    ui.horizontal(|ui| {ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));});
+                    ui.horizontal_wrapped(|ui| {ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));});
                     ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(15.).color(ink));
                     ui.add_space(3.);
                     if simple_page {
@@ -789,11 +799,17 @@ impl Reader {
                 }
                 };
                 if !in_desk && !parallel {
-                    let available = ui.available_width();
+                    let available = ui.available_width().min(reader_viewport.width()).max(1.);
                     let width = (available - 28.).min(740.).max(1.);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x=0.;
                         ui.add_space(((available - width)/2.).max(0.));
-                        ui.allocate_ui_with_layout(egui::vec2(width,0.),egui::Layout::top_down(egui::Align::LEFT), |ui| { ui.set_width(width); render_body(ui); });
+                        ui.allocate_ui_with_layout(egui::vec2(width,0.),egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                            ui.set_max_width(width);
+                            ui.set_width(width);
+                            ui.set_clip_rect(ui.clip_rect().intersect(reader_clip));
+                            render_body(ui);
+                        });
                     });
                 } else { render_body(ui); }
             });
