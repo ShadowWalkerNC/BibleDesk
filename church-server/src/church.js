@@ -7,11 +7,13 @@ const canPublish=()=>['Owner','Publisher'].includes(role);
 const canManage=()=>['Owner','Admin'].includes(role);
 class ApiError extends Error{constructor(message,status){super(message);this.status=status}}
 class StaleRequest extends Error{}
+class SessionEnded extends Error{}
 async function call(action,fields={}){
     const current=epoch,token=session;
     const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{})},body:JSON.stringify({action,...fields})});
     if(current!==epoch||token!==session)throw new StaleRequest();
-    let out;try{out=await res.json()}catch{throw new ApiError('Check your request and try again.',res.status)}
+    let out;try{out=await res.json()}catch{if(current!==epoch||token!==session)throw new StaleRequest();throw new ApiError('Check your request and try again.',res.status)}
+    if(current!==epoch||token!==session)throw new StaleRequest();
     if(!res.ok)throw new ApiError(out.error||'Request not available.',res.status);
     return out;
 }
@@ -24,12 +26,12 @@ function resetInvite(){preview=null;el('invite').reset();el('accept').disabled=t
 function clearChurch(){
     epoch++;church='';role='';draftCursor=null;el('churchhome').hidden=true;el('heading').textContent='Your church, together.';el('role').textContent='';clearFeed();wipeArticle();resetDraft();el('draftlist').replaceChildren();el('draftempty').textContent='';el('moredrafts').hidden=true;el('publisher').hidden=true;el('manager').hidden=true;el('issued').textContent='';el('issue').reset();resetInvite();resetCommunity();
 }
-function signOut(){clearChurch();session='';churchCursor=null;el('auth').hidden=false;el('workspace').hidden=true;el('logout').hidden=true;el('connectpanel').hidden=true;el('changechurch').setAttribute('aria-expanded','false');el('memberships').replaceChildren();el('membershipstatus').textContent='';el('morechurches').hidden=true;el('connect').reset()}
+function signOut(){clearChurch();session='';churchCursor=null;el('login').reset();el('auth').hidden=false;el('workspace').hidden=true;el('logout').hidden=true;el('logout_all').hidden=true;el('connectpanel').hidden=true;el('changechurch').setAttribute('aria-expanded','false');el('memberships').replaceChildren();el('membershipstatus').textContent='';el('morechurches').hidden=true;el('connect').reset()}
 function showConnect(show){el('connectpanel').hidden=!show;el('changechurch').setAttribute('aria-expanded',String(show))}
 function button(label,fn){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.onclick=run(fn);return b}
 function membershipCard(m){const box=document.createElement('article');box.className='membership';const h=document.createElement('h3');h.textContent=m.name;const p=document.createElement('p');p.textContent=m.role;box.append(h,p,button(m.id===church?'Current church':'Open church',()=>openChurch(m.id)));return box}
 async function listChurches(append=false,auto=false){
-    const r=await call('my_churches',{after:append?churchCursor:null});
+    let r;try{r=await call('my_churches',{after:append?churchCursor:null})}catch(err){if(err instanceof StaleRequest)throw err;if(err instanceof ApiError&&err.status===404){signOut();throw new SessionEnded('Your session ended. Sign in again.')}throw err}
     if(!append)el('memberships').replaceChildren();
     for(const m of r.entries)el('memberships').append(membershipCard(m));
     churchCursor=r.next_after;el('morechurches').hidden=!churchCursor;
@@ -37,13 +39,33 @@ async function listChurches(append=false,auto=false){
     if(auto&&r.entries.length===1&&!r.next_after){await openChurch(r.entries[0].id);return}
     if(!church)showConnect(true);
 }
-async function unavailable(){clearChurch();showConnect(true);try{await listChurches()}catch(err){if(err instanceof StaleRequest)throw err;signOut();throw new Error('Your session may have ended. Sign in again.')};throw new Error('This church or item is unavailable. Check your membership or choose another church.')}
+function clearStaleMemberships(){churchCursor=null;el('memberships').replaceChildren();el('membershipstatus').textContent='';el('morechurches').hidden=true;el('connect').reset()}
+async function unavailable(){clearChurch();clearStaleMemberships();showConnect(true);try{await listChurches()}catch(err){if(err instanceof StaleRequest)throw err;if(err instanceof SessionEnded)throw err;throw new Error('Your church list could not be checked. You are still signed in locally. Use Change / join church or Refresh to retry.')}throw new Error('This church or item is unavailable. Check your membership or choose another church. Use Refresh or Change / join church to retry.')}
 async function scoped(action,fields={}){try{return await call(action,{church,...fields})}catch(err){if(err instanceof ApiError&&err.status===404)return unavailable();throw err}}
-el('login').onsubmit=run(async()=>{let r;try{r=await call('login',data(el('login')))}catch(err){if(err instanceof ApiError&&err.status===404)throw Error('Check your username and password.');throw err}session=r.token;epoch++;el('login').reset();el('auth').hidden=true;el('workspace').hidden=false;el('logout').hidden=false;showConnect(true);await listChurches(false,true);notice('Signed in.')});
+el('login').onsubmit=run(async()=>{let r;try{r=await call('login',data(el('login')))}catch(err){if(err instanceof ApiError&&err.status===404)throw Error('Check your username and password.');throw err}session=r.token;epoch++;el('login').reset();el('auth').hidden=true;el('workspace').hidden=false;el('logout').hidden=false;el('logout_all').hidden=false;showConnect(true);await listChurches(false,true);notice('Signed in.')});
 el('register').onclick=run(async()=>{if(!el('login').reportValidity())return;await call('register',data(el('login')));notice('Local account created. Sign in to continue.')});
-el('logout').onclick=run(async()=>{try{await call('logout')}finally{signOut()}notice('Signed out.')});
+let signOutBusy=false;
+async function requestSignOut(all){
+    if(signOutBusy||!session)return;
+    if(all&&!window.confirm('Sign out all devices? This includes this device and all other sessions. Unsaved edits will be lost. Continue?'))return;
+    signOutBusy=true;el('logout').disabled=true;el('logout_all').disabled=true;
+    const token=session;
+    try{
+        const r=await call(all?'logout_all':'logout');
+        if(token!==session)return;
+        if(!r||r.signed_out!==true)throw new Error('Sign-out response was not confirmed.');
+        signOut();notice(all?'Signed out of all devices.':'Signed out.');
+    }catch(err){
+        // A church change can invalidate the request epoch without changing the bearer.
+        // Keep no private UI for that bearer even when the result is uncertain.
+        if(token!==session)return;
+        signOut();notice(all?'Other devices may still be signed in. This device is signed out locally. Sign in again and retry if needed.':'This device is signed out locally. Server sign-out was not confirmed.',true);
+    }finally{signOutBusy=false;el('logout').disabled=false;el('logout_all').disabled=false}
+}
+el('logout').onclick=run(()=>requestSignOut(false));
+el('logout_all').onclick=run(()=>requestSignOut(true));
 async function openChurch(c){
-    let v;try{v=await call('church',{church:c})}catch(err){if(err instanceof ApiError&&(err.status===404||err.status===400))throw Error('Check the church ID and your membership or invitation.');throw err}
+    let v;try{v=await call('church',{church:c})}catch(err){if(err instanceof ApiError&&err.status===404)return unavailable();if(err instanceof ApiError&&err.status===400)throw Error('Check the church ID and your membership or invitation.');throw err}
     if(dirty&&!window.confirm('Discard the unsaved draft changes and open this church?'))return;
     clearChurch();church=v.id;role=v.role;el('churchhome').hidden=false;el('heading').textContent=v.name;el('role').textContent=role;el('publisher').hidden=!canPublish();el('manager').hidden=!canManage();
     el('inviterole').replaceChildren(...(role==='Owner'?['Member','Publisher','Admin']:['Member']).map(r=>new Option(r,r)));showConnect(false);await refresh();
@@ -112,8 +134,8 @@ async function loadDraft(id){
 }
 el('newdraft').onclick=run(async()=>{if(dirty&&!window.confirm('Discard unsaved draft changes?'))return;resetDraft();el('draft').elements.title.focus()});
 el('invite').oninput=()=>{preview=null;el('accept').disabled=true;el('preview').textContent=''};
-el('invite').onsubmit=run(async()=>{const f=data(el('invite'));let p;try{p=await call('preview_invite',f)}catch(err){if(err instanceof ApiError&&[400,404].includes(err.status))throw Error('Check the church ID, invitation code, and signed-in recipient account.');throw err}preview=f;el('preview').textContent='Invited role: '+p.role+'. Review before accepting.';el('accept').disabled=false});
-el('accept').onclick=run(async()=>{if(!preview)return;try{await call('redeem',{...preview,accepted:true})}catch(err){if(err instanceof ApiError&&err.status===404){resetInvite();throw Error('This invitation is unavailable. Check with your church.')}throw err}const c=preview.church;resetInvite();await openChurch(c)});
+el('invite').onsubmit=run(async()=>{const f=data(el('invite'));let p;try{p=await call('preview_invite',f)}catch(err){if(err instanceof ApiError&&err.status===404)return unavailable();if(err instanceof ApiError&&err.status===400)throw Error('Check the church ID, invitation code, and signed-in recipient account.');throw err}preview=f;el('preview').textContent='Invited role: '+p.role+'. Review before accepting.';el('accept').disabled=false});
+el('accept').onclick=run(async()=>{if(!preview)return;try{await call('redeem',{...preview,accepted:true})}catch(err){if(err instanceof ApiError&&err.status===404){resetInvite();return unavailable()}throw err}const c=preview.church;resetInvite();await openChurch(c)});
 el('draft').onsubmit=run(async()=>{
     const form=el('draft'),f=data(form),sermon=form.elements.kind.value==='Sermon';
     const at=sermon?eventSeconds(form.elements.scheduled_at.value):null;
@@ -137,11 +159,7 @@ function resetCommunity(){
 async function communityRequest(action,fields={}){
     try{return await call(action,{church,...fields})}
     catch(err){
-        if(err instanceof ApiError&&err.status===404){
-            try{await call('church',{church})}catch(e){if(e instanceof ApiError&&e.status===404)return unavailable();throw e}
-            el('groupslist').replaceChildren();el('prayerlist').replaceChildren();el('roster').replaceChildren();communityGroups=[];el('groupmembers').elements.group.replaceChildren();el('shareprayer').elements.audience.replaceChildren(new Option('Select visibility',''),new Option('All current church members','Church'));
-            throw Error('This group, member, or request is unavailable. Check current membership or refresh the community.');
-        }
+        if(err instanceof ApiError&&err.status===404)return unavailable();
         throw err;
     }
 }
