@@ -17,3 +17,6 @@ Baseline: draft PR #9 at `7accf0d613d33393e292fa4a20731b574bc8b1f2`. Evidence: r
 Render at 1280×720, 900×594, and a narrow supported window; verify all essential controls and verse text within visual bounds, both themes, search/jump/back, word inspector, library editions and Prayer Atlas. Repeat after resizing. Compare original and revised visuals with disposable data.
 
 An isolated compact-toolbar candidate compiled offline. A subsequent combined source test run reported a first-launch layout assertion mismatch (expected prior wide menu count, compact menu now present), to be reconciled against actual functional acceptance. No live v22 pass is claimed here. No production changes.
+
+## Independent focused recheck
+The existing combined candidate test executable was rerun for `first_launch_layout_and_shortcuts` with a single test thread, waiting for process completion. It exited 101: 0 passed / 1 failed, 43 filtered, 12.24 seconds. The viewport expectations observed 10 named controls rather than the 14 expected by the former layout. This confirms the test mismatch reproducibly; it does not prove the four menu items are inaccessible in a real window. Require a visible compact-menu interaction test with all intended commands reachable before changing or approving the expectation.
