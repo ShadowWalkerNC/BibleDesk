@@ -22,7 +22,7 @@ struct ContentState {
     #[serde(with = "crate::map_pairs")]
     references: BTreeMap<(ChurchId, ContentId), VerseLink>,
 }
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LegacyStore {
     #[serde(deserialize_with = "unique_map")]
@@ -61,6 +61,16 @@ where
     d.deserialize_map(Unique(PhantomData))
 }
 impl LegacyStore {
+    fn from_store(s: Store) -> Self {
+        Self {
+            accounts: s.accounts,
+            sessions: s.sessions,
+            directory: s.directory,
+            publications: s.publications,
+            community: s.community,
+            references: s.references,
+        }
+    }
     fn into_store(self) -> Store {
         Store {
             accounts: self.accounts,
@@ -670,7 +680,8 @@ mod tests {
     }
 }
 
-// B2: logical v2 backups only. No private reader data and no session capability.
+// B2: explicit logical v1/v2 backup kinds. No private reader data and no session capability.
+use crate::backup::BackupKind;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BackupPayload {
@@ -679,7 +690,10 @@ struct BackupPayload {
     accounts: BTreeMap<String, Account>,
     content: ContentState,
 }
-pub(super) struct RestorePlan(Store);
+pub(super) struct RestorePlan {
+    kind: BackupKind,
+    state: Store,
+}
 
 fn valid_backup_content(s: &Store) -> R<()> {
     let ids = s
@@ -753,7 +767,54 @@ fn check_snapshot_bounds(c: &Connection) -> R<()> {
     }
     Ok(())
 }
-pub(super) fn backup_snapshot(path: &Path) -> R<zeroize::Zeroizing<Vec<u8>>> {
+fn load_legacy_for_backup(c: &Connection) -> R<Store> {
+    if pragma_version(c)? != 0 || !schema_matches(&schema(c)?, &[("church_state", V1_TABLE)]) {
+        return Err(internal());
+    }
+    // Bound the single v1 JSON row before reading it.
+    let bytes: i64 = c
+        .query_row(
+            "SELECT length(CAST(state AS BLOB)) FROM church_state WHERE singleton=1 AND version=1",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|_| internal())?;
+    if usize::try_from(bytes).map_err(|_| internal())? > crate::backup::MAX_PLAINTEXT {
+        return Err(internal());
+    }
+    integrity(c)?;
+    let payload: LegacyStore =
+        serde_json::from_str(&read_singleton(c, 1)?).map_err(|_| internal())?;
+    let state = payload.into_store();
+    validate_auth(&state.accounts, &state.sessions)?;
+    Ok(state)
+}
+fn create_legacy_restored(tx: &Transaction, state: Store) -> R<()> {
+    if !state.sessions.is_empty() || pragma_version(tx)? != 0 || !schema(tx)?.is_empty() {
+        return Err(internal());
+    }
+    validate_auth(&state.accounts, &state.sessions)?;
+    let payload = LegacyStore::from_store(state);
+    let mut writer = CappedJson(zeroize::Zeroizing::new(Vec::new()));
+    serde_json::to_writer(&mut writer, &payload).map_err(|_| internal())?;
+    let text = std::str::from_utf8(&writer.0).map_err(|_| internal())?;
+    // Exact historical DDL and row shape for the legacy executable; user_version remains 0.
+    tx.execute_batch(&format!("{V1_TABLE};"))
+        .map_err(|_| internal())?;
+    if tx
+        .execute("INSERT INTO church_state VALUES(1,1,?1)", [text])
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    let restored = load_legacy_for_backup(tx)?;
+    if !restored.sessions.is_empty() {
+        return Err(internal());
+    }
+    Ok(())
+}
+pub(super) fn backup_snapshot(path: &Path, kind: BackupKind) -> R<zeroize::Zeroizing<Vec<u8>>> {
     if !path.is_file() {
         return Err(internal());
     }
@@ -773,18 +834,23 @@ pub(super) fn backup_snapshot(path: &Path) -> R<zeroize::Zeroizing<Vec<u8>>> {
     let tx = c
         .transaction_with_behavior(TransactionBehavior::Deferred)
         .map_err(|_| internal())?;
-    if pragma_version(&tx)? != 2 {
-        return Err(internal());
-    }
-    valid_v2_schema(&tx)?;
-    check_snapshot_bounds(&tx)?;
-    integrity(&tx)?;
-    let mut state = load_state(&tx)?;
+    let mut state = match kind {
+        BackupKind::Legacy => load_legacy_for_backup(&tx)?,
+        BackupKind::Normalized => {
+            if pragma_version(&tx)? != 2 {
+                return Err(internal());
+            }
+            valid_v2_schema(&tx)?;
+            check_snapshot_bounds(&tx)?;
+            integrity(&tx)?;
+            load_state(&tx)?
+        }
+    };
     valid_backup_content(&state)?;
     // Source is not modified; no bearer or session digest included in payload.
     let accounts = std::mem::take(&mut state.accounts);
     let payload = BackupPayload {
-        schema: 2,
+        schema: kind.schema(),
         accounts,
         content: ContentState::from_store(state),
     };
@@ -792,12 +858,12 @@ pub(super) fn backup_snapshot(path: &Path) -> R<zeroize::Zeroizing<Vec<u8>>> {
     tx.commit().map_err(|_| internal())?;
     Ok(out)
 }
-pub(super) fn validate_restore_payload(bytes: &[u8]) -> R<RestorePlan> {
+pub(super) fn validate_restore_payload(bytes: &[u8], kind: BackupKind) -> R<RestorePlan> {
     if bytes.len() > crate::backup::MAX_PLAINTEXT {
         return Err(internal());
     }
     let payload: BackupPayload = serde_json::from_slice(bytes).map_err(|_| internal())?;
-    if payload.schema != 2 {
+    if payload.schema != kind.schema() {
         return Err(internal());
     }
     // Only accept the format this version writes. Canonical roundtrip also detects ignored/duplicate nested fields.
@@ -811,7 +877,7 @@ pub(super) fn validate_restore_payload(bytes: &[u8]) -> R<RestorePlan> {
     valid_backup_content(&state)?;
     // Preserve terminal history but disable ALL pending invitation capabilities, including those already used after backup.
     state.directory.revoke_pending_for_restore();
-    Ok(RestorePlan(state))
+    Ok(RestorePlan { kind, state })
 }
 pub(super) fn restore_to_staged_db(path: &Path, plan: RestorePlan) -> R<()> {
     // Caller owns an exclusive, newly created empty staging file in trusted destination parent.
@@ -830,9 +896,14 @@ pub(super) fn restore_to_staged_db(path: &Path, plan: RestorePlan) -> R<()> {
     if pragma_version(&tx)? != 0 || !schema(&tx)?.is_empty() {
         return Err(internal());
     }
-    create_v2(&tx, plan.0)?;
-    if !load_state(&tx)?.sessions.is_empty() {
-        return Err(internal());
+    match plan.kind {
+        BackupKind::Legacy => create_legacy_restored(&tx, plan.state)?,
+        BackupKind::Normalized => {
+            create_v2(&tx, plan.state)?;
+            if !load_state(&tx)?.sessions.is_empty() {
+                return Err(internal());
+            }
+        }
     }
     tx.commit().map_err(|_| internal())?;
     integrity(&c)?;
@@ -851,21 +922,65 @@ mod backup_payload_tests {
             content: ContentState::default(),
         };
         let encoded = encode_payload(&payload).unwrap();
-        assert!(validate_restore_payload(&encoded).is_ok());
+        assert!(validate_restore_payload(&encoded, BackupKind::Normalized).is_ok());
         assert!(!std::str::from_utf8(&encoded)
             .unwrap()
             .contains("\"sessions\""));
         let mut extra = encoded.to_vec();
         extra.push(b' ');
-        assert!(validate_restore_payload(&extra).is_err());
+        assert!(validate_restore_payload(&extra, BackupKind::Normalized).is_err());
         let mut v: serde_json::Value = serde_json::from_slice(&encoded).unwrap();
         v["sessions"] = json!({});
-        assert!(validate_restore_payload(&serde_json::to_vec(&v).unwrap()).is_err());
+        assert!(
+            validate_restore_payload(&serde_json::to_vec(&v).unwrap(), BackupKind::Normalized)
+                .is_err()
+        );
         let wrong = BackupPayload {
             schema: 3,
             accounts: BTreeMap::new(),
             content: ContentState::default(),
         };
-        assert!(validate_restore_payload(&encode_payload(&wrong).unwrap()).is_err());
+        assert!(
+            validate_restore_payload(&encode_payload(&wrong).unwrap(), BackupKind::Normalized)
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod legacy_backup_payload_tests {
+    use super::*;
+    #[test]
+    fn legacy_payload_requires_kind1_and_restores_exact_fresh_v1() {
+        let payload = BackupPayload {
+            schema: 1,
+            accounts: BTreeMap::new(),
+            content: ContentState::default(),
+        };
+        let bytes = encode_payload(&payload).unwrap();
+        assert!(validate_restore_payload(&bytes, BackupKind::Normalized).is_err());
+        let plan = validate_restore_payload(&bytes, BackupKind::Legacy).unwrap();
+        let mut c = Connection::open_in_memory().unwrap();
+        configure(&c).unwrap();
+        let tx = c
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        create_legacy_restored(&tx, plan.state).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(pragma_version(&c).unwrap(), 0);
+        assert!(schema_matches(
+            &schema(&c).unwrap(),
+            &[("church_state", V1_TABLE)]
+        ));
+        let state = load_legacy_for_backup(&c).unwrap();
+        assert!(state.accounts.is_empty() && state.sessions.is_empty());
+        let v2 = BackupPayload {
+            schema: 2,
+            accounts: BTreeMap::new(),
+            content: ContentState::default(),
+        };
+        assert!(
+            validate_restore_payload(&encode_payload(&v2).unwrap(), BackupKind::Legacy).is_err()
+        );
     }
 }

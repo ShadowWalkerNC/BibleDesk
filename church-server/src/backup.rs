@@ -10,7 +10,16 @@ use zeroize::Zeroizing;
 
 pub(super) const MAX_PLAINTEXT: usize = 64 * 1024 * 1024;
 const MAGIC: &[u8; 8] = b"BDCHBK01";
-const KIND: u8 = 2;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum BackupKind {
+    Legacy = 1,
+    Normalized = 2,
+}
+impl BackupKind {
+    pub(super) fn schema(self) -> u8 {
+        self as u8
+    }
+}
 const HEADER_LEN: usize = 61;
 const TAG_LEN: usize = 16;
 const MAX_CIPHERTEXT: usize = MAX_PLAINTEXT + TAG_LEN;
@@ -54,20 +63,24 @@ fn read_passphrase() -> R<Zeroizing<Vec<u8>>> {
         .map_err(|_| failure())?;
     parse_passphrase(bytes)
 }
-fn header(salt: &[u8; 32], nonce: &[u8; 12], len: usize) -> R<[u8; HEADER_LEN]> {
+fn header(kind: BackupKind, salt: &[u8; 32], nonce: &[u8; 12], len: usize) -> R<[u8; HEADER_LEN]> {
     if !(TAG_LEN..=MAX_CIPHERTEXT).contains(&len) {
         return Err(failure());
     }
     let mut h = [0; HEADER_LEN];
     h[..8].copy_from_slice(MAGIC);
-    h[8] = KIND;
+    h[8] = kind.schema();
     h[9..41].copy_from_slice(salt);
     h[41..53].copy_from_slice(nonce);
     h[53..61].copy_from_slice(&(len as u64).to_be_bytes());
     Ok(h)
 }
-fn parse_header(h: &[u8; HEADER_LEN], file_len: u64) -> R<([u8; 32], [u8; 12], usize)> {
-    if &h[..8] != MAGIC || h[8] != KIND || file_len > MAX_FILE {
+fn parse_header(
+    kind: BackupKind,
+    h: &[u8; HEADER_LEN],
+    file_len: u64,
+) -> R<([u8; 32], [u8; 12], usize)> {
+    if &h[..8] != MAGIC || h[8] != kind.schema() || file_len > MAX_FILE {
         return Err(failure());
     }
     let len = u64::from_be_bytes(h[53..61].try_into().map_err(|_| failure())?);
@@ -90,6 +103,7 @@ fn key(pass: &[u8], salt: &[u8; 32]) -> R<LessSafeKey> {
     Ok(LessSafeKey::new(unbound))
 }
 fn encrypt(
+    kind: BackupKind,
     mut payload: Zeroizing<Vec<u8>>,
     pass: &[u8],
 ) -> R<([u8; HEADER_LEN], Zeroizing<Vec<u8>>)> {
@@ -101,6 +115,7 @@ fn encrypt(
     OsRng.try_fill_bytes(&mut salt).map_err(|_| failure())?;
     OsRng.try_fill_bytes(&mut nonce).map_err(|_| failure())?;
     let h = header(
+        kind,
         &salt,
         &nonce,
         payload.len().checked_add(TAG_LEN).ok_or_else(failure)?,
@@ -114,13 +129,18 @@ fn encrypt(
     .map_err(|_| failure())?;
     Ok((h, payload))
 }
-fn decrypt_reader(mut input: impl Read, file_len: u64, pass: &[u8]) -> R<Zeroizing<Vec<u8>>> {
+fn decrypt_reader(
+    kind: BackupKind,
+    mut input: impl Read,
+    file_len: u64,
+    pass: &[u8],
+) -> R<Zeroizing<Vec<u8>>> {
     if file_len < (HEADER_LEN + TAG_LEN) as u64 || file_len > MAX_FILE {
         return Err(failure());
     }
     let mut h = [0; HEADER_LEN];
     input.read_exact(&mut h).map_err(|_| failure())?;
-    let (salt, nonce, len) = parse_header(&h, file_len)?;
+    let (salt, nonce, len) = parse_header(kind, &h, file_len)?;
     let mut payload = Zeroizing::new(vec![0u8; len]);
     input.read_exact(&mut payload[..]).map_err(|_| failure())?;
     // Refuse truncation and trailing bytes even when the input file changes after metadata read.
@@ -140,13 +160,17 @@ fn decrypt_reader(mut input: impl Read, file_len: u64, pass: &[u8]) -> R<Zeroizi
     payload.truncate(size);
     Ok(payload)
 }
-fn decrypt_file(path: &Path, pass: &[u8]) -> R<Zeroizing<Vec<u8>>> {
+fn decrypt_file(kind: BackupKind, path: &Path, pass: &[u8]) -> R<Zeroizing<Vec<u8>>> {
+    // Reject special files before opening; recheck the opened handle as well.
+    if !path.is_file() {
+        return Err(failure());
+    }
     let f = File::open(path).map_err(|_| failure())?;
     let meta = f.metadata().map_err(|_| failure())?;
     if !meta.is_file() {
         return Err(failure());
     }
-    decrypt_reader(f, meta.len(), pass)
+    decrypt_reader(kind, f, meta.len(), pass)
 }
 fn require_absent(path: &Path) -> R<()> {
     if path.file_name().is_none() {
@@ -172,6 +196,8 @@ impl Stage {
             return Err(failure());
         }
         // Same trusted destination parent/volume. Private mode on Unix; Windows inherits parent ACL.
+        #[allow(unused_mut)]
+        // Unix sets private directory mode; Windows inherits the trusted parent ACL.
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -244,10 +270,10 @@ impl Drop for Stage {
         }
     }
 }
-fn backup_file(source: &Path, dest: &Path, pass: &[u8]) -> R<()> {
+fn backup_file(kind: BackupKind, source: &Path, dest: &Path, pass: &[u8]) -> R<()> {
     require_absent(dest)?;
-    let snapshot = storage::backup_snapshot(source).map_err(|_| failure())?;
-    let (h, body) = encrypt(snapshot, pass)?;
+    let snapshot = storage::backup_snapshot(source, kind).map_err(|_| failure())?;
+    let (h, body) = encrypt(kind, snapshot, pass)?;
     let stage = Stage::create(dest)?;
     let mut file = stage.create_file()?;
     file.write_all(&h)
@@ -257,11 +283,11 @@ fn backup_file(source: &Path, dest: &Path, pass: &[u8]) -> R<()> {
     drop(file);
     stage.publish(dest)
 }
-fn restore_file(source: &Path, dest: &Path, pass: &[u8]) -> R<()> {
+fn restore_file(kind: BackupKind, source: &Path, dest: &Path, pass: &[u8]) -> R<()> {
     require_absent(dest)?;
-    let plaintext = decrypt_file(source, pass)?;
+    let plaintext = decrypt_file(kind, source, pass)?;
     // Authenticate and validate fully before creating even a staging file.
-    let plan = storage::validate_restore_payload(&plaintext).map_err(|_| failure())?;
+    let plan = storage::validate_restore_payload(&plaintext, kind).map_err(|_| failure())?;
     drop(plaintext);
     let stage = Stage::create(dest)?;
     drop(stage.create_file()?);
@@ -284,12 +310,20 @@ pub(super) fn run(args: &[String]) -> R<()> {
     let pass = read_passphrase()?;
     match args[1].as_str() {
         "backup" => {
-            backup_file(source, dest, &pass)?;
+            backup_file(BackupKind::Normalized, source, dest, &pass)?;
             println!("Encrypted Church backup created.");
         }
         "restore" => {
-            restore_file(source, dest, &pass)?;
+            restore_file(BackupKind::Normalized, source, dest, &pass)?;
             println!("Fresh Church recovery database created. Sign in again.");
+        }
+        "backup-legacy" => {
+            backup_file(BackupKind::Legacy, source, dest, &pass)?;
+            println!("Encrypted legacy Church backup created.");
+        }
+        "restore-legacy" => {
+            restore_file(BackupKind::Legacy, source, dest, &pass)?;
+            println!("Fresh legacy Church recovery database created. Sign in again.");
         }
         _ => return Err(failure()),
     }
@@ -318,19 +352,59 @@ mod tests {
     }
     #[test]
     fn bounded_authenticated_header_shape() {
-        let h = header(&[1; 32], &[2; 12], TAG_LEN + 10).unwrap();
+        let h = header(BackupKind::Normalized, &[1; 32], &[2; 12], TAG_LEN + 10).unwrap();
         assert_eq!(
-            parse_header(&h, (HEADER_LEN + TAG_LEN + 10) as u64).unwrap(),
+            parse_header(
+                BackupKind::Normalized,
+                &h,
+                (HEADER_LEN + TAG_LEN + 10) as u64
+            )
+            .unwrap(),
             ([1; 32], [2; 12], 26)
         );
-        assert!(parse_header(&h, (HEADER_LEN + TAG_LEN + 11) as u64).is_err());
-        assert!(parse_header(&h, MAX_FILE + 1).is_err());
+        assert!(parse_header(
+            BackupKind::Normalized,
+            &h,
+            (HEADER_LEN + TAG_LEN + 11) as u64
+        )
+        .is_err());
+        assert!(parse_header(BackupKind::Normalized, &h, MAX_FILE + 1).is_err());
         let mut invalid = h;
         invalid[8] = 3;
-        assert!(parse_header(&invalid, (HEADER_LEN + TAG_LEN + 10) as u64).is_err());
+        assert!(parse_header(
+            BackupKind::Normalized,
+            &invalid,
+            (HEADER_LEN + TAG_LEN + 10) as u64
+        )
+        .is_err());
         invalid = h;
         invalid[53..].copy_from_slice(&u64::MAX.to_be_bytes());
-        assert!(parse_header(&invalid, MAX_FILE).is_err());
-        assert!(header(&[1; 32], &[2; 12], MAX_CIPHERTEXT + 1).is_err());
+        assert!(parse_header(BackupKind::Normalized, &invalid, MAX_FILE).is_err());
+        assert!(header(
+            BackupKind::Normalized,
+            &[1; 32],
+            &[2; 12],
+            MAX_CIPHERTEXT + 1
+        )
+        .is_err());
+    }
+}
+
+#[cfg(test)]
+mod legacy_kind_tests {
+    use super::*;
+    #[test]
+    fn header_kinds_are_explicit_and_cross_kind_refused() {
+        let v1 = header(BackupKind::Legacy, &[1; 32], &[2; 12], TAG_LEN + 12).unwrap();
+        let v2 = header(BackupKind::Normalized, &[1; 32], &[2; 12], TAG_LEN + 12).unwrap();
+        assert_eq!(&v2[..8], b"BDCHBK01");
+        assert_eq!(v1[8], 1);
+        assert_eq!(v2[8], 2);
+        assert_eq!(&v1[9..], &v2[9..]);
+        let size = (HEADER_LEN + TAG_LEN + 12) as u64;
+        assert!(parse_header(BackupKind::Legacy, &v1, size).is_ok());
+        assert!(parse_header(BackupKind::Normalized, &v2, size).is_ok());
+        assert!(parse_header(BackupKind::Legacy, &v2, size).is_err());
+        assert!(parse_header(BackupKind::Normalized, &v1, size).is_err());
     }
 }
