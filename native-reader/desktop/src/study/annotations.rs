@@ -86,7 +86,7 @@ impl Palette {
         style.color = color;
         self.store(j, id, style)
     }
-    fn save(&mut self, j: &Path, p: &Passage) -> io::Result<()> {
+    fn save(&mut self, j: &Path, p: &Passage, legacy_mark: bool) -> io::Result<bool> {
         if self.anchor.as_ref() != Some(&key(p)) {
             return Err(io::Error::other("Verse changed. Reopen annotations."));
         }
@@ -107,14 +107,20 @@ impl Palette {
         if tags.len() > 12 {
             return Err(io::Error::other("Use up to 12 tags."));
         }
-        self.store(
-            j,
-            key(p),
-            Style {
-                color: self.color,
-                tags,
-            },
-        )
+        let id = key(p);
+        let empty = self.color.is_none() && tags.is_empty();
+        let existed = self.items.get(&id).map_or(legacy_mark, |s| s.color.is_some() || !s.tags.is_empty());
+        if empty && !existed {
+            return Err(io::Error::other("Choose a color or add a tag before saving."));
+        }
+        // An empty existing style is a deliberate tombstone for a legacy highlight.
+        // Keep the original store semantics so a cleared legacy mark cannot reappear.
+        self.store(j, id, Style { color: self.color, tags })?;
+        if !empty {
+            self.filter.clear();
+            self.shade = None;
+        }
+        Ok(!empty)
     }
 }
 impl Study {
@@ -161,8 +167,9 @@ impl Reader {
         if !self.study.palette.visible {
             return false;
         }
-        let a = &mut self.study.palette;
         let p = &self.current;
+        let legacy_mark = self.study.marks.contains(&key(p));
+        let a = &mut self.study.palette;
         ui.horizontal_wrapped(|ui| {
             if ui.button("Back to notes").clicked() {
                 a.visible = false;
@@ -184,8 +191,9 @@ impl Reader {
                 ui.selectable_value(&mut a.color, Some(i), *name);
             }
             if ui.button("Save annotation").clicked() {
-                a.notice = match a.save(&self.journal, p) {
-                    Ok(()) => "Annotation saved".into(),
+                a.notice = match a.save(&self.journal, p, legacy_mark) {
+                    Ok(true) => "Annotation saved; filters reset.".into(),
+                    Ok(false) => "Annotation cleared.".into(),
                     Err(e) => e.to_string(),
                 };
             }
@@ -194,7 +202,7 @@ impl Reader {
             ui.label(&a.notice);
         }
         ui.separator();
-        ui.strong("Saved annotations");
+        ui.strong("Saved highlights and tags");
         ui.small(
             "Open the matching edition to visit unavailable verses. Save changes before leaving.",
         );
@@ -204,6 +212,7 @@ impl Reader {
                     .hint_text("Tag, edition or verse")
                     .desired_width(160.),
             );
+            if ui.button("Reset filters").clicked() { a.filter.clear(); a.shade = None; }
             ui.selectable_value(&mut a.shade, None, "All colors");
             for (i, name) in preferences::COLORS.iter().enumerate() {
                 ui.selectable_value(&mut a.shade, Some(i), format!("Only {name}"));
@@ -211,6 +220,7 @@ impl Reader {
         });
         let q = a.filter.trim().to_lowercase();
         let mut jump = None;
+        let mut clear_id = None;
         egui::ScrollArea::vertical()
             .id_salt("annotations")
             .show(ui, |ui| {
@@ -248,14 +258,33 @@ impl Reader {
                     let dest = Passage::new(&id.1, id.2, id.3, &id.0)
                         .ok()
                         .filter(|v| self.catalog.lookup(v).is_some());
-                    if ui.add_enabled(dest.is_some(), Button::new(label)).clicked() {
-                        jump = dest;
-                    }
+                    ui.push_id(id, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.add_enabled(dest.is_some(), Button::new(label)).clicked() {
+                                jump = dest;
+                            }
+                            if ui.button("Clear annotation").clicked() {
+                                clear_id = Some(id.clone());
+                            }
+                        });
+                    });
                 }
                 if !found {
-                    ui.label("No matching annotations.");
+                    ui.label("No matching highlights or tags. Bookmarks and notes are in Saved passages.");
                 }
             });
+        if let Some(id) = clear_id {
+            a.notice = match a.store(&self.journal, id.clone(), Style::default()) {
+                Ok(()) => {
+                    if a.anchor.as_ref() == Some(&id) {
+                        a.color = None;
+                        a.tags.clear();
+                    }
+                    "Annotation cleared.".into()
+                }
+                Err(e) => e.to_string(),
+            };
+        }
         if let Some(dest) = jump {
             self.navigate(dest);
             if self.error.is_none() {
@@ -265,5 +294,32 @@ impl Reader {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    #[test]
+    fn empty_annotation_does_not_report_visible_save_and_clear_masks_legacy() {
+        let dir = std::env::temp_dir().join(format!("bibledesk-annotation-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let j = dir.join("journal");
+        let p = Passage::new("Genesis",1,1,"ASV").unwrap();
+        let mut a = Palette::open(&j);
+        a.anchor = Some(key(&p));
+        assert!(a.save(&j,&p,false).is_err());
+        assert!(!j.with_extension("state.annotations.json").exists());
+        a.tags = "test-only".into();
+        a.filter = "unrelated".into();
+        a.shade = Some(1);
+        assert!(a.save(&j,&p,false).unwrap());
+        assert!(a.filter.is_empty() && a.shade.is_none());
+        let mut reopened = Palette::open(&j);
+        assert_eq!(reopened.items.get(&key(&p)).unwrap().tags, vec!["test-only".to_string()]);
+        reopened.anchor = Some(key(&p));
+        assert!(!reopened.save(&j,&p,true).unwrap());
+        let cleared = Palette::open(&j);
+        assert!(cleared.items.get(&key(&p)).is_some_and(|style| style.color.is_none() && style.tags.is_empty()));
     }
 }
