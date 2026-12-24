@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod backup;
+mod church_client;
 mod bundled;
 mod documents;
 mod library;
@@ -20,6 +21,7 @@ struct Reader {
     backup_path: String,
     backup_requested: bool,
     documents: documents::Editor,
+    church: church_client::Church,
     atlas: prayer::Atlas,
     preferences: preferences::Preferences,
     modules: modules::Modules,
@@ -68,6 +70,7 @@ impl Reader {
             backup_path: String::new(),
             backup_requested: false,
             documents: Default::default(),
+            church: Default::default(),
             atlas: Default::default(),
             modules: modules::Modules::open(&journal, &catalog, &current.edition),
             font_size: 20.,
@@ -251,12 +254,14 @@ impl Reader {
         else if self.library.visible { "Library" }
         else if self.atlas.visible { "Prayer Atlas" }
         else if self.documents.visible { "Documents" }
+        else if self.church.visible { "Church" }
         else { "Read" }
     }
     fn nav_locked(&self) -> bool {
         self.study.palette.visible || self.study.nav_dirty(&self.current)
         || (self.atlas.visible && self.atlas.dirty())
         || (self.documents.visible && self.documents.dirty())
+        || (self.church.visible && self.church.dirty())
         || self.preferences.draft.as_ref().is_some_and(|d| d != &self.preferences.active)
     }
     fn change_destination(&mut self, name: &str) {
@@ -267,6 +272,7 @@ impl Reader {
         self.library.visible = false;
         self.atlas.visible = false;
         self.documents.visible = false;
+        self.church.visible = false;
         self.workspace.focus = false;
         match name {
             "Read" => { self.workspace.drawer = false; self.workspace.reveal(); }
@@ -275,6 +281,7 @@ impl Reader {
             "Library" => self.library.visible = true,
             "Settings" => self.preferences.begin(),
             "Documents" => self.documents.open(&self.journal),
+            "Church" => self.church.open(),
             _ => {}
         }
     }
@@ -294,12 +301,12 @@ impl Reader {
                 ui.label(RichText::new("BibleDesk").size(24.).strong().color(light));
                 ui.label(RichText::new("LOCAL STUDY").size(12.).strong().color(gold));
                 ui.add_space(18.);
-                for name in ["Read","Notebook","Prayer Atlas","Church preview","Library","Settings","Documents"] {
+                for name in ["Read","Notebook","Prayer Atlas","Church","Library","Settings","Documents"] {
                     let selected = active == name;
                     let button=Button::new(RichText::new(name).size(15.).color(if selected {gold} else {light}))
                         .fill(if selected {egui::Color32::from_rgb(46,67,89)} else {navy})
                         .min_size(egui::vec2(ui.available_width(),38.));
-                    let response=ui.add_enabled(name!="Church preview" && (!locked || selected),button);
+                    let response=ui.add_enabled(!locked || selected,button);
                     if locked && !selected { response.clone().on_hover_text("Save or discard changes before switching pages."); }
                     if response.clicked(){next=Some(name);}
                 }
@@ -329,6 +336,25 @@ impl Reader {
                     if self.settings_panel(ui) || self.tags_panel(ui) || self.study_panel(ui) || self.library_panel(ui) {return;}
                     if self.atlas.panel(ui,&self.current,&self.catalog){
                         if let Some(target)=self.atlas.take_jump(){self.atlas=prayer::Atlas::default();self.navigate(target);}
+                        return;
+                    }
+                    if self.church.visible {
+                        self.church.panel(ui);
+                        if let Some((edition, address))=self.church.take_jump(){
+                            let target=workspace::edition(&edition).and_then(|c|bibledesk_native_reader::reference::resolve(&c,&address).map_err(io::Error::other));
+                            match target {
+                                Ok(p)=>{
+                                    if self.current.edition==edition {self.church.visible=false;self.navigate(p);}
+                                    else {
+                                        match Self::load(self.journal.clone(),edition) {
+                                            Ok(reader)=>{if let Err(e)=self.select(reader){self.error=Some(e.to_string());}else{self.church.visible=false;self.navigate(p);}}
+                                            Err(e)=>self.error=Some(e.to_string()),
+                                        }
+                                    }
+                                }
+                                Err(e)=>self.error=Some(e.to_string()),
+                            }
+                        }
                         return;
                     }
                     self.documents_panel(ui);
@@ -362,7 +388,7 @@ impl Reader {
                     });
                     ui.menu_button("Study",|ui|{
                         if ui.add_enabled(self.destination()=="Read",Button::new("Toggle study panel")).clicked(){self.workspace.drawer=!self.workspace.drawer;ui.close();}
-                        for (name,dest) in [("Open Notebook","Notebook"),("Open Prayer Atlas","Prayer Atlas"),("Study documents","Documents")]{
+                        for (name,dest) in [("Open Notebook","Notebook"),("Open Prayer Atlas","Prayer Atlas"),("Study documents","Documents"),("Open Church","Church")]{
                             if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){destination=Some(dest);ui.close();}
                         }
                     });
@@ -395,10 +421,10 @@ impl Reader {
             let page=self.destination()!="Read";
             self.workspace.nav_rail=ui.available_rect_before_wrap().intersect(ui.clip_rect()).width()>=1080. && (page || (!self.workspace.focus && !self.workspace.desk));
             if self.workspace.nav_rail {self.primary_navigation(ui);}
-            else if page {
+            else {
                 let active=self.destination();
                 ui.menu_button(format!("Navigate: {active}"),|ui|{
-                    for name in ["Read","Notebook","Prayer Atlas","Library","Settings","Documents"]{
+                    for name in ["Read","Notebook","Prayer Atlas","Church","Library","Settings","Documents"]{
                         if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){self.change_destination(name);ui.close();}
                     }
                 });
@@ -1424,3 +1450,4 @@ fn compact_word_drawer_keeps_header_and_reading_in_separate_regions() {
         out.drop_without_applying_deltas();
     }
 }
+

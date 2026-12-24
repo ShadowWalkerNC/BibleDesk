@@ -249,6 +249,7 @@ impl Reader {
         }
         reader.font_size = self.font_size;
         reader.files = self.files;
+        reader.church = std::mem::take(&mut self.church);
         *self = reader;
         Ok(())
     }
@@ -665,3 +666,4 @@ fn edition_switch_preserves_canonical_reference() {
     let reopened = Reader::load(journal, "WEB".into()).unwrap();
     assert_eq!(reopened.current, reader.current);
 }
+
