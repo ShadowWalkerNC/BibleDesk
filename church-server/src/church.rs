@@ -137,6 +137,9 @@ pub struct Directory {
     invites: BTreeMap<InviteDigest, Invite>,
 }
 impl Directory {
+    pub(crate) fn church_ids(&self) -> std::collections::BTreeSet<ChurchId> {
+        self.churches.keys().copied().collect()
+    }
     // Backup/recovery checks historical memberships without requiring them active.
     pub(crate) fn has_church_record(&self, id: ChurchId) -> bool { self.churches.contains_key(&id) }
     pub(crate) fn has_membership_record(&self, church: ChurchId, account: AccountId) -> bool {
