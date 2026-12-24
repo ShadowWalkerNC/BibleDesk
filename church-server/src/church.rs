@@ -200,6 +200,28 @@ impl Directory {
             .and_then(|c| c.role(actor.id))
             .ok_or(Denied::Unavailable)
     }
+    /// Discover only current memberships of this verified account. The cursor never
+    /// exposes a nonmember church, even when a caller supplies a guessed identifier.
+    pub fn memberships(
+        &self,
+        actor: &VerifiedAccount,
+        after: Option<ChurchId>,
+        limit: usize,
+    ) -> Result<(Vec<ChurchView>, Option<ChurchId>)> {
+        if limit == 0 || limit > 100 {
+            return Err(Denied::Invalid);
+        }
+        let lower = after.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded);
+        let mut entries: Vec<_> = self.churches.range((lower, std::ops::Bound::Unbounded))
+            .filter_map(|(id, church)| church.role(actor.id).map(|role| ChurchView {
+                id: *id, name: church.name.clone(), role: Some(role),
+            }))
+            .take(limit + 1).collect();
+        let has_more = entries.len() > limit;
+        if has_more { entries.pop(); }
+        let next = has_more.then(|| entries.last().expect("nonzero limit").id);
+        Ok((entries, next))
+    }
     pub fn can_publish(&self, actor: &VerifiedAccount, id: ChurchId) -> bool {
         matches!(self.role(actor, id), Ok(Role::Owner | Role::Publisher))
     }

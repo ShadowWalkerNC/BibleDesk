@@ -204,6 +204,24 @@ impl Publications {
         limit: usize,
     ) -> Result<Page> {
         require_member(dir, actor, church)?;
+        self.list_by_status(church, after, limit, Status::Published)
+    }
+
+    /// Draft discovery uses the same current role gate as preview and edit.
+    /// Owner/publisher may see authorized church drafts, never another church.
+    pub fn list_drafts(
+        &self,
+        dir: &Directory,
+        actor: &VerifiedAccount,
+        church: ChurchId,
+        after: Option<ContentId>,
+        limit: usize,
+    ) -> Result<Page> {
+        require_publish(dir, actor, church)?;
+        self.list_by_status(church, after, limit, Status::Draft)
+    }
+
+    fn list_by_status(&self, church: ChurchId, after: Option<ContentId>, limit: usize, status: Status) -> Result<Page> {
         if limit == 0 || limit > 100 {
             return Err(ContentError::Invalid);
         }
@@ -215,7 +233,7 @@ impl Publications {
         let mut entries: Vec<Summary> = self
             .entries
             .range((lower, upper))
-            .filter(|(_, v)| v.status == Status::Published)
+            .filter(|(_, v)| v.status == status)
             .take(limit + 1)
             .map(|(_, v)| Summary {
                 id: v.id,
