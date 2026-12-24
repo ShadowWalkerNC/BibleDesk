@@ -215,7 +215,7 @@ impl Atlas {
             }
         });
         ui.add_space(6.);
-        if ui.available_width() >= 650. {
+        if ui.available_width().min(ui.clip_rect().width()) >= 900. {
             ui.columns(2,|cols| {
                 surface_card(&cols[0]).show(&mut cols[0],|ui| {ui.set_min_width((ui.available_width()-32.).max(0.));self.map_panel(ui);});
                 self.request_list(&mut cols[1]);
