@@ -1,0 +1,671 @@
+//! B1a: local account/session normalization, not whole-tenant storage or encryption.
+use super::*;
+use rusqlite::{params, Transaction, TransactionBehavior};
+use serde::de::{MapAccess, Visitor};
+use std::{fmt, marker::PhantomData};
+
+const V1_TABLE: &str = "CREATE TABLE church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=1), state TEXT NOT NULL)";
+const V2_TABLE: &str = "CREATE TABLE church_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER NOT NULL CHECK(version=2), state TEXT NOT NULL) STRICT";
+const ACCOUNT_TABLE: &str = "CREATE TABLE accounts (username TEXT PRIMARY KEY NOT NULL CHECK(length(username) BETWEEN 3 AND 60 AND username NOT GLOB '*[^a-z0-9._-]*'), account_id TEXT NOT NULL UNIQUE CHECK(length(account_id)=32 AND account_id NOT GLOB '*[^0-9a-f]*' AND account_id!='00000000000000000000000000000000'), password_hash TEXT NOT NULL CHECK(length(password_hash)>0), disabled INTEGER NOT NULL CHECK(disabled IN (0,1))) STRICT";
+const SESSION_TABLE: &str = "CREATE TABLE sessions (digest TEXT PRIMARY KEY NOT NULL CHECK(length(digest)=64 AND digest NOT GLOB '*[^0-9a-f]*'), account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE RESTRICT, expires_at INTEGER NOT NULL CHECK(expires_at>=0)) STRICT";
+const SESSION_INDEX: &str =
+    "CREATE INDEX sessions_account_expiry ON sessions(account_id,expires_at)";
+const LEGACY_TRIGGER: &str = "CREATE TRIGGER church_state_no_legacy_insert BEFORE INSERT ON church_state BEGIN SELECT RAISE(ABORT,'Unsupported database version'); END";
+const NO_DELETE_TRIGGER: &str = "CREATE TRIGGER church_state_no_delete BEFORE DELETE ON church_state BEGIN SELECT RAISE(ABORT,'Unsupported database operation'); END";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContentState {
+    directory: Directory,
+    publications: Publications,
+    community: Community,
+    #[serde(with = "crate::map_pairs")]
+    references: BTreeMap<(ChurchId, ContentId), VerseLink>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyStore {
+    #[serde(deserialize_with = "unique_map")]
+    accounts: BTreeMap<String, Account>,
+    #[serde(deserialize_with = "unique_map")]
+    sessions: BTreeMap<String, Session>,
+    directory: Directory,
+    publications: Publications,
+    #[serde(default)]
+    community: Community,
+    #[serde(default, with = "crate::map_pairs")]
+    references: BTreeMap<(ChurchId, ContentId), VerseLink>,
+}
+// Preserve typed u128 IDs; avoid intermediate JSON Value/f64 conversions. Reject duplicate raw auth keys.
+fn unique_map<'de, D, V>(d: D) -> Result<BTreeMap<String, V>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    V: Deserialize<'de>,
+{
+    struct Unique<V>(PhantomData<V>);
+    impl<'de, V: Deserialize<'de>> Visitor<'de> for Unique<V> {
+        type Value = BTreeMap<String, V>;
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("unique authentication records")
+        }
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
+            let mut out = BTreeMap::new();
+            while let Some((key, value)) = map.next_entry::<String, V>()? {
+                if out.insert(key, value).is_some() {
+                    return Err(serde::de::Error::custom("Duplicate authentication record"));
+                }
+            }
+            Ok(out)
+        }
+    }
+    d.deserialize_map(Unique(PhantomData))
+}
+impl LegacyStore {
+    fn into_store(self) -> Store {
+        Store {
+            accounts: self.accounts,
+            sessions: self.sessions,
+            directory: self.directory,
+            publications: self.publications,
+            community: self.community,
+            references: self.references,
+        }
+    }
+}
+impl ContentState {
+    fn from_store(s: Store) -> Self {
+        Self {
+            directory: s.directory,
+            publications: s.publications,
+            community: s.community,
+            references: s.references,
+        }
+    }
+    fn into_store(
+        self,
+        accounts: BTreeMap<String, Account>,
+        sessions: BTreeMap<String, Session>,
+    ) -> Store {
+        Store {
+            accounts,
+            sessions,
+            directory: self.directory,
+            publications: self.publications,
+            community: self.community,
+            references: self.references,
+        }
+    }
+}
+fn canonical_hex(s: &str, n: usize) -> bool {
+    s.len() == n
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn validate_account(name: &str, a: &Account) -> R<()> {
+    if username(name).map_err(|_| internal())? != name || a.id.0 == 0 {
+        return Err(internal());
+    }
+    let hash = PasswordHash::new(&a.hash).map_err(|_| internal())?;
+    if hash.algorithm.as_str() != "scrypt" || hash.salt.is_none() || hash.version.is_some() {
+        return Err(internal());
+    }
+    // v1 used the pinned crate's default scrypt cost. Corrupt PHC parameters must not amplify KDF work.
+    let recommended = scrypt::Params::default();
+    let parsed = scrypt::Params::try_from(&hash).map_err(|_| internal())?;
+    if parsed.log_n() != recommended.log_n()
+        || parsed.r() != recommended.r()
+        || parsed.p() != recommended.p()
+        || !hash
+            .hash
+            .as_ref()
+            .is_some_and(|h| h.len() == scrypt::Params::RECOMMENDED_LEN)
+    {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn validate_auth(
+    accounts: &BTreeMap<String, Account>,
+    sessions: &BTreeMap<String, Session>,
+) -> R<()> {
+    let mut ids = std::collections::BTreeSet::new();
+    for (name, a) in accounts {
+        validate_account(name, a)?;
+        if !ids.insert(a.id.0) {
+            return Err(internal());
+        }
+    }
+    for (digest, s) in sessions {
+        if !canonical_hex(digest, 64)
+            || !ids.contains(&s.account.0)
+            || i64::try_from(s.expiry).is_err()
+        {
+            return Err(internal());
+        }
+    }
+    Ok(())
+}
+fn decode_id(s: &str) -> R<AccountId> {
+    if !canonical_hex(s, 32) {
+        return Err(internal());
+    }
+    let value = id(s).map_err(|_| internal())?;
+    if value == 0 {
+        return Err(internal());
+    }
+    Ok(AccountId(value))
+}
+fn schema(c: &Connection) -> R<BTreeMap<String, String>> {
+    let mut query = c
+        .prepare("SELECT name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name")
+        .map_err(|_| internal())?;
+    let rows = query
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|_| internal())?;
+    let mut found = BTreeMap::new();
+    for row in rows {
+        let (name, sql) = row.map_err(|_| internal())?;
+        found.insert(name, sql);
+    }
+    Ok(found)
+}
+fn normalize_sql(s: &str) -> String {
+    s.trim_end_matches(';')
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+fn schema_matches(actual: &BTreeMap<String, String>, expected: &[(&str, &str)]) -> bool {
+    actual.len() == expected.len()
+        && expected.iter().all(|(name, sql)| {
+            actual
+                .get(*name)
+                .is_some_and(|v| normalize_sql(v) == normalize_sql(sql))
+        })
+}
+fn valid_v2_schema(c: &Connection) -> R<()> {
+    let expected = [
+        ("church_state", V2_TABLE),
+        ("accounts", ACCOUNT_TABLE),
+        ("sessions", SESSION_TABLE),
+        ("sessions_account_expiry", SESSION_INDEX),
+        ("church_state_no_legacy_insert", LEGACY_TRIGGER),
+        ("church_state_no_delete", NO_DELETE_TRIGGER),
+    ];
+    if !schema_matches(&schema(c)?, &expected) {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn pragma_version(c: &Connection) -> R<i64> {
+    c.pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(|_| internal())
+}
+fn configure(c: &Connection) -> R<()> {
+    c.busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| internal())?;
+    c.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")
+        .map_err(|_| internal())?;
+    if c.pragma_query_value(None, "foreign_keys", |r| r.get::<_, i64>(0))
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn integrity(c: &Connection) -> R<()> {
+    let result: String = c
+        .query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))
+        .map_err(|_| internal())?;
+    if result != "ok" {
+        return Err(internal());
+    }
+    let mut query = c
+        .prepare("PRAGMA foreign_key_check")
+        .map_err(|_| internal())?;
+    let mut rows = query.query([]).map_err(|_| internal())?;
+    if rows.next().map_err(|_| internal())?.is_some() {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn read_singleton(c: &Connection, version: i64) -> R<String> {
+    if c.query_row("SELECT count(*) FROM church_state", [], |r| {
+        r.get::<_, i64>(0)
+    })
+    .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    c.query_row(
+        "SELECT state FROM church_state WHERE singleton=1 AND version=?1",
+        [version],
+        |r| r.get(0),
+    )
+    .map_err(|_| internal())
+}
+fn insert_account(tx: &Transaction, name: &str, a: &Account) -> R<()> {
+    if tx
+        .execute(
+            "INSERT INTO accounts(username,account_id,password_hash,disabled) VALUES(?1,?2,?3,?4)",
+            params![name, show(a.id.0), a.hash, a.disabled],
+        )
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn insert_session(tx: &Transaction, digest: &str, s: &Session) -> R<()> {
+    let expiry = i64::try_from(s.expiry).map_err(|_| internal())?;
+    if tx
+        .execute(
+            "INSERT INTO sessions(digest,account_id,expires_at) VALUES(?1,?2,?3)",
+            params![digest, show(s.account.0), expiry],
+        )
+        .map_err(|_| internal())?
+        != 1
+    {
+        return Err(internal());
+    }
+    Ok(())
+}
+fn create_v2(tx: &Transaction, state: Store) -> R<()> {
+    validate_auth(&state.accounts, &state.sessions)?;
+    tx.execute_batch(&format!(
+        "{V2_TABLE}; {ACCOUNT_TABLE}; {SESSION_TABLE}; {SESSION_INDEX};"
+    ))
+    .map_err(|_| internal())?;
+    for (name, a) in &state.accounts {
+        insert_account(tx, name, a)?;
+    }
+    for (digest, s) in &state.sessions {
+        insert_session(tx, digest, s)?;
+    }
+    let content =
+        serde_json::to_string(&ContentState::from_store(state)).map_err(|_| internal())?;
+    tx.execute("INSERT INTO church_state VALUES(1,2,?1)", [content])
+        .map_err(|_| internal())?;
+    // Install the explicit RAISE trigger after the sole insert. It overrides old INSERT OR IGNORE.
+    tx.execute_batch(&format!("{LEGACY_TRIGGER}; {NO_DELETE_TRIGGER};"))
+        .map_err(|_| internal())?;
+    tx.pragma_update(None, "user_version", 2i64)
+        .map_err(|_| internal())?;
+    valid_v2_schema(tx)?;
+    integrity(tx)?;
+    let _ = load_state(tx)?;
+    Ok(())
+}
+fn migrate_or_validate(tx: &Transaction, allow_migrate: bool) -> R<()> {
+    match pragma_version(tx)? {
+        2 => {
+            valid_v2_schema(tx)?;
+            integrity(tx)?;
+            let _ = load_state(tx)?;
+            Ok(())
+        }
+        0 if allow_migrate => {
+            let actual = schema(tx)?;
+            if actual.is_empty() {
+                return create_v2(tx, Store::default());
+            }
+            if !schema_matches(&actual, &[("church_state", V1_TABLE)]) {
+                return Err(internal());
+            }
+            integrity(tx)?;
+            let body = read_singleton(tx, 1)?;
+            let state: LegacyStore = serde_json::from_str(&body).map_err(|_| internal())?;
+            let state = state.into_store();
+            validate_auth(&state.accounts, &state.sessions)?;
+            tx.execute_batch("DROP TABLE church_state;")
+                .map_err(|_| internal())?;
+            create_v2(tx, state)
+        }
+        _ => Err(internal()),
+    }
+}
+// Open/read version+schema before any migration. Operator path cannot create or migrate.
+pub(super) fn db_open(path: &Path) -> R<Connection> {
+    let c = Connection::open(path).map_err(|_| internal())?;
+    prepare(c, true)
+}
+pub(super) fn operator_open(path: &Path) -> R<Connection> {
+    if !path.is_file() {
+        return Err(bad());
+    }
+    let c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|_| internal())?;
+    prepare(c, false)
+}
+fn prepare(mut c: Connection, allow_migrate: bool) -> R<Connection> {
+    configure(&c)?;
+    let tx = c
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| internal())?;
+    migrate_or_validate(&tx, allow_migrate)?;
+    tx.commit().map_err(|_| internal())?;
+    Ok(c)
+}
+fn load_state(c: &Connection) -> R<Store> {
+    let content: ContentState =
+        serde_json::from_str(&read_singleton(c, 2)?).map_err(|_| internal())?;
+    let mut accounts = BTreeMap::new();
+    {
+        let mut q = c
+            .prepare("SELECT username,account_id,password_hash,disabled FROM accounts")
+            .map_err(|_| internal())?;
+        let rows = q
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|_| internal())?;
+        for row in rows {
+            let (name, aid, hash, disabled) = row.map_err(|_| internal())?;
+            if !matches!(disabled, 0 | 1) {
+                return Err(internal());
+            }
+            if accounts
+                .insert(
+                    name,
+                    Account {
+                        id: decode_id(&aid)?,
+                        hash,
+                        disabled: disabled == 1,
+                    },
+                )
+                .is_some()
+            {
+                return Err(internal());
+            }
+        }
+    }
+    let mut sessions = BTreeMap::new();
+    {
+        let mut q = c
+            .prepare("SELECT digest,account_id,expires_at FROM sessions")
+            .map_err(|_| internal())?;
+        let rows = q
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|_| internal())?;
+        for row in rows {
+            let (digest, aid, expiry) = row.map_err(|_| internal())?;
+            let expiry = u64::try_from(expiry).map_err(|_| internal())?;
+            if sessions
+                .insert(
+                    digest,
+                    Session {
+                        account: decode_id(&aid)?,
+                        expiry,
+                    },
+                )
+                .is_some()
+            {
+                return Err(internal());
+            }
+        }
+    }
+    validate_auth(&accounts, &sessions)?;
+    Ok(content.into_store(accounts, sessions))
+}
+fn write_diff(
+    tx: &Transaction,
+    before: &(BTreeMap<String, Account>, BTreeMap<String, Session>),
+    after: &Store,
+) -> R<()> {
+    validate_auth(&after.accounts, &after.sessions)?;
+    for (name, a) in &before.0 {
+        let next = after.accounts.get(name).ok_or_else(internal)?; // No account deletion or ID reassignment in B1a.
+        if a.id != next.id {
+            return Err(internal());
+        }
+        if a!=next && tx.execute("UPDATE accounts SET password_hash=?1,disabled=?2 WHERE username=?3 AND account_id=?4",
+            params![next.hash,next.disabled,name,show(a.id.0)]).map_err(|_|internal())?!=1{return Err(internal());}
+    }
+    for (name, a) in &after.accounts {
+        if !before.0.contains_key(name) {
+            insert_account(tx, name, a)?;
+        }
+    }
+    for (digest, s) in &before.1 {
+        match after.sessions.get(digest) {
+            Some(next) if next != s => return Err(internal()), // Digest bindings are immutable.
+            Some(_) => {}
+            None => {
+                if tx
+                    .execute("DELETE FROM sessions WHERE digest=?1", [digest])
+                    .map_err(|_| internal())?
+                    != 1
+                {
+                    return Err(internal());
+                }
+            }
+        }
+    }
+    for (digest, s) in &after.sessions {
+        if !before.1.contains_key(digest) {
+            insert_session(tx, digest, s)?;
+        }
+    }
+    Ok(())
+}
+pub(super) fn transact<T>(c: &mut Connection, run: impl FnOnce(&mut Store) -> R<T>) -> R<T> {
+    let tx = c
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| internal())?;
+    if pragma_version(&tx)? != 2 {
+        return Err(internal());
+    }
+    let mut state = load_state(&tx)?;
+    let before = (state.accounts.clone(), state.sessions.clone());
+    let out = run(&mut state)?;
+    write_diff(&tx, &before, &state)?;
+    let content =
+        serde_json::to_string(&ContentState::from_store(state)).map_err(|_| internal())?;
+    if content != read_singleton(&tx, 2)? {
+        if tx
+            .execute(
+                "UPDATE church_state SET state=?1 WHERE singleton=1 AND version=2",
+                [content],
+            )
+            .map_err(|_| internal())?
+            != 1
+        {
+            return Err(internal());
+        }
+    }
+    tx.commit().map_err(|_| internal())?;
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const PHC: &str =
+        "$scrypt$ln=17,r=8,p=1$c29tZXNhbHQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    fn v1(body: &str) -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        configure(&c).unwrap();
+        c.execute_batch(&format!("{V1_TABLE};")).unwrap();
+        c.execute("INSERT INTO church_state VALUES(1,1,?1)", [body])
+            .unwrap();
+        c
+    }
+    fn fixture(auth: &str) -> String {
+        let content = serde_json::to_string(&ContentState::default()).unwrap();
+        format!("{{{auth},{}", content.strip_prefix('{').unwrap())
+    }
+    fn valid_fixture() -> String {
+        fixture(&format!(
+            r#""accounts":{{"alpha":{{"id":{},"hash":"{PHC}"}},"beta":{{"id":2,"hash":"{PHC}","disabled":true}}}},"sessions":{{"{}":{{"account":{},"expiry":400}}}}"#,
+            u128::MAX,
+            "a".repeat(64),
+            u128::MAX
+        ))
+    }
+    #[test]
+    fn legacy_typed_u128_roundtrip_and_marker() {
+        let mut c = v1(&valid_fixture());
+        {
+            let tx = c
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            migrate_or_validate(&tx, true).unwrap();
+            tx.commit().unwrap();
+        }
+        let s = load_state(&c).unwrap();
+        assert_eq!(s.accounts["alpha"].id.0, u128::MAX);
+        assert!(!s.accounts["alpha"].disabled);
+        assert!(s.accounts["beta"].disabled);
+        assert_eq!(s.sessions[&"a".repeat(64)].account.0, u128::MAX);
+        assert_eq!(pragma_version(&c).unwrap(), 2);
+        let body = read_singleton(&c, 2).unwrap();
+        assert!(
+            !body.contains("\"accounts\"") && !body.contains("\"sessions\"") && !body.contains(PHC)
+        );
+        assert!(c
+            .execute("INSERT OR IGNORE INTO church_state VALUES(1,1,'{}')", [])
+            .is_err());
+        assert!(read_singleton(&c, 1).is_err());
+        valid_v2_schema(&c).unwrap();
+    }
+    #[test]
+    fn migration_rollback_after_ddl_and_insert() {
+        let body = valid_fixture();
+        let mut c = v1(&body);
+        {
+            let tx = c
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            migrate_or_validate(&tx, true).unwrap();
+            assert_eq!(pragma_version(&tx).unwrap(), 2);
+            // Simulate interruption before commit: the entire DDL/data/version transaction rolls back.
+        }
+        assert_eq!(pragma_version(&c).unwrap(), 0);
+        assert_eq!(read_singleton(&c, 1).unwrap(), body);
+        assert!(schema_matches(
+            &schema(&c).unwrap(),
+            &[("church_state", V1_TABLE)]
+        ));
+    }
+    #[test]
+    fn duplicate_and_invalid_legacy_auth_refused_without_changing_v1() {
+        let row = format!(r#"{{"id":1,"hash":"{PHC}"}}"#);
+        let d = "b".repeat(64);
+        let cases = [
+            format!(r#""accounts":{{"alpha":{row},"alpha":{row}}},"sessions":{{}}"#),
+            format!(r#""accounts":{{"alpha":{row},"ALPHA":{row}}},"sessions":{{}}"#),
+            format!(r#""accounts":{{"alpha":{row},"beta":{row}}},"sessions":{{}}"#),
+            format!(
+                r#""accounts":{{"alpha":{row}}},"sessions":{{"{d}":{{"account":1,"expiry":1}},"{d}":{{"account":1,"expiry":1}}}}"#
+            ),
+            format!(
+                r#""accounts":{{"alpha":{row}}},"sessions":{{"{d}":{{"account":99,"expiry":1}}}}"#
+            ),
+            format!(
+                r#""accounts":{{"alpha":{row}}},"sessions":{{"{d}":{{"account":1,"expiry":{}}}}}"#,
+                u64::MAX
+            ),
+            format!(
+                r#""accounts":{{"alpha":{row}}},"sessions":{{"bad":{{"account":1,"expiry":1}}}}"#
+            ),
+            r#""accounts":{"alpha":{"id":1,"hash":"bad"}},"sessions":{}"#.into(),
+            format!(
+                r#""accounts":{{"alpha":{{"id":1,"hash":"{}"}}}},"sessions":{{}}"#,
+                PHC.replace("ln=17", "ln=16")
+            ),
+        ];
+        for content in cases {
+            let body = fixture(&content);
+            let mut c = v1(&body);
+            {
+                let tx = c
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .unwrap();
+                assert!(migrate_or_validate(&tx, true).is_err());
+            }
+            assert_eq!(pragma_version(&c).unwrap(), 0);
+            assert_eq!(read_singleton(&c, 1).unwrap(), body);
+            assert_eq!(schema(&c).unwrap().len(), 1);
+        }
+    }
+    #[test]
+    fn v2_fk_and_mutation_rollback() {
+        let mut c = v1(&valid_fixture());
+        {
+            let tx = c
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            migrate_or_validate(&tx, true).unwrap();
+            tx.commit().unwrap();
+        }
+        let digest = "c".repeat(64);
+        assert!(c
+            .execute(
+                "INSERT INTO sessions VALUES(?1,?2,?3)",
+                params![digest, show(999), 10]
+            )
+            .is_err());
+        assert!(c
+            .execute(
+                "UPDATE accounts SET account_id=?1 WHERE username='beta'",
+                [show(u128::MAX)]
+            )
+            .is_err());
+        assert!(c
+            .execute("UPDATE accounts SET disabled=2 WHERE username='beta'", [])
+            .is_err());
+        assert!(c.execute("UPDATE sessions SET expires_at=-1", []).is_err());
+        let err = transact::<()>(&mut c, |s| {
+            s.accounts.get_mut("alpha").unwrap().disabled = true;
+            s.sessions.clear();
+            Err(bad())
+        });
+        assert!(err.is_err());
+        let s = load_state(&c).unwrap();
+        assert!(!s.accounts["alpha"].disabled);
+        assert_eq!(s.sessions.len(), 1);
+        transact(&mut c, |s| {
+            s.accounts.get_mut("alpha").unwrap().disabled = true;
+            s.sessions.clear();
+            Ok(())
+        })
+        .unwrap();
+        let s = load_state(&c).unwrap();
+        assert!(s.accounts["alpha"].disabled);
+        assert!(s.sessions.is_empty());
+        integrity(&c).unwrap();
+    }
+    #[test]
+    fn future_unknown_schema_and_operator_v1_fail_closed() {
+        let mut c = v1(&valid_fixture());
+        {
+            let tx = c
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            assert!(migrate_or_validate(&tx, false).is_err());
+        }
+        c.pragma_update(None, "user_version", 42i64).unwrap();
+        {
+            let tx = c
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            assert!(migrate_or_validate(&tx, true).is_err());
+        }
+        assert_eq!(pragma_version(&c).unwrap(), 42);
+        assert_eq!(schema(&c).unwrap().len(), 1);
+    }
+}
