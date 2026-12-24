@@ -16,7 +16,7 @@ use bibledesk_native_reader::{catalog::Catalog, reference};
 use church::{
     AccountId, ChurchId, Directory, InviteDigest, Role, VerifiedAccount, VerifiedChurchOwner,
 };
-use church_content::{ContentError, ContentId, Kind, Publications};
+use church_content::{ContentError, ContentId, Kind, Publications, ScheduleEdit, FeedCategory};
 use rand::{rngs::OsRng, RngCore};
 use rusqlite::{Connection, TransactionBehavior};
 use scrypt::{
@@ -192,7 +192,7 @@ fn pass(s: &str) -> R<()> {
     if !(12..=128).contains(&s.len()) {
         Err(Error(
             StatusCode::BAD_REQUEST,
-            "Use 12–128 characters for the password.",
+            "Use 12Ã¢â‚¬â€œ128 characters for the password.",
         ))
     } else {
         Ok(())
@@ -247,15 +247,15 @@ fn actor(s: &Store, h: &HeaderMap, now: u64) -> R<VerifiedAccount> {
         .ok_or_else(denied)?;
     VerifiedAccount::from_verified_session(session.account).map_err(Into::into)
 }
-fn entry(s: &Store, library: &BibleLibrary, e: church_content::Entry) -> R<Value> {
+fn entry(s: &Store, library: &BibleLibrary, e: church_content::Entry,include_schedule:bool) -> R<Value> {
     let link = s
         .references
         .get(&(e.church, e.id))
         .map(|v| library.read(v))
         .transpose()?;
-    Ok(
-        json!({"church":show(e.church.0),"id":show(e.id.0),"kind":e.kind,"title":e.title,"body":e.body,"revision":e.revision,"status":e.status,"verse":link}),
-    )
+    let mut result=json!({"church":show(e.church.0),"id":show(e.id.0),"kind":e.kind,"title":e.title,"body":e.body,"revision":e.revision,"status":e.status,"verse":link});
+    if include_schedule{result["scheduled_at"]=json!(e.scheduled_at);}
+    Ok(result)
 }
 #[derive(Deserialize)]
 enum Visibility { Church, Group }
@@ -292,7 +292,7 @@ enum Request {
     EditSharedPrayer { church:String, id:String, revision:u64, title:String, body:String, country:Option<String>, status:PrayerStatus },
     ArchiveSharedPrayer { church:String, id:String, revision:u64, archived:bool },
     MyChurches { after: Option<String> },
-    Drafts { church: String, after: Option<String> },
+    Drafts { church: String, after: Option<String>, include_schedule:Option<bool> },
     Church {
         church: String,
     },
@@ -330,10 +330,12 @@ enum Request {
         body: String,
         edition: Option<String>,
         verse: Option<String>,
+        scheduled_at: Option<i64>,
     },
     PreviewDraft {
         church: String,
         id: String,
+        include_schedule:Option<bool>,
     },
     Edit {
         church: String,
@@ -341,6 +343,7 @@ enum Request {
         revision: u64,
         title: String,
         body: String,
+        schedule: Option<ScheduleEdit>,
     },
     Publish {
         church: String,
@@ -351,13 +354,20 @@ enum Request {
     Feed {
         church: String,
     },
+    ScheduledFeed { church:String, category:Option<FeedCategory>, offset:Option<usize>, limit:Option<usize>, as_of_utc:Option<i64> },
     Read {
         church: String,
         id: String,
+        include_schedule:Option<bool>,
     },
 }
-fn page_json(page:church_content::Page)->Value {
-    json!({"entries":page.entries.into_iter().map(|e|json!({"id":show(e.id.0),"kind":e.kind,"title":e.title,"revision":e.revision})).collect::<Vec<_>>(),"next_after":page.next_after.map(|x|show(x.0))})
+fn summary_json(e:church_content::Summary,include_schedule:bool)->Value{
+    let mut item=json!({"id":show(e.id.0),"kind":e.kind,"title":e.title,"revision":e.revision});
+    if include_schedule{item["scheduled_at"]=json!(e.scheduled_at);}
+    item
+}
+fn page_json(page:church_content::Page,include_schedule:bool)->Value {
+    json!({"entries":page.entries.into_iter().map(|e|summary_json(e,include_schedule)).collect::<Vec<_>>(),"next_after":page.next_after.map(|x|show(x.0))})
 }
 fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now: u64) -> R<Value> {
     match r {
@@ -463,10 +473,10 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                     let (entries, next) = s.directory.memberships(&a, after, 100)?;
                     Ok(json!({"entries":entries.into_iter().map(|v|json!({"id":show(v.id.0),"name":v.name,"role":v.role})).collect::<Vec<_>>(),"next_after":next.map(|v|show(v.0))}))
                 }
-                Request::Drafts { church, after } => {
+                Request::Drafts { church, after,include_schedule } => {
                     let after=after.as_deref().map(id).transpose()?.map(ContentId);
                     let page=s.publications.list_drafts(&s.directory,&a,ChurchId(id(&church)?),after,100)?;
-                    Ok(page_json(page))
+                    Ok(page_json(page,include_schedule.unwrap_or(false)))
                 }
                 Request::Church { church } => {
                     let c=ChurchId(id(&church)?);
@@ -563,12 +573,13 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                     body,
                     edition,
                     verse,
+                    scheduled_at,
                 } => {
                     let c = ChurchId(id(&church)?);
                     let d = ContentId(new_id());
                     let rev =
                         s.publications
-                            .create_draft(&s.directory, &a, c, d, kind, &title, &body)?;
+                            .create_scheduled_draft(&s.directory, &a, c, d, kind, &title, &body,scheduled_at)?;
                     if let Some(v) = verse.filter(|x| !x.trim().is_empty()) {
                         let ed = edition.as_deref().ok_or_else(bad)?;
                         let link = library.resolve(ed, &v)?;
@@ -576,7 +587,7 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                     }
                     Ok(json!({"id":show(d.0),"revision":rev}))
                 }
-                Request::PreviewDraft { church, id: d } => entry(
+                Request::PreviewDraft { church, id: d,include_schedule } => entry(
                     s,
                     library,
                     s.publications.preview(
@@ -585,6 +596,7 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                         ChurchId(id(&church)?),
                         ContentId(id(&d)?),
                     )?,
+                    include_schedule.unwrap_or(false),
                 ),
                 Request::Edit {
                     church,
@@ -592,8 +604,9 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                     revision,
                     title,
                     body,
+                    schedule,
                 } => Ok(
-                    json!({"revision":s.publications.edit_draft(&s.directory,&a,ChurchId(id(&church)?),ContentId(id(&d)?),revision,&title,&body)?}),
+                    json!({"revision":s.publications.edit_scheduled_draft(&s.directory,&a,ChurchId(id(&church)?),ContentId(id(&d)?),revision,&title,&body,schedule.unwrap_or(ScheduleEdit::Preserve))?}),
                 ),
                 Request::Publish {
                     church,
@@ -603,6 +616,22 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                 } => Ok(
                     json!({"revision":s.publications.set_published(&s.directory,&a,ChurchId(id(&church)?),ContentId(id(&d)?),revision,published)?}),
                 ),
+                Request::ScheduledFeed { church,category,offset,limit,as_of_utc }=>{
+                    let now=i64::try_from(now).map_err(|_|internal())?;
+                    let c=ChurchId(id(&church)?);let offset=offset.unwrap_or(0);let limit=limit.unwrap_or(50);
+                    let reference=as_of_utc.unwrap_or(now);
+                    if reference>now||reference<now.saturating_sub(3600)||category.is_none()&&(offset!=0||as_of_utc.is_some()){
+                        return Err(Error(StatusCode::BAD_REQUEST,"Refresh the sermon feed before loading more."));
+                    }
+                    let section=|filter:FeedCategory,offset:usize|->R<Value>{
+                        let page=s.publications.scheduled_feed(&s.directory,&a,c,filter,reference,offset,limit)?;
+                        Ok(json!({"entries":page.entries.into_iter().map(|e|summary_json(e,true)).collect::<Vec<_>>(),"next_offset":page.next_offset}))
+                    };
+                    match category{
+                        Some(filter)=>{let page=section(filter,offset)?;Ok(json!({"entries":page["entries"],"next_offset":page["next_offset"],"as_of_utc":reference}))}
+                        None=>Ok(json!({"sections":{"Upcoming":section(FeedCategory::Upcoming,0)?,"Past":section(FeedCategory::Past,0)?,"Unscheduled":section(FeedCategory::Unscheduled,0)?,"Other":section(FeedCategory::Other,0)?},"as_of_utc":reference}))
+                    }
+                }
                 Request::Feed { church } => {
                     let page = s.publications.list_published(
                         &s.directory,
@@ -611,9 +640,9 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                         None,
                         100,
                     )?;
-                    Ok(page_json(page))
+                    Ok(page_json(page,false))
                 }
-                Request::Read { church, id: d } => entry(
+                Request::Read { church, id: d,include_schedule } => entry(
                     s,
                     library,
                     s.publications.read_published(
@@ -622,6 +651,7 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                         ChurchId(id(&church)?),
                         ContentId(id(&d)?),
                     )?,
+                    include_schedule.unwrap_or(false),
                 ),
                 _ => Err(bad()),
             }

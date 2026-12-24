@@ -16,12 +16,13 @@ async function call(action,fields={}){
     return out;
 }
 function run(fn){return async e=>{e.preventDefault();notice('');try{await fn(e)}catch(err){if(!(err instanceof StaleRequest))notice(err.message,true)}}}
-function wipeArticle(){article=null;el('article').hidden=true;for(const id of ['kind','title','body','verse'])el(id).textContent='';el('verse').hidden=true;el('unpublish').hidden=true}
-function editMode(existing){const f=el('draft');f.elements.kind.disabled=existing;f.elements.edition.disabled=existing;f.elements.verse.disabled=existing;el('savedraft').textContent=existing?'Save draft changes':'Save new draft';el('editheading').textContent=existing?'Edit publication':'New publication'}
+function wipeArticle(){article=null;el('article').hidden=true;for(const id of ['kind','title','body','verse','article_schedule'])el(id).textContent='';el('verse').hidden=true;el('unpublish').hidden=true;el('article_schedule').hidden=true}
+function updateScheduleVisibility(){const f=el('draft'),sermon=f.elements.kind.value==='Sermon';el('schedulefield').hidden=!sermon;f.elements.scheduled_at.disabled=!sermon}
+function editMode(existing){const f=el('draft');f.elements.kind.disabled=existing;f.elements.edition.disabled=existing;f.elements.verse.disabled=existing;el('savedraft').textContent=existing?'Save draft changes':'Save new draft';el('editheading').textContent=existing?'Edit publication':'New publication';updateScheduleVisibility()}
 function resetDraft(){draft=null;dirty=false;el('draft').reset();el('publish').disabled=true;el('draftstate').textContent='';editMode(false)}
 function resetInvite(){preview=null;el('invite').reset();el('accept').disabled=true;el('preview').textContent=''}
 function clearChurch(){
-    epoch++;church='';role='';draftCursor=null;el('churchhome').hidden=true;el('heading').textContent='Your church, together.';el('role').textContent='';el('feed').replaceChildren();el('empty').textContent='';wipeArticle();resetDraft();el('draftlist').replaceChildren();el('draftempty').textContent='';el('moredrafts').hidden=true;el('publisher').hidden=true;el('manager').hidden=true;el('issued').textContent='';el('issue').reset();resetInvite();resetCommunity();
+    epoch++;church='';role='';draftCursor=null;el('churchhome').hidden=true;el('heading').textContent='Your church, together.';el('role').textContent='';clearFeed();wipeArticle();resetDraft();el('draftlist').replaceChildren();el('draftempty').textContent='';el('moredrafts').hidden=true;el('publisher').hidden=true;el('manager').hidden=true;el('issued').textContent='';el('issue').reset();resetInvite();resetCommunity();
 }
 function signOut(){clearChurch();session='';churchCursor=null;el('auth').hidden=false;el('workspace').hidden=true;el('logout').hidden=true;el('connectpanel').hidden=true;el('changechurch').setAttribute('aria-expanded','false');el('memberships').replaceChildren();el('membershipstatus').textContent='';el('morechurches').hidden=true;el('connect').reset()}
 function showConnect(show){el('connectpanel').hidden=!show;el('changechurch').setAttribute('aria-expanded',String(show))}
@@ -50,16 +51,55 @@ async function openChurch(c){
 el('connect').onsubmit=run(async()=>{await openChurch(data(el('connect')).church);el('connect').reset()});
 el('changechurch').onclick=run(async()=>{const next=el('connectpanel').hidden;showConnect(next);if(next){await listChurches();el('connectheading').focus();el('connectpanel').scrollIntoView({block:'nearest'})}});
 el('morechurches').onclick=run(()=>listChurches(true));
-async function feed(){
-    const r=await scoped('feed');const grid=el('feed');grid.replaceChildren();el('empty').textContent=r.entries.length?'':'Nothing published yet.';
-    for(const item of r.entries){const card=document.createElement('article');card.className='card';const k=document.createElement('p');k.className='eyebrow';k.textContent=item.kind;const title=document.createElement('h3');title.textContent=item.title;card.append(k,title,button('Read',async()=>{const entry=await scoped('read',{id:item.id});article=entry;el('article').hidden=false;el('kind').textContent=entry.kind;el('title').textContent=entry.title;el('body').textContent=entry.body;el('verse').hidden=!entry.verse;el('verse').textContent=entry.verse?entry.verse.address+' · '+entry.verse.edition+' — '+entry.verse.text:'';el('unpublish').hidden=!canPublish();el('article').scrollIntoView({block:'nearest'})}));grid.append(card)}
-    if(article&&!r.entries.some(e=>e.id===article.id))wipeArticle();
+const categories=['Upcoming','Past','Unscheduled','Other'];
+const feedOffsets=new Map();let feedAsOf=null;
+function utcDate(seconds){
+    if(seconds==null)return '';
+    return new Date(seconds*1000).toISOString().replace('T',' ').replace('.000Z',' UTC');
 }
+function eventSeconds(value){
+    if(!value)return null;
+    const milliseconds=Date.parse((value.length===16?value+':00':value)+'Z');
+    if(!Number.isFinite(milliseconds)||!Number.isInteger(milliseconds/1000))throw Error('Enter an exact UTC date and time.');
+    return milliseconds/1000;
+}
+function clearFeed(){feedOffsets.clear();feedAsOf=null;el('empty').textContent='';el('feed_time').textContent='';for(const category of categories){el('grid-'+category).replaceChildren();el('empty-'+category).textContent='';el('more-'+category).hidden=true}}
+function feedCard(item){
+    const card=document.createElement('article');card.className='card';card.dataset.id=item.id;
+    const kind=document.createElement('p');kind.className='eyebrow';kind.textContent=item.kind;
+    const title=document.createElement('h3');title.textContent=item.title;
+    card.append(kind,title);
+    if(item.scheduled_at!=null){const when=document.createElement('p');when.className='muted';when.textContent=utcDate(item.scheduled_at);card.append(when)}
+    card.append(button('Read',async()=>{
+        const entry=await scoped('read',{id:item.id,include_schedule:true});article=entry;el('article').hidden=false;el('kind').textContent=entry.kind;el('title').textContent=entry.title;el('body').textContent=entry.body;
+        el('article_schedule').hidden=entry.scheduled_at==null;el('article_schedule').textContent=utcDate(entry.scheduled_at);
+        el('verse').hidden=!entry.verse;el('verse').textContent=entry.verse?entry.verse.address+' · '+entry.verse.edition+' — '+entry.verse.text:'';el('unpublish').hidden=!canPublish();el('article').scrollIntoView({block:'nearest'})
+    }));
+    return card;
+}
+function renderFeedSection(category,page,append=false){
+    const grid=el('grid-'+category);if(!append)grid.replaceChildren();
+    const ids=new Set([...grid.children].map(c=>c.dataset.id));
+    for(const item of page.entries){if(!ids.has(item.id)){grid.append(feedCard(item));ids.add(item.id)}}
+    const empty={Upcoming:'No upcoming sermons.',Past:'No past dated sermons.',Unscheduled:'No undated sermons.',Other:'No announcements or devotionals.'};
+    el('empty-'+category).textContent=grid.children.length?'':empty[category];
+    feedOffsets.set(category,page.next_offset);el('more-'+category).hidden=page.next_offset==null;
+}
+async function feed(){
+    const r=await scoped('scheduled_feed',{limit:20});clearFeed();feedAsOf=r.as_of_utc;
+    el('feed_time').textContent='Sermon dates shown in UTC · as of '+utcDate(feedAsOf);
+    for(const category of categories)renderFeedSection(category,r.sections[category]);
+    if(article&&!categories.some(c=>[...el('grid-'+c).children].some(e=>e.dataset.id===article.id)))wipeArticle();
+}
+for(const category of categories)el('more-'+category).onclick=run(async()=>{
+    const offset=feedOffsets.get(category);if(offset==null||feedAsOf==null)return;
+    const r=await scoped('scheduled_feed',{category,offset,limit:20,as_of_utc:feedAsOf});renderFeedSection(category,r,true);
+});
 async function drafts(append=false){
     if(!canPublish())return;
-    const r=await scoped('drafts',{after:append?draftCursor:null});
+    const r=await scoped('drafts',{after:append?draftCursor:null,include_schedule:true});
     if(!append)el('draftlist').replaceChildren();
-    for(const item of r.entries){const row=document.createElement('div');row.className='draftrow';const title=document.createElement('span');title.textContent=item.title+' · '+item.kind;row.append(title,button('Open draft',()=>loadDraft(item.id)));el('draftlist').append(row)}
+    for(const item of r.entries){const row=document.createElement('div');row.className='draftrow';const title=document.createElement('span');title.textContent=item.title+' · '+item.kind+(item.scheduled_at!=null?' · '+utcDate(item.scheduled_at):'');row.append(title,button('Open draft',()=>loadDraft(item.id)));el('draftlist').append(row)}
     draftCursor=r.next_after;el('moredrafts').hidden=!draftCursor;el('draftempty').textContent=el('draftlist').children.length?'':'No saved drafts.';
 }
 async function refresh(){await feed();if(canPublish())await drafts();if(el('communitypanel').open)await refreshCommunity()}
@@ -67,15 +107,25 @@ el('refresh').onclick=run(()=>refresh());
 el('moredrafts').onclick=run(()=>drafts(true));
 async function loadDraft(id){
     if(dirty&&!window.confirm('Discard unsaved draft changes?'))return;
-    const d=await scoped('preview_draft',{id});if(d.status!=='Draft')throw Error('This item is no longer a draft. Refresh the list.');
-    draft={id:d.id,revision:d.revision};dirty=false;const f=el('draft');f.elements.kind.value=d.kind;f.elements.title.value=d.title;f.elements.body.value=d.body;f.elements.edition.value=d.verse?.edition||'ASV';f.elements.verse.value=d.verse?.address||'';editMode(true);el('publish').disabled=false;el('draftstate').textContent='Draft opened. Revision '+d.revision;f.elements.title.focus();
+    const d=await scoped('preview_draft',{id,include_schedule:true});if(d.status!=='Draft')throw Error('This item is no longer a draft. Refresh the list.');
+    draft={id:d.id,revision:d.revision};dirty=false;const f=el('draft');f.elements.kind.value=d.kind;f.elements.title.value=d.title;f.elements.body.value=d.body;f.elements.edition.value=d.verse?.edition||'ASV';f.elements.verse.value=d.verse?.address||'';f.elements.scheduled_at.value=d.scheduled_at==null?'':new Date(d.scheduled_at*1000).toISOString().slice(0,19);editMode(true);el('publish').disabled=false;el('draftstate').textContent='Draft opened. Revision '+d.revision;f.elements.title.focus();
 }
 el('newdraft').onclick=run(async()=>{if(dirty&&!window.confirm('Discard unsaved draft changes?'))return;resetDraft();el('draft').elements.title.focus()});
 el('invite').oninput=()=>{preview=null;el('accept').disabled=true;el('preview').textContent=''};
 el('invite').onsubmit=run(async()=>{const f=data(el('invite'));let p;try{p=await call('preview_invite',f)}catch(err){if(err instanceof ApiError&&[400,404].includes(err.status))throw Error('Check the church ID, invitation code, and signed-in recipient account.');throw err}preview=f;el('preview').textContent='Invited role: '+p.role+'. Review before accepting.';el('accept').disabled=false});
 el('accept').onclick=run(async()=>{if(!preview)return;try{await call('redeem',{...preview,accepted:true})}catch(err){if(err instanceof ApiError&&err.status===404){resetInvite();throw Error('This invitation is unavailable. Check with your church.')}throw err}const c=preview.church;resetInvite();await openChurch(c)});
-el('draft').onsubmit=run(async()=>{const f=data(el('draft'));if(draft){const r=await scoped('edit',{id:draft.id,revision:draft.revision,title:f.title,body:f.body});draft.revision=r.revision}else{draft=await scoped('draft',f)}dirty=false;editMode(true);el('publish').disabled=false;el('draftstate').textContent='Draft saved. Revision '+draft.revision;await drafts()});
-el('draft').oninput=()=>{dirty=true;el('publish').disabled=true;el('draftstate').textContent='Unsaved changes. Save before publishing.'};
+el('draft').onsubmit=run(async()=>{
+    const form=el('draft'),f=data(form),sermon=form.elements.kind.value==='Sermon';
+    const at=sermon?eventSeconds(form.elements.scheduled_at.value):null;
+    delete f.scheduled_at;
+    if(draft){
+        const fields={id:draft.id,revision:draft.revision,title:f.title,body:f.body};
+        if(sermon)fields.schedule=at==null?{mode:'clear'}:{mode:'set',at};
+        const r=await scoped('edit',fields);draft.revision=r.revision;
+    }else{draft=await scoped('draft',{...f,scheduled_at:at})}
+    dirty=false;editMode(true);el('publish').disabled=false;el('draftstate').textContent='Draft saved. Revision '+draft.revision;await drafts();
+});
+el('draft').oninput=()=>{updateScheduleVisibility();dirty=true;el('publish').disabled=true;el('draftstate').textContent='Unsaved changes. Save before publishing.'};
 el('publish').onclick=run(async()=>{if(!draft||dirty)return;await scoped('publish',{id:draft.id,revision:draft.revision,published:true});resetDraft();el('draftstate').textContent='Published.';await refresh()});
 el('unpublish').onclick=run(async()=>{if(!article||!canPublish())return;await scoped('publish',{id:article.id,revision:article.revision,published:false});wipeArticle();await refresh();notice('Unpublished. Available in Church drafts.')});
 el('issue').onsubmit=run(async()=>{const r=await scoped('issue',{...data(el('issue')),ttl:3600});el('issued').textContent=r.token});
