@@ -368,7 +368,7 @@ impl Reader {
                     }
                 });
             };
-            if ui.available_width()>=620. {ui.columns(2,|cols| {card(&mut cols[0],entries[0]);card(&mut cols[1],entries[1]);});}
+            if ui.available_width().min(ui.clip_rect().width())>=850. {ui.columns(2,|cols| {card(&mut cols[0],entries[0]);card(&mut cols[1],entries[1]);});}
             else {for entry in entries {card(ui,entry);ui.add_space(4.);}}
             }
             if self.library.tab == 3 {
