@@ -218,7 +218,8 @@ async function loadPrayers(append=false){
     prayerCursor=r.next_after;el('moreprayers').hidden=!prayerCursor;el('prayerempty').textContent=list.children.length?'':'No shared requests in your current church/group scope.';
 }
 async function refreshCommunity(){await loadGroups();await loadPrayers()}
-el('communitypanel').ontoggle=run(async()=>{if(el('communitypanel').open&&church)await refreshCommunity()});
+const openCommunity=run(async()=>{await refreshCommunity()});
+el('communitypanel').ontoggle=e=>{if(el('communitypanel').open&&church)return openCommunity(e)};
 el('refreshcommunity').onclick=run(refreshCommunity);
 el('showarchive').onchange=run(()=>loadPrayers());
 el('moreprayers').onclick=run(()=>loadPrayers(true));
