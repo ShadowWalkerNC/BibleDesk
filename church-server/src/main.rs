@@ -2,6 +2,8 @@
 mod bundled;
 mod church;
 mod church_content;
+mod community;
+use community::{Community,CommunityError,GroupId,PrayerId,Scope,PrayerStatus};
 mod map_pairs;
 use axum::{
     extract::{DefaultBodyLimit, State},
@@ -85,6 +87,8 @@ struct Store {
     sessions: BTreeMap<String, Session>,
     directory: Directory,
     publications: Publications,
+    #[serde(default)]
+    community: Community,
     #[serde(default, with = "crate::map_pairs")]
     references: BTreeMap<(ChurchId, ContentId), VerseLink>,
 }
@@ -131,6 +135,11 @@ impl From<ContentError> for Error {
             ),
             _ => denied(),
         }
+    }
+}
+impl From<CommunityError> for Error {
+    fn from(e:CommunityError)->Self {
+        match e {CommunityError::Unavailable=>denied(),CommunityError::Invalid=>bad(),CommunityError::Conflict=>Error(StatusCode::CONFLICT,"This item changed or the local review limit was reached. Reload and try again.")}
     }
 }
 fn clock() -> u64 {
@@ -249,6 +258,19 @@ fn entry(s: &Store, library: &BibleLibrary, e: church_content::Entry) -> R<Value
     )
 }
 #[derive(Deserialize)]
+enum Visibility { Church, Group }
+fn scope(visibility:Visibility,group:Option<String>)->R<Scope>{
+    match (visibility,group) {
+        (Visibility::Church,None)=>Ok(Scope::Church),
+        (Visibility::Group,Some(g))=>Ok(Scope::Group(GroupId(id(&g)?))),
+        _=>Err(bad()),
+    }
+}
+fn prayer_json(p:community::Prayer,a:&VerifiedAccount)->Value{
+    let (visibility,group)=match p.scope{Scope::Church=>("Church",None),Scope::Group(g)=>("Group",Some(show(g.0)))};
+    json!({"id":show(p.id.0),"visibility":visibility,"group":group,"title":p.title,"body":p.body,"country":p.country,"status":p.status,"archived":p.archived,"revision":p.revision,"is_author":p.is_author(a)})
+}
+#[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Register {
@@ -260,6 +282,15 @@ enum Request {
         password: String,
     },
     Logout,
+    Groups { church:String },
+    GroupCreate { church:String, name:String },
+    GroupRoster { church:String, group:String },
+    GroupMember { church:String, group:String, recipient:String, add:bool },
+    SharedPrayers { church:String, after:Option<String>, include_archived:Option<bool> },
+    SharedPrayer { church:String, id:String },
+    CreateSharedPrayer { church:String, visibility:Visibility, group:Option<String>, consent:bool, title:String, body:String, country:Option<String> },
+    EditSharedPrayer { church:String, id:String, revision:u64, title:String, body:String, country:Option<String>, status:PrayerStatus },
+    ArchiveSharedPrayer { church:String, id:String, revision:u64, archived:bool },
     MyChurches { after: Option<String> },
     Drafts { church: String, after: Option<String> },
     Church {
@@ -386,6 +417,47 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                     s.sessions.remove(&hex(&digest(raw)));
                     Ok(json!({"signed_out":true}))
                 }
+                Request::Groups { church } => {
+                    let groups=s.community.groups(&s.directory,&a,ChurchId(id(&church)?))?;
+                    Ok(json!({"entries":groups.into_iter().map(|g|json!({"id":show(g.id.0),"name":g.name,"is_member":g.is_member,"can_manage":g.can_manage})).collect::<Vec<_>>()}))
+                }
+                Request::GroupCreate { church, name } => {
+                    let c=ChurchId(id(&church)?);let g=GroupId(new_id());
+                    s.community.create_group(&s.directory,&a,c,g,&name)?;
+                    Ok(json!({"id":show(g.0)}))
+                }
+                Request::GroupRoster { church, group } => {
+                    let ids=s.community.roster(&s.directory,&a,ChurchId(id(&church)?),GroupId(id(&group)?))?;
+                    let allowed:std::collections::BTreeSet<_>=ids.into_iter().collect();
+                    Ok(json!({"entries":s.accounts.iter().filter(|(_,v)|allowed.contains(&v.id)).map(|(username,_)|username).collect::<Vec<_>>()}))
+                }
+                Request::GroupMember { church, group, recipient, add } => {
+                    let target=s.accounts.get(&username(&recipient)?).ok_or_else(denied)?.id;
+                    s.community.set_group_member(&s.directory,&a,ChurchId(id(&church)?),GroupId(id(&group)?),target,add)?;
+                    Ok(json!({"updated":true}))
+                }
+                Request::SharedPrayers { church, after, include_archived } => {
+                    let after=after.as_deref().map(id).transpose()?.map(PrayerId);
+                    let (entries,next)=s.community.prayers(&s.directory,&a,ChurchId(id(&church)?),after,include_archived.unwrap_or(false))?;
+                    Ok(json!({"entries":entries.into_iter().map(|p|prayer_json(p,&a)).collect::<Vec<_>>(),"next_after":next.map(|id|show(id.0))}))
+                }
+                Request::SharedPrayer { church, id:d } => {
+                    let p=s.community.prayer(&s.directory,&a,ChurchId(id(&church)?),PrayerId(id(&d)?))?;
+                    Ok(prayer_json(p,&a))
+                }
+                Request::CreateSharedPrayer { church, visibility, group, consent, title, body, country } => {
+                    let c=ChurchId(id(&church)?);let p=PrayerId(new_id());let scope=scope(visibility,group)?;
+                    let revision=s.community.create_prayer(&s.directory,&a,c,p,scope,consent,&title,&body,country.as_deref())?;
+                    Ok(json!({"id":show(p.0),"revision":revision}))
+                }
+                Request::EditSharedPrayer { church, id:d, revision, title, body, country, status } => {
+                    let revision=s.community.edit_prayer(&s.directory,&a,ChurchId(id(&church)?),PrayerId(id(&d)?),revision,&title,&body,country.as_deref(),status)?;
+                    Ok(json!({"revision":revision}))
+                }
+                Request::ArchiveSharedPrayer { church, id:d, revision, archived } => {
+                    let revision=s.community.archive_prayer(&s.directory,&a,ChurchId(id(&church)?),PrayerId(id(&d)?),revision,archived)?;
+                    Ok(json!({"revision":revision}))
+                }
                 Request::MyChurches { after } => {
                     let after = after.as_deref().map(id).transpose()?.map(ChurchId);
                     let (entries, next) = s.directory.memberships(&a, after, 100)?;
@@ -460,8 +532,9 @@ fn process(s: &mut Store, library: &BibleLibrary, h: &HeaderMap, r: Request, now
                         .get(&username(&recipient)?)
                         .ok_or_else(denied)?
                         .id;
-                    s.directory
-                        .revoke_member(&a, ChurchId(id(&church)?), target)?;
+                    let c=ChurchId(id(&church)?);
+                    s.directory.revoke_member(&a,c,target)?;
+                    s.community.revoke_church_member(c,target);
                     Ok(json!({"revoked":true}))
                 }
                 Request::RevokeInvite { church, token: raw } => {

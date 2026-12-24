@@ -32,3 +32,20 @@ The scope is local review: TLS, remote devices, secure discovery, production aut
 | drafts | church, after (optional content ID cursor) | entries[{id,kind,title,revision}], next_after |
 
 Both return up to 100 current authorized entries. The requester supplies no account ID; membership discovery uses only the verified bearer session. Revoked or unknown memberships are not returned. Draft discovery requires active Owner or Publisher in the specified church, matching existing preview/edit permissions. It does not imply per-author draft ownership. The private Church home endpoint additionally checks current membership independently of any future explicitly public domain view. The browser hides connect/join controls after selection, shows discovery only on request, clears prior church data on access loss, and updates the feed and draft list after save/publish/unpublish. The linked verse on an existing draft remains read-only in this editor because the current edit API changes title/body only.
+
+## Church groups and explicitly shared prayer (local review)
+All actions require a current verified account and church membership. Owner/admin may manage groups and rosters, but management alone does not grant group prayer visibility. A group creator becomes a participant automatically. A church member can only see groups they currently participate in; managers see same-church management groups. The manager-only roster returns current same-church group usernames. Removing a church member also removes group memberships in the same transaction; rejoining does not restore old groups.
+
+| action | inputs | success |
+| --- | --- | --- |
+| groups | church | entries[{id,name,is_member,can_manage}] |
+| group_create | church,name | id |
+| group_roster | church,group | entries[username] |
+| group_member | church,group,recipient (existing active username),add (bool) | updated |
+| shared_prayers | church,after (optional prayer cursor),include_archived (optional bool) | entries, next_after |
+| shared_prayer | church,id | request |
+| create_shared_prayer | church,visibility (Church or Group),group (group id or null),consent=true,title,body,country (optional two-letter code) | id,revision |
+| edit_shared_prayer | church,id,revision,title,body,country,status (Active or Answered) | revision |
+| archive_shared_prayer | church,id,revision,archived (bool) | revision |
+
+Each request object contains id, visibility, group (null if church), title, body, country, status, archived, revision, is_author. No author account identifier exposed. Only the author in the current permitted scope may edit/status/archive/restore, and visibility is immutable after creation. Archive hides the request from other users; the current authorized author can opt in to see archived requests and restore. Past shared content stays under its original explicit audience even if the author later leaves; author loses access unless the relevant current membership is separately restored. Country code validates the two-letter format only, not actual geography; no city, coordinates or inferred location. This is not a copy/sync of the private Prayer Atlas, no global/public sharing or moderation claim. Local review cap: 100 groups/church, 500 participants/group, 100 visible prayers/page; production scaling and moderation remain separate.
