@@ -25,3 +25,7 @@ The isolated combined source candidate (both #12 and #13 applied over #9) compil
 
 ## Physical Windows v23 review
 Exact rebuilt v23 SHA-256 `0C98127C7177CAF69B4BA1A00534330072FFAFBB249C2B0EAD4A8534041F1FF5` opened with a new disposable profile. Actual 1280-wide maximized view: Add bookmark created `Bookmark | Genesis 1:1 (ASV)` in Saved passages; checked Bookmarks only, selected the saved item, returned to Notebook with filter retained, removed only the synthetic bookmark; list then correctly reported no bookmarks or notes. Empty annotation save showed `Choose a color or add a tag before saving.` Gold selection + Save annotation immediately showed Genesis 1:1 (ASV) | Gold and Clear annotation; clearing showed `Annotation cleared` and empty list. Personal note input via automation failed to type, so live typed note and physical app restart remain unverified, while the combined source test passed note persistence after reopen. No user data touched.
+
+
+## Final combined v24 native suite
+Exact latest test executable completed all 45 tests: **38 passed, 2 failed, 5 ignored** in 153.06s, exit 101 due to the unchanged unavailable hardlink and trusted canonical reference fixture tests. Both previously failing viewport/bookmark workflows and the new compact Atlas scroll test pass. The two fixture failures and five ignored gates remain explicit; no release approval or deployment.
