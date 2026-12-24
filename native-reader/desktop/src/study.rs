@@ -166,6 +166,12 @@ impl Reader {
         if !self.study.visible {
             return false;
         }
+        let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).height() < 680.;
+        if compact {
+            ui.spacing_mut().item_spacing.y = 4.;
+            ui.spacing_mut().button_padding.y = 4.;
+            ui.spacing_mut().interact_size.y = 24.;
+        }
         let p = &self.current;
         let entry = self.study.entry(p);
         let dirty = self.study.draft != entry.note;
@@ -175,8 +181,10 @@ impl Reader {
         {
             self.study.visible = false;
         }
-        ui.label(RichText::new("PRIVATE NOTEBOOK").size(12.).strong().color(ui.visuals().hyperlink_color));
-        ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(29.).strong());
+        if !compact {
+            ui.label(RichText::new("PRIVATE NOTEBOOK").size(12.).strong().color(ui.visuals().hyperlink_color));
+        }
+        ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(if compact { 23. } else { 29. }).strong());
         ui.label(RichText::new(format!("Reading {} · Notes, bookmarks and study context",p.edition)).size(15.));
         ui.separator();
         if self
@@ -191,7 +199,7 @@ impl Reader {
         }
         egui::ScrollArea::vertical()
             .id_salt("context")
-            .max_height(70.)
+            .max_height(if compact { 45. } else { 70. })
             .show(ui, |ui| {
                 egui::Frame::new().fill(egui::Color32::from_rgb(250,247,237)).inner_margin(12.).show(ui,|ui| {
                     ui.label(RichText::new(&self.catalog.lookup(p).unwrap().text).size(18.).color(egui::Color32::from_rgb(49,44,38)));
@@ -233,6 +241,9 @@ impl Reader {
         if let Some(msg) = &self.study.notice {
             ui.label(msg);
         }
+        if !compact {
+            ui.weak("Bookmarks and personal notes are saved separately from highlights and tags.");
+        }
         let toggle = ui
             .button(if entry.marked {
                 "Remove bookmark"
@@ -242,13 +253,13 @@ impl Reader {
             .clicked();
         egui::ScrollArea::vertical()
             .id_salt("draft")
-            .max_height(110.)
+            .max_height(if compact { 65. } else { 110. })
             .show(ui, |ui| {
                 ui.add(
                     egui::TextEdit::multiline(&mut self.study.draft)
                         .font(self.preferences.active.note_font())
                         .desired_width(f32::INFINITY)
-                        .desired_rows(4)
+                        .desired_rows(if compact { 2 } else { 4 })
                         .hint_text("Personal note")
                         .char_limit(8000),
                 );
@@ -277,11 +288,24 @@ impl Reader {
                     entry.note
                 },
             };
-            self.error = self
-                .study
-                .save(&self.journal, &self.catalog, p, change)
-                .err()
-                .map(|e| e.to_string());
+            match self.study.save(&self.journal, &self.catalog, p, change) {
+                Ok(()) => {
+                    self.error = None;
+                    if toggle {
+                        let marked = self.study.entry(p).marked;
+                        if marked {
+                            self.study.search.clear();
+                            self.study.bookmarks_only = false;
+                        }
+                        self.study.notice = Some(if marked { "Bookmark added to Saved passages." } else { "Bookmark removed." }.into());
+                    } else {
+                        self.study.search.clear();
+                        self.study.bookmarks_only = false;
+                        self.study.notice = Some("Note saved to Saved passages.".into());
+                    }
+                }
+                Err(e) => self.error = Some(e.to_string()),
+            }
         }
         if let Some(msg) = &self.error {
             ui.colored_label(ui.visuals().error_fg_color, msg);
