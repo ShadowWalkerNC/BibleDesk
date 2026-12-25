@@ -16,7 +16,7 @@ const ARCHIVE_SHA:[&str;6]=[
 #[cfg(not(mhc_locator_source))] const MANIFEST:&[u8]=b"";
 const LIMIT:usize=30977;
 type Key=(usize,u16,u16);
-#[derive(Debug)] struct Locator{volume:usize,member:String,anchor:String,section:Option<String>}
+#[derive(Debug)] pub(crate) struct Locator{pub(crate) volume:usize,pub(crate) member:String,pub(crate) anchor:String,pub(crate) section:Option<String>}
 type Index=HashMap<Key,Locator>;
 fn positive(s:&str,max:u16)->Option<u16>{if s.is_empty()||s.starts_with('0')||!s.bytes().all(|b|b.is_ascii_digit()){return None;}s.parse::<u16>().ok().filter(|n|*n>0&&*n<=max)}
 fn volume(book:usize)->usize{match book {0..=4=>1,5..=16=>2,17..=21=>3,22..=38=>4,39..=42=>5,_=>6}}
@@ -44,13 +44,26 @@ fn load(data:&[u8],manifest:&[u8])->Option<Index>{
 }
 fn index()->Option<&'static Index>{static INDEX:OnceLock<Option<Index>>=OnceLock::new();INDEX.get_or_init(||load(PACK,MANIFEST)).as_ref()}
 fn find<'a>(ix:&'a Index,p:&Passage)->Option<&'a Locator>{ix.get(&(BOOKS.iter().position(|&b|b==p.book)?,p.chapter,p.verse))}
+/// A native-only presentation boundary over the same admitted index, with no profile or I/O.
+#[derive(Debug)]
+pub(crate) enum LocatorStatus<'a>{UnsupportedEdition,NotInstalled,NoRecord,Located(&'a Locator)}
+#[allow(dead_code)] // The local CLI still emits its versioned metadata report.
+pub(crate) fn locator_status(p:&Passage)->LocatorStatus<'static>{
+    if !matches!(p.edition.as_str(),"ASV"|"WEB"){return LocatorStatus::UnsupportedEdition;}
+    let Some(ix)=index()else{return LocatorStatus::NotInstalled;};
+    find(ix,p).map_or(LocatorStatus::NoRecord,LocatorStatus::Located)
+}
+impl Locator{
+    #[allow(dead_code)]
+    pub(crate) fn citation_url(&self)->String{format!("https://www.ccel.org/h/henry/mhc2/{}#{}",self.member,self.anchor)}
+}
 fn source()->Value{json!({"namespace":"ccel_mhc_historical_locator","revision":"CCEL legacy six archives snapshot 2020-04-28","derived_sha256":PACK_SHA,"manifest_sha256":MANIFEST_SHA,"attribution":"Matthew Henry, original commentary (1706–1721); volume VI is posthumous work completed by other contributors. CCEL historical electronic archive.","source_url":"https://www.ccel.org/h/henry/mhc2/MHC00000.HTM","declared_license":"CCEL legacy index declares public-domain text/free distribution; electronic edition, territorial and republication review held.","license_url":"https://www.ccel.org/about/copyright.html","transformation":"Only admitted full-verse named anchors. Section ID only when uniquely and directly adjacent in the source anchor cluster; no inferred span.","versification":"Same-number source label only, not edition alignment.","redistribution_status":"not_granted_by_this_tool"})}
 fn collection_from(ix:Option<&Index>,p:&Passage)->Value{
  let row=ix.and_then(|i|find(i,p));
  let records:Vec<_>=row.into_iter().map(|r|json!({
   "relation":"literal_historical_commentary_locator",
   "record":{"type":"historical_commentary_source_locator","volume":r.volume,"archive_sha256":ARCHIVE_SHA[r.volume-1],"member":r.member,"anchor":r.anchor,"direct_adjacent_unique_section_anchor":r.section,
-   "source_url":format!("https://www.ccel.org/h/henry/mhc2/{}#{}",r.member,r.anchor),
+   "source_url":r.citation_url(),
    "text_integrated":false,"commentary_span_inferred":false},
   "mapping":"equal_number_not_alignment","source_locator":format!("{}#{}",r.member,r.anchor),
   "target_availability":"not_applicable","target_reading":null

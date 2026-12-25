@@ -159,9 +159,12 @@ impl Reader {
         let Some(mut d) = prefs.draft.take() else {
             return false;
         };
+        ui.spacing_mut().item_spacing.x=8.;
+        ui.label(RichText::new("Reading settings").size(27.).strong());
+        ui.add_space(4.);
         let (mut apply, mut cancel) = (false, false);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Reading settings").size(27.).strong());
+            // Actions occupy their own row.
             apply = ui.button("Apply settings").clicked();
             cancel = ui.button("Cancel").clicked();
             if ui.button("Reset preferences").clicked() {
@@ -197,8 +200,11 @@ impl Reader {
             }
             if show("editor note font script original hebrew greek size"){
                 ui.heading("Notes & study");
-                ui.horizontal_wrapped(|ui|{ui.label("Note size");ui.add(egui::Slider::new(&mut d.editor,12. ..=28.).integer());ui.label("Original word size");ui.add(egui::Slider::new(&mut d.script,14. ..=32.).integer());});
-                setting_switch(ui,&mut d.editor_mono,"Monospace notes");ui.horizontal_wrapped(|ui|{ui.label(RichText::new("Editor preview").font(d.note_font()));ui.label(RichText::new("Script preview").size(d.script));});
+                ui.label("Note size");ui.add(egui::Slider::new(&mut d.editor,12. ..=28.).integer());
+                ui.label("Original word size");ui.add(egui::Slider::new(&mut d.script,14. ..=32.).integer());
+                setting_switch(ui,&mut d.editor_mono,"Monospace notes");
+                ui.label(RichText::new("Editor preview").font(d.note_font()));
+                ui.label(RichText::new("Script preview").size(d.script));
             }
             if show("annotation highlight color gold mint sky rose"){
                 ui.horizontal_wrapped(|ui|{ui.label("New highlights");for (i,c) in COLORS.iter().enumerate(){ui.selectable_value(&mut d.color,i,*c);}});ui.separator();

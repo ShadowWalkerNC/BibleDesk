@@ -1,11 +1,42 @@
 //! Optional whole-passage source citations. No AI answers, identity joins or private data.
 use super::*;
 const CARD_PAGE:usize=6;
-fn category_label(c:Category)->&'static str{match c{Category::Person=>"People",Category::Place=>"Places",Category::Dictionary=>"Dictionary",_=>"Source"}}
+fn category_label(c:Category)->&'static str{match c{Category::Person=>"People",Category::Place=>"Places",Category::Dictionary=>"Dictionary",Category::Commentary=>"Commentary",_=>"Source"}}
 fn source_page(p:&Passage,category:Category,selected:Option<&Node>)->Result<GraphPage,GraphError>{
     let hash=bundled::provenance(&p.edition).map_err(|_|GraphError::UnsupportedMapping)?.sha256;
     let anchor=selected.cloned().unwrap_or_else(||Node::EditionVerse{passage:p.clone(),edition_sha256:hash});
     knowledge::graph_category(anchor,&p.edition,Audience::LocalGuest,category,PREVIEW_ROWS)
+}
+fn commentary_labels(status:crate::matthew_henry::LocatorStatus<'_>)->Vec<String>{
+    use crate::matthew_henry::LocatorStatus::*;
+    let mut lines=vec![
+        "Historical commentary source locator".into(),
+        "Text not integrated. Same-number reference only; no commentary span or interpretation inferred.".into()
+    ];
+    match status{
+        UnsupportedEdition=>lines.push("No verified locator mapping for this edition. Select an installed ASV or WEB edition.".into()),
+        NotInstalled=>lines.push("Exact reviewed local commentary metadata is not installed. No automatic download.".into()),
+        NoRecord=>lines.push("No admitted full-verse source locator for this selection. Held, partial or conflicting anchors are excluded.".into()),
+        Located(row)=>{
+            lines.push("Matthew Henry historical commentary (1706-1721), CCEL legacy electronic archive.".into());
+            if row.volume==6{lines.push("Volume VI: posthumous work completed by other contributors.".into());}
+            else{lines.push(format!("Volume {}",row.volume));}
+            lines.push(format!("Exact source anchor: {}#{}",row.member,row.anchor));
+            if let Some(section)=&row.section{lines.push(format!("Adjacent unique section anchor: {section} (not a span)."));}
+            lines.push(row.citation_url());
+            lines.push("Private citation metadata only. Electronic edition, territorial and republication review held; no public redistribution grant.".into());
+        }
+    }
+    lines
+}
+fn commentary_panel(ui:&mut egui::Ui,p:&Passage,c:&Catalog){
+    use crate::matthew_henry::LocatorStatus;
+    let status=if !matches!(p.edition.as_str(),"ASV"|"WEB")||!bundled::available(&p.edition)||c.lookup(p).is_none(){
+        LocatorStatus::UnsupportedEdition
+    }else{crate::matthew_henry::locator_status(p)};
+    for (n,label) in commentary_labels(status).into_iter().enumerate(){
+        if n==0{ui.strong(label);}else{ui.add(egui::Label::new(label).selectable(true));}
+    }
 }
 #[derive(Debug,PartialEq,Eq)]
 struct RecordCard{title:String,exact_id:String,locator:String,raw:String}
@@ -45,8 +76,9 @@ impl NamedStudy {
         ui.strong("Sources for this passage");
         ui.small("Human-source records linked by equal verse numbers. Not English word alignment, identity equivalence, or generated explanation.");
         let old=self.category;
-        ui.horizontal_wrapped(|ui|{for cat in [Category::Person,Category::Place,Category::Dictionary]{ui.selectable_value(&mut self.category,cat,category_label(cat));}});
+        ui.horizontal_wrapped(|ui|{for cat in [Category::Person,Category::Place,Category::Dictionary,Category::Commentary]{ui.selectable_value(&mut self.category,cat,category_label(cat));}});
         if old!=self.category{self.reset_selection();}
+        if self.category==Category::Commentary{commentary_panel(ui,p,c);return None;}
         if self.selected.is_some()&&ui.button("Back to passage sources").clicked(){self.reset_selection();}
         if self.cached.is_none(){self.cached=Some(source_page(p,self.category,self.selected.as_ref()));}
         let page=match self.cached.as_ref().unwrap(){Ok(page)=>page,Err(error)=>{error_label(ui,*error);return None;}};
@@ -84,6 +116,22 @@ impl NamedStudy {
 }
 #[cfg(test)] mod tests{
     use super::*;
+    #[test]
+    fn historical_commentary_card_only_locator_and_honest_states(){
+        use crate::matthew_henry::{Locator,LocatorStatus as S};
+        let record=Locator{volume:6,member:"MHC44001.HTM".into(),anchor:"Ac1_1".into(),section:Some("Sec1".into())};
+        let labels=commentary_labels(S::Located(&record)).join("\n");
+        assert!(labels.contains("Text not integrated")&&labels.contains("not a span")&&labels.contains("posthumous work completed by other contributors"));
+        assert!(labels.contains("MHC44001.HTM#Ac1_1")&&labels.contains("Adjacent unique section anchor: Sec1"));
+        assert!(labels.contains("no public redistribution grant"));
+        let no_section=Locator{volume:1,member:"MHC01001.HTM".into(),anchor:"Ge1_1".into(),section:None};
+        assert!(!commentary_labels(S::Located(&no_section)).join("\n").contains("Adjacent unique section"));
+        for (status,expected) in [(S::NotInstalled,"not installed"),(S::NoRecord,"No admitted full-verse"),(S::UnsupportedEdition,"No verified locator mapping")]{
+            let text=commentary_labels(status).join("\n");assert!(text.contains(expected));assert!(!text.contains("MHC44001"));
+        }
+        let p=Passage::new("Genesis",1,1,"Workshop").unwrap();
+        assert!(matches!(crate::matthew_henry::locator_status(&p),S::UnsupportedEdition));
+    }
     #[test] fn named_study_presentation_people_places_and_dictionary(){
         let p=Passage::new("Exodus",4,14,"ASV").unwrap();let c=bundled::edition("ASV").unwrap();let people=source_page(&p,Category::Person,None).unwrap();
         let a=people.edges.iter().find(|e|record_card(e).is_some_and(|card|card.exact_id=="Aaron@Exo.4.14=H0175A")).unwrap();let card=record_card(a).unwrap();assert_eq!(card.title,"Aaron");assert_eq!(card.locator,"header:91/line:93/ref:1");assert_eq!(card.raw,"Exo.4.14");

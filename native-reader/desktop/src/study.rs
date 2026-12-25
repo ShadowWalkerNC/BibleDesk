@@ -285,11 +285,12 @@ impl Reader {
                 "Highlight verse"
             };
             if ui.button(label).clicked() {
-                self.study.notice = self
-                    .study
-                    .toggle_mark(&self.journal, p, self.preferences.active.color)
-                    .err()
-                    .map(|e| e.to_string());
+                self.study.notice = Some(match self.study.toggle_mark(&self.journal, p, self.preferences.active.color) {
+                    Ok(()) => if self.study.highlighted(p) {
+                        "Verse highlight saved; highlight filters reset.".into()
+                    } else { "Verse highlight removed.".into() },
+                    Err(e) => e.to_string(),
+                });
             }
             if ui
                 .add_enabled(!dirty, Button::new("Export all saved notes"))
@@ -592,9 +593,10 @@ impl Study {
     fn toggle_mark(&mut self, journal: &Path, p: &Passage, default_color: usize) -> io::Result<()> {
         let active = self.highlighted(p);
         if self.palette.custom(&key(p)) || (!active && default_color != 0) {
-            return self
-                .palette
-                .set_color(journal, key(p), (!active).then_some(default_color));
+            self.palette
+                .set_color(journal, key(p), (!active).then_some(default_color))?;
+            if !active { self.palette.reset_filters(); }
+            return Ok(());
         }
         if read_marks(journal)? != self.marks {
             return Err(io::Error::other("Highlights changed. Reopen the reader."));
@@ -605,6 +607,7 @@ impl Study {
         }
         library::write_settings(mark_path(journal), &next)?;
         self.marks = next;
+        if !active { self.palette.reset_filters(); }
         Ok(())
     }
     fn export(&self, journal: &Path) -> io::Result<PathBuf> {

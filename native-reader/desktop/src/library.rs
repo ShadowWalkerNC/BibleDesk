@@ -1,5 +1,6 @@
 use super::*;
 mod provenance;
+mod file_picker;
 use bibledesk_native_reader::evidence::LocalRegistration;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
@@ -27,6 +28,7 @@ pub(super) struct Library {
     pub(super) visible: bool,
     show_provenance: bool,
     import_path: String,
+    import_notice: Option<String>,
     provenance_draft:String,
     provenance_pin:String,
     tab: usize,
@@ -76,6 +78,19 @@ pub(super) fn write_settings(dest: PathBuf, next: &impl Serialize) -> io::Result
     Ok(())
 }
 impl Library {
+    pub(super) fn close(&mut self){
+        self.visible=false;
+        self.import_notice=None;
+    }
+    #[cfg(windows)]
+    fn apply_browse(&mut self,choice:io::Result<Option<String>>){
+        match choice.and_then(|p|p.map(|s|file_picker::local_tsv_path(&s)).transpose()){
+            Ok(None)=>{},
+            Ok(Some(path))=>{self.import_path=path;self.import_notice=None;}
+            Err(e)=>self.import_notice=Some(format!("Could not choose file. {e}")),
+        }
+    }
+
     pub(crate) fn collection(&self, edition: &str) -> Option<&str> {
         self.saved.collections.get(edition).map(String::as_str)
     }
@@ -392,15 +407,22 @@ impl Reader {
             ];details.extend(self.library.attached_provenance(id,&self.catalog));details},
         }
     }
+    fn import_library_translation(&mut self){
+        let result=file_picker::local_tsv_path(&self.library.import_path)
+            .and_then(|path|Self::load_with(self.journal.clone(),path,false))
+            .and_then(|reader|self.select(reader));
+        if let Err(err)=result{self.library.import_notice=Some(format!("Could not import. {err}"));}
+    }
     pub(super) fn library_panel(&mut self, ui: &mut egui::Ui) -> bool {
         if !self.library.visible {
             return false;
         }
+        ui.spacing_mut().item_spacing.x=8.;
         if self.resource_browser(ui) {
             return true;
         }
         if ui.button("Return to reader").clicked() {
-            self.library.visible = false;
+            self.library.close();
         }
         ui.add_space(8.);
         ui.label(egui::RichText::new("Library").size(27.).strong());
@@ -409,6 +431,7 @@ impl Reader {
         if let Some(msg) = self.library.blocked.as_ref().or(self.error.as_ref()) {
             ui.colored_label(ui.visuals().error_fg_color, msg);
         }
+        let previous_tab=self.library.tab;
         let gold = if ui.visuals().dark_mode {
             egui::Color32::from_rgb(225, 190, 126)
         } else {
@@ -421,6 +444,7 @@ impl Reader {
             ui.selectable_value(&mut self.library.tab, 2, "References");
         });
         ui.separator();
+        if previous_tab!=self.library.tab{self.library.import_notice=None;}
         let mut action = None;
         let mut import = false;
         let mut attach=false;
@@ -450,11 +474,10 @@ impl Reader {
                 let available = bundled::available(id);
                 surface_card(ui).show(ui, |ui| {
                     ui.set_min_width((ui.available_width()-32.).max(0.));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(id).size(18.).color(gold).strong());
-                        ui.label(egui::RichText::new(title).size(16.).strong());
-                        ui.label(egui::RichText::new(if !available { "UNAVAILABLE" } else if self.current.edition == id { "READING" } else { "INSTALLED" }).size(11.).color(gold).strong());
-                    });
+                    ui.label(egui::RichText::new(id).size(18.).color(gold).strong());
+                    ui.label(egui::RichText::new(title).size(16.).strong());
+                    ui.label(egui::RichText::new(if !available { "UNAVAILABLE" } else if self.current.edition == id { "READING" } else { "INSTALLED" }).size(11.).color(gold).strong());
+                    ui.add_space(4.);
                     ui.label(detail);
                     match bundled::provenance(id) {
                         Ok(_) if !available => { ui.weak("Reviewed edition not installed in this build. No substitute is provided."); }
@@ -502,11 +525,15 @@ impl Reader {
             surface_card(ui).show(ui, |ui| {
                     ui.set_min_width((ui.available_width()-32.).max(0.));
                 ui.label(egui::RichText::new("Import a local translation").strong());
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.library.import_path)
-                        .hint_text("Local translation .tsv path").desired_width(280.));
-                    import = ui.button("Import local translation").clicked();
+                ui.label("Choose a TSV on a local drive, or enter its full file path. Then select Import.");
+                if ui.add(egui::TextEdit::singleline(&mut self.library.import_path)
+                    .hint_text("Full local translation .tsv path").desired_width(ui.available_width()).char_limit(32767)).changed(){self.library.import_notice=None;}
+                ui.horizontal_wrapped(|ui|{
+                    #[cfg(windows)]
+                    if ui.button("Browse…").clicked(){self.library.apply_browse(file_picker::browse());}
+                    import=ui.button("Import local translation").clicked();
                 });
+                if let Some(message)=&self.library.import_notice{ui.colored_label(ui.visuals().error_fg_color,message);}
             });
             if self.catalog.imported_sha256().is_some() && self.library.saved.editions.contains_key(&self.current.edition) {
                 surface_card(ui).show(ui, |ui| {
@@ -579,16 +606,7 @@ impl Reader {
             }
         }
 
-        if import {
-            self.error = None;
-            let path = self.library.import_path.trim().trim_matches('"').to_owned();
-            if path.is_empty() {
-                self.error = Some("Choose a local TSV first".into());
-            } else {
-                let result = Self::load_with(self.journal.clone(), path,false).and_then(|reader| self.select(reader));
-                if let Err(err) = result { self.error = Some(format!("Could not import. {err}")); }
-            }
-        }
+        if import { self.import_library_translation(); }
         if let Some((id, path, links, remove)) = action {
             self.error = None;
             let result = if remove {
@@ -599,7 +617,7 @@ impl Reader {
                 } else {
                     self.restore_links();
                     if self.error.is_none() {
-                        self.library.visible = false;
+                        self.library.close();
                     }
                     Ok(())
                 }
@@ -860,6 +878,7 @@ impl Reader {
     pub(super) fn controller_library_tab(&mut self,forward:bool){
         if !self.nav_locked() && self.destination()=="Library" {
             self.library.tab=controller::cycle_tab(&[0,3,1,2],self.library.tab,forward);
+            self.library.import_notice=None;
         }
     }
 }
@@ -951,4 +970,58 @@ mod local_provenance_tests {
         assert_eq!(fs::read(&journal).unwrap(),reading);assert_eq!(fs::read(&note_path).unwrap(),note_bytes);
         assert!(!safe.translation_details().join("\n").contains("Attached declaration"));
     }
+}
+
+
+#[test]
+fn library_import_feedback_and_compact_layout_regression() {
+    let root=env::temp_dir().join(format!("bd-library-layout-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&root).unwrap();
+    let journal=root.join("fixture.state");
+    let mut r=if bundled::available("ASV"){Reader::startup(journal.clone())}else{Reader::open(journal.clone())}.unwrap();
+    let ctx=egui::Context::default();
+    let render=|r:&mut Reader| {
+        let mut out=ctx.run_ui(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1200.,800.))),..Default::default()},|ui|r.render(ui));
+        fn walk(s:&egui::Shape,labels:&mut Vec<(String,egui::Pos2)>){match s{egui::Shape::Text(t)=>labels.push((t.galley.text().to_owned(),t.pos)),egui::Shape::Vec(v)=>for t in v{walk(t,labels);},_=>{}}}
+        let mut labels=Vec::new();for s in &out.shapes{walk(&s.shape,&mut labels);}out.textures_delta.clear();labels
+    };
+    let click=test_clicks(ctx.clone(),std::cell::Cell::new(true));
+    r.change_destination("Library");
+    r.library.tab=3;r.library.import_path="a".into();r.error=Some("Existing reader warning".into());
+    let before=r.current.clone();click(&mut r,"Import local translation");
+    let labels=render(&mut r);
+    assert!(labels.iter().any(|(x,_)|x.contains("Could not import")||x.contains("Choose a local")));
+    assert_eq!(r.error.as_deref(),Some("Existing reader warning"),"Library import must not overwrite unrelated reader warning");
+    assert_eq!(r.current,before);
+    r.change_destination("Settings");
+    let labels=render(&mut r);assert!(!labels.iter().any(|(x,_)|x.contains("Could not import")));
+    let pos=|s:&str|labels.iter().find(|(x,_)|x==s).unwrap_or_else(||panic!("Missing {s}")).1;
+    assert!(pos("Apply settings").y>pos("Reading settings").y+12.);
+    assert!(pos("Original word size").y>pos("Note size").y+12.);
+    assert!(pos("Script preview").y>pos("Editor preview").y+12.);
+    r.change_destination("Library");r.library.tab=0;
+    let labels=render(&mut r);let pos=|s:&str|labels.iter().find(|(x,_)|x==s).unwrap_or_else(||panic!("Missing {s}")).1;
+    assert!(pos("American Standard Version").y>pos("ASV").y+5.);
+    // Reopen Library; the failed prior import must not be resurrected.
+    r.library.tab=3;let labels=render(&mut r);assert!(!labels.iter().any(|(x,_)|x.contains("Could not import")));
+}
+
+
+#[test]
+#[cfg(windows)]
+fn native_picker_selection_is_not_import_and_cancel_is_noop(){
+    let root=env::temp_dir().join(format!("bd-picker-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&root).unwrap();let journal=root.join("fixture.state");
+    let source=root.join("workshop.tsv");fs::write(&source,include_str!("../../tests/workshop.tsv")).unwrap();
+    let mut r=if bundled::available("ASV"){Reader::startup(journal.clone())}else{Reader::open(journal.clone())}.unwrap();let before=r.current.clone();
+    let state=fs::read(&journal).ok();let registration=fs::read(file(&journal)).ok();
+    r.library.import_path="existing path".into();r.library.import_notice=Some("existing feedback".into());
+    r.library.apply_browse(Ok(None));assert_eq!(r.library.import_path,"existing path");assert_eq!(r.library.import_notice.as_deref(),Some("existing feedback"));
+    r.library.apply_browse(Ok(Some(r"\\server\share\unsafe.tsv".into())));assert_eq!(r.library.import_path,"existing path");assert!(r.library.import_notice.is_some());
+    for bad in ["relative.tsv",r"C:\unsafe.tsv:stream",r"\\?\C:\unsafe.tsv",r"C:\CON.tsv","C:\\dir\\file.txt"]{assert!(file_picker::local_tsv_path(bad).is_err());}
+    r.library.apply_browse(Ok(Some(source.to_str().unwrap().into())));
+    assert_eq!(r.library.import_path,source.to_str().unwrap());assert!(r.library.import_notice.is_none());assert_eq!(r.current,before);
+    assert_eq!(fs::read(&journal).ok(),state);assert_eq!(fs::read(file(&journal)).ok(),registration);
+    r.import_library_translation();assert_eq!(r.current.edition,"Workshop");assert!(r.library.import_notice.is_none());
+    assert_eq!(Reader::startup(journal.clone()).unwrap().current.edition,"Workshop");
 }
