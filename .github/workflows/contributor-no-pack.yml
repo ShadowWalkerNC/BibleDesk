@@ -99,6 +99,7 @@ jobs:
             /native-reader/desktop/src/guided_learning.rs
             /native-reader/desktop/src/input_policy.rs
             /native-reader/desktop/src/library.rs
+            /native-reader/desktop/src/library/file_picker.rs
             /native-reader/desktop/src/library/provenance.rs
             /native-reader/desktop/src/main.rs
             /native-reader/desktop/src/modules.rs
@@ -157,7 +158,7 @@ jobs:
           $spec = git rev-parse --git-path info/sparse-checkout
           if ($LASTEXITCODE -ne 0) { throw 'Sparse specification unavailable' }
           $rules = @(Get-Content -LiteralPath $spec | Where-Object { $_.Trim() })
-          if ($rules.Count -ne 82) { throw 'Review explicit source allowlist count before editing' }
+          if ($rules.Count -ne 83) { throw 'Review explicit source allowlist count before editing' }
           $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           $allowed = foreach ($rule in $rules) {
             if ($rule -eq '/.github/workflows/contributor-no-pack.yml') { continue }
@@ -171,7 +172,7 @@ jobs:
             if (-not $seen.Add($path)) { throw 'Duplicate source path' }
             $path
           }
-          if ($allowed.Count -ne 81) { throw 'Incomplete source staging allowlist' }
+          if ($allowed.Count -ne 82) { throw 'Incomplete source staging allowlist' }
           $held = @(
             'src/data/bibles/asv.json',
             'src/data/bibles/web.json',

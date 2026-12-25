@@ -11,6 +11,8 @@ mod references;
 mod step_index;
 mod openbible_xref;
 mod named_sources;
+#[path = "bin/query/matthew_henry.rs"]
+mod matthew_henry;
 mod public_knowledge;
 mod graph_ui;
 mod guided_learning;
@@ -300,7 +302,7 @@ impl Reader {
         self.study.close_margin_if_clean();
         self.study.visible = false;
         self.study.palette.visible = false;
-        self.library.visible = false;
+        self.library.close();
         self.atlas.visible = false;
         self.documents.visible = false;
         self.church.visible = false;

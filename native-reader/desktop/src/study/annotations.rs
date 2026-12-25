@@ -81,6 +81,10 @@ impl Palette {
         self.items = next;
         Ok(())
     }
+    pub(super) fn reset_filters(&mut self) {
+        self.filter.clear();
+        self.shade = None;
+    }
     pub(super) fn custom(&self, id: &Id) -> bool {
         self.items.contains_key(id)
     }
@@ -120,8 +124,7 @@ impl Palette {
         // Keep the original store semantics so a cleared legacy mark cannot reappear.
         self.store(j, id, Style { color: self.color, tags })?;
         if !empty {
-            self.filter.clear();
-            self.shade = None;
+            self.reset_filters();
         }
         Ok(!empty)
     }
@@ -303,6 +306,41 @@ impl Reader {
 #[cfg(test)]
 mod save_tests {
     use super::*;
+    #[test]
+    fn quick_highlight_reveals_saved_style_and_preserves_filters_on_clear_or_stale_write() {
+        for color in [0usize, 1usize] {
+            let dir = std::env::temp_dir().join(format!("bibledesk-quick-highlight-{color}-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+            std::fs::create_dir(&dir).unwrap();
+            let j = dir.join("journal");
+            let p = Passage::new("Genesis",1,1,"ASV").unwrap();
+            let other = Passage::new("Genesis",1,2,"ASV").unwrap();
+            let mut study = Study::open(&j,&p);
+            study.palette.filter = "unrelated tag".into();
+            study.palette.shade = Some(if color == 0 { 1 } else { 0 });
+            study.toggle_mark(&j,&p,color).unwrap();
+            assert!(study.palette.filter.is_empty() && study.palette.shade.is_none(),
+                "newly saved highlight must be visible in an unfiltered list");
+            assert!(Study::open(&j,&p).highlighted(&p));
+            assert_eq!(study.color(&p),Some(preferences::tint(color)));
+            study.palette.filter = "keep removal filter".into();
+            study.palette.shade = Some(1);
+            study.toggle_mark(&j,&p,color).unwrap();
+            assert!(!Study::open(&j,&p).highlighted(&p));
+            assert_eq!(study.palette.filter,"keep removal filter");
+            assert_eq!(study.palette.shade,Some(1));
+            // A separate repository changes the same underlying highlight store.
+            let mut external = Study::open(&j,&other);
+            external.toggle_mark(&j,&other,color).unwrap();
+            let path = if color == 0 { mark_path(&j) } else { j.with_extension("state.annotations.json") };
+            let saved = std::fs::read(&path).unwrap();
+            assert!(study.toggle_mark(&j,&p,color).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(),saved);
+            assert_eq!(study.palette.filter,"keep removal filter");
+            assert_eq!(study.palette.shade,Some(1));
+            assert!(Study::open(&j,&other).highlighted(&other));
+            assert!(!Study::open(&j,&p).highlighted(&p));
+        }
+    }
     #[test]
     fn empty_annotation_does_not_report_visible_save_and_clear_masks_legacy() {
         let dir = std::env::temp_dir().join(format!("bibledesk-annotation-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
