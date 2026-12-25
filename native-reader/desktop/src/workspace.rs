@@ -25,10 +25,17 @@ pub(super) struct Workspace {
     tab: usize,
     evidence: evidence::Browser,
     plan: Option<Result<bibledesk_native_reader::reading_plan::ReadingPlanRepository, String>>,
+    guided: Option<guided_learning::GuidedLesson>,
+    guided_notice: Option<String>,
+    guided_picker: bool,
     pub(super) drawer: bool,
     pub(super) nav_rail: bool,
     pub(super) controls: bool,
     pub(super) words: words::State,
+    crossrefs: graph_ui::CrossReferences,
+    named: graph_ui::NamedStudy,
+    reader_links: words::ReaderLinks,
+    all_word_context: bool,
     pub(super) resources: words::resources::Browser,
     parallel: bool,
     flowing: bool,
@@ -56,10 +63,17 @@ impl Workspace {
             tab: 0,
             evidence: Default::default(),
             plan: None,
+            guided: None,
+            guided_notice: None,
+            guided_picker: false,
             drawer: false,
             nav_rail: false,
             controls: false,
             words: Default::default(),
+            crossrefs: Default::default(),
+            named: Default::default(),
+            reader_links: Default::default(),
+            all_word_context: false,
             resources: Default::default(),
             parallel: false,
             flowing: false,
@@ -71,6 +85,8 @@ impl Workspace {
     pub(super) fn reveal(&mut self) {
         self.reveal = true;
     }
+    pub(super) fn keep_margin_editor_visible(&mut self){self.drawer=true;self.tab=0;self.focus=false;}
+    pub(super) fn open_learning(&mut self){self.drawer=true;self.tab=9;self.focus=false;self.guided_picker=true;}
 }
 
 impl Reader {
@@ -79,10 +95,12 @@ impl Reader {
         let width = available.width().min(w).max(1.);
         // A narrow viewport needs a full-width study surface, not a dock that
         // consumes most of the reading column. Separate panel IDs retain sizes.
-        let dock = if width < 740. || (!self.workspace.nav_rail && !self.workspace.desk) {
-            let max_height = (available.height() * 0.55).max(120.);
+        let controls=controller::layout(ui);
+        let large=controls.control_height>32.;
+        let dock = if controls.bottom_study || width < 740. || (!self.workspace.nav_rail && !self.workspace.desk) {
+            let max_height = (available.height() * if large {0.80}else{0.55}).max(120.);
             egui::Panel::bottom("margin-bottom").resizable(true)
-                .default_size((available.height() * 0.42).clamp(120., max_height))
+                .default_size((available.height() * if large {0.65}else{0.42}).clamp(120., max_height))
                 .size_range(120. ..=max_height)
         } else {
             egui::Panel::right("margin").resizable(true)
@@ -94,20 +112,25 @@ impl Reader {
                 surface_style(ui,self.preferences.active.night);
                 ui.spacing_mut().item_spacing.y=5.;
                 ui.spacing_mut().button_padding=egui::vec2(8.,4.);
-                ui.spacing_mut().interact_size.y=25.;
+                ui.spacing_mut().interact_size.y=if large{controls.control_height}else{25.};
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Study panel").size(18.).strong());
-                    if (!self.workspace.desk || self.workspace.drawer) && ui.button("Dismiss").on_hover_text("Close study panel").clicked(){self.workspace.drawer=false;}
+                    if !self.workspace.desk || self.workspace.drawer {let allowed=!self.study.margin_dirty();let dismiss=ui.add_enabled(allowed,Button::new("Dismiss")).on_hover_text("Close study panel");if controller::clicked(ui,&dismiss,allowed&&!self.nav_locked()){self.study.close_margin_if_clean();self.workspace.drawer=false;}}
                 });
+                if (self.workspace.guided.is_some()||self.workspace.guided_picker)&&self.workspace.tab!=9{let allowed=!self.nav_locked();let response=ui.add_enabled(allowed,Button::new("Return to guided learning"));if controller::clicked(ui,&response,allowed)&&self.guided_return_to_learning().is_err(){self.error=Some("Save or cancel your private note before returning to practice.".into());}}
                 if let Some(prev) = self.refs.history.last().cloned() {
                     if ui.button("Back one passage").clicked() { self.visit(prev,false); }
                 }
                 let p = &self.current;
                 let anchor = format!("{} {}:{}", p.book, p.chapter, p.verse);
                 ui.label(RichText::new(format!("{} · {anchor}",p.edition)).size(15.).strong());
-                if self.workspace.nav_rail && !self.workspace.desk {
+                if self.study.margin_dirty(){ui.small("Save or cancel the margin note before switching study tools.");}
+                else if self.workspace.nav_rail && !self.workspace.desk {
                     ui.horizontal_wrapped(|ui| {
-                        for (i,name) in [(6,"Word"),(1,"References"),(0,"Notes")] { ui.selectable_value(&mut self.workspace.tab,i,name); }
+                        for (i,name) in [(6,"Word"),(1,"References"),(12,"Sources"),(0,"Notes")] {
+                            if controller::active(ui){let tab=ui.selectable_label(self.workspace.tab==i,name);if controller::clicked(ui,&tab,!self.nav_locked()){self.workspace.tab=i;}}
+                            else{ui.selectable_value(&mut self.workspace.tab,i,name);}
+                        }
                     });
                     ui.collapsing("More study tools", |ui| {
                         for (i,name) in [(9,"Reading plan"),(11,"Study context"),(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")] { ui.selectable_value(&mut self.workspace.tab,i,name); }
@@ -127,12 +150,14 @@ impl Reader {
                         "Reading plan",
                         "Evidence context",
                         "Study context",
+                        "Sources",
                     ]
                     .iter()
                     .enumerate()
                     {
-                        if self.workspace.desk || [0, 1, 6, 9, 11].contains(&i) {
-                            ui.selectable_value(&mut self.workspace.tab, i, *name);
+                        if self.workspace.desk || [0, 1, 6, 9, 11, 12].contains(&i) {
+                            if controller::active(ui){let tab=ui.selectable_label(self.workspace.tab==i,*name);if controller::clicked(ui,&tab,!self.nav_locked()){self.workspace.tab=i;}}
+                            else{ui.selectable_value(&mut self.workspace.tab,i,*name);}
                         }
                     }
                 });
@@ -145,22 +170,12 @@ impl Reader {
                 }
                 }
                 ui.separator();
-                let mut jump = None;
+                let mut jump: Option<Passage> = None;
+                let mut word_jump: Option<words::WordJump> = None;
                 egui::ScrollArea::vertical()
                     .id_salt(("margin", self.workspace.tab, &anchor))
-                    .show(ui, |ui| match self.workspace.tab {
-                        0 => {
-                            if ui.button("Edit verse note").clicked() {
-                                self.modules.reset();
-                                self.show_study();
-                            }
-                            let note = self.study.margin(&self.current);
-                            ui.label(if note.is_empty() {
-                                "No saved note here."
-                            } else {
-                                &note
-                            });
-                        }
+                    .show(ui, |ui| {match self.workspace.tab {
+                        0 => self.margin_note_ui(ui),
                         7 => {
                             jump = self
                                 .workspace
@@ -168,14 +183,20 @@ impl Reader {
                                 .panel(ui, &self.catalog, &self.current);
                         }
                         6 => {
-                            jump = words::panel(
+                            ui.checkbox(&mut self.workspace.all_word_context,"All English word context controls").on_hover_text("Optional advanced reader affordance; original source rows stay available in either mode. No English alignment is asserted.");
+                            match words::panel(
                                 ui,
                                 &self.current,
                                 &mut self.workspace.words,
                                 self.preferences.active.script,
                                 &self.catalog,
-                            );
+                            ) {
+                                Some(words::PanelJump::Word(p))=>word_jump=Some(p),
+                                Some(words::PanelJump::Other(p))=>jump=Some(p),
+                                None=>{},
+                            }
                         }
+                        12 => jump = self.workspace.named.panel(ui,&self.current,&self.catalog),
                         9 => jump = self.plan_panel(ui),
                         10 => {
                             jump = self.workspace.evidence.panel(
@@ -187,12 +208,15 @@ impl Reader {
                             )
                         }
                         11 => jump = self.context_panel(ui),
-                        8 => jump = self.linked_scripture(ui, &anchor),
+                        8 => match self.linked_scripture(ui, &anchor) {
+                            Some(words::PanelJump::Word(p)) => word_jump = Some(p),
+                            Some(words::PanelJump::Other(p)) => jump = Some(p),
+                            None => {}
+                        },
                         1 => {
+                            jump = self.workspace.crossrefs.panel(ui, &self.current, &self.catalog);
                             let targets = self.refs.links.targets(&self.catalog, &self.current);
-                            if targets.is_empty() {
-                                ui.label("No links here. Load cross-references in the reader.");
-                            }
+                            if !targets.is_empty() { ui.separator(); ui.strong("Your imported links (local only)"); }
                             for target in targets {
                                 match target.result {
                                     Ok((p, end)) => {
@@ -248,13 +272,17 @@ impl Reader {
                                 self.show_study();
                             }
                         }
-                    });
-                if let Some(p) = jump {
+                    };controller::scroll_page(ui);});
+                if let Some(p) = word_jump {
+                    self.navigate_from_words(p);
+                } else if let Some(p) = jump {
                     self.navigate(p);
                 }
             });
     }
     pub(super) fn set_mode(&mut self, desk: bool) {
+        if self.study.margin_dirty(){return;}
+        self.study.close_margin_if_clean();
         self.workspace.desk = desk;
         self.workspace.drawer = false;
         if let Err(e) =
@@ -263,9 +291,27 @@ impl Reader {
             self.error = Some(format!("Could not save reading mode: {e}"));
         }
     }
+    // Controller chapter edges share the reader's existing indexed chapter starts and visit guard.
+    pub(super) fn controller_study_tab(&mut self,forward:bool){
+        if self.nav_locked() || self.destination()!="Read" {return;}
+        if !self.workspace.drawer && !self.workspace.desk{
+            self.workspace.drawer=true;self.workspace.focus=false;
+            self.workspace.tab=if forward{6}else{0};return;
+        }
+        let order:[usize;6]=[6,1,12,0,9,11];
+        self.workspace.tab=controller::cycle_tab(&order,self.workspace.tab,forward);
+    }
+    pub(super) fn controller_chapter(&mut self,forward:bool){
+        if self.destination()!="Read"||self.nav_locked(){return;}
+        let rows=self.catalog.readings();let starts=&self.workspace.starts;
+        let Some(index)=starts.iter().position(|&i|rows[i].address.book==self.current.book&&rows[i].address.chapter==self.current.chapter) else{return;};
+        let next=if forward{index.checked_add(1)}else{index.checked_sub(1)};
+        if let Some(p)=next.and_then(|n|starts.get(n)).map(|&i|rows[i].address.clone()){self.navigate(p);}
+    }
     pub(super) fn inspect(&mut self, ui: &mut egui::Ui) {
+        if self.study.margin_dirty(){self.workspace.keep_margin_editor_visible();self.margin_panel(ui,ui.available_width());return;}
         if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            self.workspace.drawer = false;
+            self.study.close_margin_if_clean();self.workspace.drawer = false;
         }
         if ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::I)) {
             self.workspace.drawer = !self.workspace.drawer;
@@ -275,6 +321,7 @@ impl Reader {
         }
     }
     pub(super) fn desk(&mut self, ui: &mut egui::Ui) -> bool {
+        if self.study.margin_dirty(){return false;}
         if self.workspace.focus {
             if ui.button("Exit focus").clicked() {
                 self.workspace.focus = false;
@@ -282,7 +329,7 @@ impl Reader {
             self.chapter_view(ui);
             return true;
         }
-        if !self.workspace.desk || ui.available_width() < 850. {
+        if !self.workspace.desk || controller::layout(ui).bottom_study || ui.available_width() < 850. {
             return false;
         }
         let w = ui.available_width();
@@ -357,6 +404,7 @@ impl Reader {
             .unwrap();
         let mut jump = None;
         let mut word_click = None;
+        let mut margin_click=false;
         let mut desk = false;
         let key = |k| ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, k));
         if key(egui::Key::ArrowLeft) {
@@ -377,8 +425,8 @@ impl Reader {
                 let can_open_desk = ui.available_width() >= 850.;
                 ui.horizontal_wrapped(|ui| {
                     if !self.workspace.nav_rail {
-                        if ui.button("Prayer Atlas").clicked() { self.atlas.open(&self.journal); }
-                        if ui.button("Documents").clicked() { self.documents.open(&self.journal); }
+                        if ui.add_enabled(!self.study.margin_dirty(),Button::new("Prayer Atlas")).clicked() { self.atlas.open(&self.journal); }
+                        if ui.add_enabled(!self.study.margin_dirty(),Button::new("Documents")).clicked() { self.documents.open(&self.journal); }
                     }
                     if can_open_desk && (self.workspace.controls || !matches!(p.edition.as_str(), "ASV" | "WEB")) && ui.button("Study workspace").clicked() {
                         desk = true;
@@ -719,21 +767,25 @@ impl Reader {
                                 jump = Some(r.address.clone());
                             }
                             let family = self.preferences.active.reading(ui.ctx());
+                            let all_context=self.workspace.all_word_context;
+                            let links=if all_context{&[][..]}else{self.workspace.reader_links.positions(&r.address,&r.text)};
                             for (position,word) in r.text.split_whitespace().enumerate() {
                                 let mut styled = RichText::new(word).family(family.clone()).size(self.font_size).color(ink);
                                 if let Some(color) = self.study.color(&r.address) { styled = styled.background_color(color).color(egui::Color32::BLACK); }
                                 if active && self.workspace.words.selected_english_position(&r.address,position) {
                                     styled = styled.background_color(egui::Color32::from_rgb(231,207,151)).color(egui::Color32::from_rgb(49,44,38)).strong();
                                 }
-                                if ui.add(Button::new(styled).frame(false)).on_hover_text("Study this English word in its source-verse context").clicked() {
-                                    jump = Some(r.address.clone());
-                                    word_click = Some((word.to_owned(),position));
-                                }
+                                if all_context||links.get(position).copied().unwrap_or(false) {
+                                    if ui.add(Button::new(styled).frame(false)).on_hover_text("Explore source-gloss candidates in the equal-number verse; not English alignment").clicked() {
+                                        jump = Some(r.address.clone());
+                                        word_click = Some((word.to_owned(),position));
+                                    }
+                                } else {ui.add(egui::Label::new(styled).selectable(false));}
                             }
                         });
                         if active && self.workspace.reveal && r.address.verse > 4 { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
                         ui.add_space(self.preferences.active.space * 0.5);
-                        if !self.workspace.focus && self.study.annotated(&r.address) { ui.small(format!("Annotation | {}:{}", r.address.chapter, r.address.verse)); }
+                        if !self.workspace.focus && self.study.margin_marker(ui,&r.address,active){jump=Some(r.address.clone());margin_click=true;word_click=None;}
                         continue;
                     }
                     let text = RichText::new(format!("{}   {}", r.address.verse, r.text))
@@ -783,12 +835,7 @@ impl Reader {
                     } else {
                         display(ui)
                     };
-                    if !in_desk && !self.workspace.focus && self.study.annotated(&r.address) {
-                        ui.small(format!(
-                            "Annotation | {}:{}",
-                            r.address.chapter, r.address.verse
-                        ));
-                    }
+                    if !in_desk && !self.workspace.focus && self.study.margin_marker(ui,&r.address,active){jump=Some(r.address.clone());margin_click=true;word_click=None;}
                     if response.clicked() {
                         if !in_desk && !self.workspace.focus {
                             self.workspace.drawer = self.preferences.active.inspect;
@@ -814,14 +861,16 @@ impl Reader {
                         });
                     });
                 } else { render_body(ui); }
+                controller::scroll_page(ui);
             });
         self.workspace.reveal = false;
         if desk {
             self.set_mode(true);
         }
         if let Some(a) = jump {
-            self.navigate(a);
-            if let Some((word,position)) = word_click {
+            self.navigate(a.clone());
+            if self.current==a&&self.error.is_none()&&margin_click {self.workspace.keep_margin_editor_visible();}
+            if let Some((word,position)) = word_click.filter(|_|self.current==a&&self.error.is_none()&&!self.study.margin_dirty()) {
                 self.workspace.words.choose_english_at(&self.current, &word, position);
                 self.workspace.drawer = true;
                 self.workspace.tab = 6;
@@ -852,9 +901,12 @@ impl Workspace {
     pub(crate) fn open_notes(&mut self) {
         self.tab = 0;
     }
+    pub(super) fn clear_word_context(&mut self){ self.words.clear_verse_context(); }
+    pub(super) fn apply_word_target(&mut self, jump:&words::WordJump){ self.words.apply_word_target(jump); }
 }
 
 mod plan;
+mod learning;
 
 #[test]
 fn parallel_chapter_renders_secondary_only_verse() {
@@ -1216,4 +1268,18 @@ fn word_inspector_paper_paint_stays_inside_reader_viewport() {
 #[cfg(test)]
 impl Workspace {
     pub(super) fn tab_word_for_test(&mut self) { self.drawer=true; self.tab=6; }
+}
+
+#[test]
+fn controller_chapter_bounds_and_dirty_navigation_guard(){
+    let dir=env::temp_dir().join(format!("bd-controller-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut r=Reader::load(dir.join("fixture.state"),"ASV".into()).unwrap();
+    let first=r.current.clone();assert_eq!((&*first.book,first.chapter,first.verse),("Genesis",1,1));
+    r.controller_chapter(false);assert_eq!(r.current,first);
+    r.controller_chapter(true);assert_eq!((&*r.current.book,r.current.chapter,r.current.verse),("Genesis",2,1));
+    r.controller_chapter(false);assert_eq!(r.current,first);
+    r.preferences.begin();r.preferences.draft.as_mut().unwrap().size+=1.;assert!(r.nav_locked());
+    r.controller_chapter(true);assert_eq!(r.current,first);
+    std::fs::remove_dir_all(dir).unwrap();
 }

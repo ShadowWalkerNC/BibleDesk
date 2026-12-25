@@ -1,33 +1,42 @@
+mod body_links;
+mod transport;
+use transport::Endpoint;
+mod presentation;
 mod community;
 mod schedule;
 use eframe::egui;
 use serde_json::{json, Value};
-use std::{io::{Read,Write},net::{Ipv4Addr,SocketAddrV4,TcpStream},sync::mpsc::{self,Receiver},time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
+use std::{io::{Read,Write},sync::mpsc::{self,Receiver},time::{Duration,Instant,SystemTime,UNIX_EPOCH}};
+#[cfg(test)] use std::net::{Ipv4Addr,TcpStream};
 
 // A narrowly scoped HTTP/1.1 adapter, not a general-purpose URL client.
-// Exact IPv4 loopback, fixed path, no DNS/proxy/redirects or remote TLS claims.
+// Exact IPv4 loopback or explicit private HTTPS, fixed path; no DNS/proxy/redirects/fallback.
 const MAX: usize=1024*1024;
 type Result<T> = std::result::Result<T,String>;
 fn hex(s:&str,n:usize)->bool {s.len()==n&&s.bytes().all(|b|b.is_ascii_hexdigit())}
 fn val<'a>(v:&'a Value,k:&str)->&'a str {v[k].as_str().unwrap_or("")}
 fn now()->u64 {SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()}
-fn request(port:u16,token:&str,body:&Value)->Result<Value>{
-    if port==0 || (!token.is_empty()&&!hex(token,64)){return Err("Invalid local connection or session.".into());}
+#[cfg(test)]
+fn request(port:u16,token:&str,body:&Value)->Result<Value>{request_endpoint(&Endpoint::LocalHttp(port),token,body)}
+fn request_frame(endpoint:&Endpoint,token:&str,body:&Value)->Result<(String,Vec<u8>)>{
+    if matches!(endpoint,Endpoint::LocalHttp(0)) || (!token.is_empty()&&!hex(token,64)){return Err("Invalid local connection or session.".into());}
     let payload=serde_json::to_vec(body).map_err(|_|"Invalid request.")?;
     if payload.len()>65536{return Err("Request is too large.".into());}
     let auth=if token.is_empty(){String::new()}else{format!("Authorization: Bearer {token}\r\n")};
-    let host=format!("127.0.0.1:{port}");
-    let headers=format!("POST /api HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{auth}Connection: close\r\n\r\n",payload.len());
-    let timeout=Duration::from_secs(12);
-    let start=Instant::now();
-    let mut s=TcpStream::connect_timeout(&SocketAddrV4::new(Ipv4Addr::LOCALHOST,port).into(),Duration::from_secs(2)).map_err(|_|"Church server unavailable. Start your local review service and try again.")?;
-    s.set_write_timeout(Some(Duration::from_secs(2))).map_err(|_|"Connection setup failed.")?;
-    s.write_all(headers.as_bytes()).and_then(|_|s.write_all(&payload)).map_err(|_|"Could not send local request.")?;
+    let host=endpoint.authority();let origin=endpoint.origin();
+    let headers=format!("POST /api HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{auth}Connection: close\r\n\r\n",payload.len());
+    Ok((headers,payload))
+}
+fn request_endpoint(endpoint:&Endpoint,token:&str,body:&Value)->Result<Value>{
+    let (headers,payload)=request_frame(endpoint,token,body)?;
+    let deadline=Instant::now()+Duration::from_secs(12);
+    // Connect performs a complete verified TLS handshake first in secure mode.
+    // There is no plaintext fallback or application write before it succeeds.
+    let mut s=transport::connect(endpoint,deadline)?;
+    s.write_all(headers.as_bytes()).and_then(|_|s.write_all(&payload)).and_then(|_|s.flush()).map_err(|_|"Could not send local request.")?;
     let mut bytes=Vec::new();
     let mut buf=[0u8;8192];
     loop {
-        let left=timeout.checked_sub(start.elapsed()).ok_or("Local request timed out. Refresh before retrying changes.")?;
-        s.set_read_timeout(Some(left.max(Duration::from_millis(1)))).map_err(|_|"Connection setup failed.")?;
         let n=s.read(&mut buf).map_err(|_|"Local response timed out or failed. Refresh before retrying changes.")?;
         if n==0{break;}
         if bytes.len()+n>MAX{return Err("Local response exceeded the safety limit.".into());}
@@ -43,18 +52,19 @@ fn parse_response(bytes:&[u8])->Result<Value>{
     let mut status=ls.next().unwrap_or("").split_whitespace();
     if status.next()!=Some("HTTP/1.1"){return Err("Unexpected local protocol.".into());}
     let code=status.next().and_then(|x|x.parse::<u16>().ok()).ok_or("Missing HTTP status.")?;
-    let mut len=None; let mut json_type=false;
+    let mut len=None; let mut json_type=None;
     for l in ls{
         let (key,v)=l.split_once(':').ok_or("Malformed local response header.")?;
         if key.eq_ignore_ascii_case("transfer-encoding"){return Err("Unsupported transfer framing.".into());}
         if key.eq_ignore_ascii_case("content-length"){
             if len.is_some(){return Err("Ambiguous local response length.".into());}
-            len=Some(v.trim().parse::<usize>().map_err(|_|"Invalid response length.")?);
+            let digits=v.trim();if digits.is_empty()||!digits.bytes().all(|c|c.is_ascii_digit()){return Err("Invalid response length.".into());}
+            len=Some(digits.parse::<usize>().map_err(|_|"Invalid response length.")?);
         }
-        if key.eq_ignore_ascii_case("content-type"){json_type=v.trim().starts_with("application/json");}
+        if key.eq_ignore_ascii_case("content-type"){if json_type.is_some(){return Err("Ambiguous local response content type.".into());}json_type=Some(v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));}
     }
     let body=&bytes[split+4..];
-    if len!=Some(body.len()) || !json_type{return Err("Unexpected local server response.".into());}
+    if len!=Some(body.len()) || json_type!=Some(true){return Err("Unexpected local server response.".into());}
     if code!=200{return Err(match code {
         400=>"Check the fields or exact Bible reference.",
         404=>"Unavailable: check the session, church membership, invitation or item.",
@@ -93,10 +103,44 @@ impl DiscoveryPage {
         (self.loaded&&self.next.is_none()&&self.entries.len()==1).then(||val(&self.entries[0],"id").to_owned())
     }
 }
+// Deliberately separate from authenticated Church state. No token, role, network,
+// private prayer or publishing path is involved in this fictional preview.
+#[derive(Default)]
+struct DemoChurch{filter:Option<&'static str>,selected:Option<usize>}
+const DEMO_UPDATES:[(&str,&str,&str,&str);4]=[
+    ("Sermon","Reading together","John 1:1","Fictional upcoming sermon card for layout and navigation review."),
+    ("Sermon","A community of care","Romans 12:10","Fictional earlier sermon card; no actual sermon or pastor is represented."),
+    ("Announcement","Sample community gathering","","Fictional congregation announcement for preview only."),
+    ("Devotional","Quiet reading practice","Psalm 23:1","Fictional devotional card. This is not a published church resource."),
+];
+impl DemoChurch{
+    fn panel(&mut self,ui:&mut egui::Ui)->bool{
+        ui.heading(egui::RichText::new("Fictional Church preview").size(28.));
+        ui.strong("DEMO ONLY | no account or connection");
+        ui.label("Sample congregation: Cedar Lane (fictional). Explore the home and published-update layout. No real person, prayer, organization or account is represented.");
+        ui.label("Actual sign-in, membership roles, private prayer and publishing require the separate matching local Church service. This preview never grants access or sends anything.");
+        if ui.button("Exit fictional Church preview").clicked(){return true;}
+        ui.separator();
+        if let Some(i)=self.selected {
+            let (kind,title,reference,body)=DEMO_UPDATES[i];presentation::metadata(ui,kind);presentation::title(ui,title);presentation::body(ui,body);
+            if !reference.is_empty(){ui.label(format!("Illustrative passage: {reference}"));}
+            if ui.button("Back to sample feed").clicked(){self.selected=None;}
+        }else{
+            ui.heading("Sample published updates");
+            ui.horizontal_wrapped(|ui|{ui.selectable_value(&mut self.filter,None,"All updates");for k in ["Sermon","Announcement","Devotional"]{ui.selectable_value(&mut self.filter,Some(k),k);}});
+            for (i,(kind,title,reference,_)) in DEMO_UPDATES.iter().enumerate(){
+                if self.filter.is_some_and(|f|f!=*kind){continue;}
+                ui.group(|ui|{ui.small(format!("Fictional {kind}"));if ui.button(*title).clicked(){self.selected=Some(i);}if !reference.is_empty(){ui.small(*reference);}});
+            }
+        }
+        false
+    }
+}
 #[derive(Default)]
 pub struct Church{
     pub visible:bool,
-    port:String, connected:Option<u16>, user:String,password:String,
+    demo:Option<DemoChurch>,
+    port:String, ca_path:String, private_ip:String, connected:Option<Endpoint>, user:String,password:String,
     token:String,expiry:u64,church:String,name:String,role:String,scope_input:String,
     invite:String,invite_role:String,invite_preview:Option<Value>,recipient:String,issued:String,
     memberships:DiscoveryPage,drafts:DiscoveryPage,
@@ -113,7 +157,11 @@ pub struct Church{
     reveal_editor:bool,
 }
 impl Church{
-    pub fn open(&mut self){self.visible=true;if self.port.is_empty(){self.port="45819".into();}}
+    pub fn open(&mut self){if !self.visible{self.demo=None;}self.visible=true;if self.port.is_empty(){self.port="45819".into();}}
+    fn begin_demo(&mut self)->bool{
+        if self.connected.is_some()||!self.token.is_empty()||!self.church.is_empty()||self.dirty(){return false;}
+        self.demo=Some(DemoChurch::default());true
+    }
     pub fn dirty(&self)->bool{self.pending.is_some() || self.draft_dirty || self.community.dirty()}
     pub fn take_jump(&mut self)->Option<(String,String)>{self.jump.take()}
     fn clear_draft(&mut self){
@@ -125,10 +173,25 @@ impl Church{
     fn clear_auth(&mut self){self.confirm_signout_all=false;self.denial_notice.clear();self.token.clear();self.expiry=0;self.password.clear();self.clear_scope();self.scope_input.clear();self.memberships.clear();}
     fn say(&mut self,text:impl Into<String>,err:bool){self.notice=text.into();self.error=err;}
     fn send(&mut self,ctx:&egui::Context,action:&str,body:Value){
-        if self.pending.is_some(){return;} let Some(port)=self.connected else{return;};
+        if self.demo.is_some()||self.pending.is_some(){return;} let Some(endpoint)=self.connected.clone() else{return;};
         let (tx,rx)=mpsc::channel();let token=self.token.clone();let wake=ctx.clone();
-        std::thread::spawn(move||{let _=tx.send(request(port,&token,&body));wake.request_repaint();});
+        std::thread::spawn(move||{let _=tx.send(request_endpoint(&endpoint,&token,&body));wake.request_repaint();});
         self.pending=Some((action.to_owned(),rx));self.notice.clear();
+    }
+    // Even a locally selected endpoint is a session boundary. No replacement
+    // while connected, authenticated, pending, previewing or holding a dirty draft.
+    fn select_endpoint(&mut self,endpoint:Result<Endpoint>)->bool{
+        if self.connected.is_some()||!self.token.is_empty()||!self.church.is_empty()||self.dirty()||self.demo.is_some(){
+            self.say("Disconnect safely before selecting another endpoint.",true);return false;
+        }
+        match endpoint{
+            Ok(endpoint)=>{let secure=endpoint.secure_mode();let private=endpoint.private_mode();self.clear_auth();self.user.clear();self.ca_path.clear();self.private_ip.clear();self.connected=Some(endpoint);self.say(if private{"Private HTTPS endpoint selected. Sign in only if your church operator approved this address and CA. Certificate verification precedes every request."}else if secure{"Secure local endpoint selected. Certificate verification precedes every request."}else{"Local endpoint selected. Sign in or register to verify it."},false);true}
+            Err(error)=>{self.say(error,true);false}
+        }
+    }
+    fn disconnect_endpoint(&mut self)->bool{
+        if self.dirty(){self.say("Finish the current request or save/discard the draft before disconnecting.",true);return false;}
+        self.connected=None;self.clear_auth();self.user.clear();self.ca_path.clear();self.private_ip.clear();true
     }
     fn may_publish(&self)->bool{matches!(self.role.as_str(),"Owner"|"Publisher")}
     fn discover(&mut self,ctx:&egui::Context,action:&str){
@@ -336,46 +399,66 @@ impl Church{
     }
     fn section(ui:&mut egui::Ui,label:&str){ui.add_space(12.);ui.heading(label);ui.separator();}
     pub fn panel(&mut self,ui:&mut egui::Ui){
+        if let Some(demo)=self.demo.as_mut(){
+            let exit=egui::ScrollArea::vertical().id_salt("fictional-church-preview").auto_shrink([false,false]).show(ui,|ui|{let exit=demo.panel(ui);super::controller::scroll_page(ui);exit}).inner;
+            if exit{self.demo=None;}return;
+        }
         self.poll(ui.ctx());
         self.status(ui);
         egui::ScrollArea::vertical().id_salt("church-home").auto_shrink([false,false]).show(ui,|ui|{
+            (|ui:&mut egui::Ui|{
             // Render the same tree during requests. Disabled widgets prevent duplicate
             // submits and preserve scroll extent, unlike replacing the page with a spinner.
             if self.pending.is_some(){ui.disable();}
             ui.heading(egui::RichText::new("Church").size(28.));
             ui.label("Your congregation’s shared reading, devotionals and announcements.");
-            ui.weak("Local review only · Your private BibleDesk journal stays on this device.");
+            ui.weak("Church is optional. Your private BibleDesk journal stays on this device.");
             let ctx=ui.ctx().clone();
             if self.connected.is_none(){
-                Self::section(ui,"Connect to a local church service");
-                ui.label("Start the separate Church review service first. Only 127.0.0.1 is supported.");
-                ui.label("Local port");Self::field(ui,&mut self.port,"45819",5,false);
-                if ui.button("Use local service").clicked(){
-                    if let Some(port)=self.port.parse::<u16>().ok().filter(|p|*p>0){self.connected=Some(port);self.say("Local endpoint selected. Sign in or register to verify it.",false);}else{self.say("Enter a valid port from 1 to 65535.",true);}
+                if ui.button("Explore fictional Church preview").clicked()&&self.begin_demo(){return;}
+                ui.small("Preview the sample congregation without creating an account, or choose an explicit connection below.");
+                Self::section(ui,"Connect to a church service");
+                ui.label("Start the matching service first. Local review uses 127.0.0.1 only; private HTTPS is an explicit opt-in below. No automatic connection.");
+                ui.label("Service port");Self::field(ui,&mut self.port,"45819",16,false);
+                ui.small("Existing local HTTP review (loopback only)."); if ui.button("Use local service").clicked(){let endpoint=Endpoint::local(&self.port);self.select_endpoint(endpoint);}
+                ui.separator();ui.strong("Secure local review (HTTPS)");
+                ui.label("Choose the trusted CA certificate provided by your service operator. This trust is session-only. Do not select an unknown certificate. No system trust changes.");
+                ui.label("Trusted local CA certificate PEM path");Self::field(ui,&mut self.ca_path,"C:\\path\\local-ca.pem",512,false);
+                if ui.add_enabled(!self.ca_path.trim().is_empty(),egui::Button::new("Use secure local service")).clicked(){
+                    let endpoint=Endpoint::secure(&self.port,&self.ca_path);self.select_endpoint(endpoint);
+                }
+                ui.separator();ui.strong("Private church service (HTTPS only)");
+                ui.label("Use only a private network and exact address/CA approved by your church operator. A private IP does not prove network trust. This is not public hosting. No automatic connection or HTTP fallback.");
+                ui.label("Approved private IPv4 address");Self::field(ui,&mut self.private_ip,"100.64.1.7",64,false);
+                ui.small("Uses the service port and trusted CA PEM above. Confirm the server and network access policy before signing in.");
+                if ui.add_enabled(!self.private_ip.is_empty()&&!self.ca_path.trim().is_empty(),egui::Button::new("Select private HTTPS endpoint")).clicked(){
+                    let endpoint=Endpoint::private(&self.private_ip,&self.port,&self.ca_path);self.select_endpoint(endpoint);
                 }
                 return;
             }
             if self.token.is_empty(){
-                Self::section(ui,"Local account");
-                ui.label("This is a local review account, not a verified online identity.");
+                let private=self.connected.as_ref().is_some_and(Endpoint::private_mode);Self::section(ui,if private{"Private server account"}else{"Local account"});
+                if let Some(endpoint)=&self.connected{ui.label(endpoint.origin());ui.weak(if endpoint.secure_mode(){"Verifies the selected CA and exact IP before sending credentials. No HTTP fallback."}else{"Local HTTP review only."});}
+                ui.label(if private{"Use an account on the approved selected church server. This is not a verified public online identity."}else{"This is a local review account, not a verified online identity."});
                 ui.label("Username");Self::field(ui,&mut self.user,"Username",60,false);
                 ui.label("Password");Self::field(ui,&mut self.password,"12–128 characters",128,true);
                 ui.horizontal_wrapped(|ui|{
                     let valid=self.user.len()>=3 && self.password.len()>=12;
-                    for (label,action) in [("Sign in","login"),("Register local account","register")]{
+                    for (label,action) in [("Sign in","login"),(if private{"Register on selected server"}else{"Register local account"},"register")]{
                         if ui.add_enabled(valid,egui::Button::new(label)).clicked(){
                             let password=std::mem::take(&mut self.password);
                             self.send(&ctx,action,json!({"action":action,"username":self.user,"password":password}));
                         }
                     }
-                    if ui.button("Disconnect").clicked(){self.connected=None;self.clear_auth();}
+                    if ui.button("Disconnect").clicked(){self.disconnect_endpoint();}
                 });return;
             }
+            if let Some(endpoint)=&self.connected{ui.weak(endpoint.origin());}
             ui.horizontal_wrapped(|ui|{
                 ui.label(format!("Signed in as {}",self.user));
                 if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Sign out")).clicked(){self.send(&ctx,"logout",json!({"action":"logout"}));}
                 if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Sign out all devices")).clicked(){self.confirm_signout_all=true;}
-                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Disconnect locally")).clicked(){self.connected=None;self.clear_auth();self.say("Disconnected locally; server session expires separately.",false);}
+                if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Disconnect locally")).clicked()&&self.disconnect_endpoint(){self.say("Disconnected locally; server session expires separately.",false);}
             });
             if self.connected.is_none(){return;}
             if self.confirm_signout_all {
@@ -443,10 +526,11 @@ impl Church{
                 }
             }
             if let Some(a)=self.article.clone(){
-                ui.group(|ui|{
-                    ui.strong(val(&a,"kind"));let detail=ui.heading(val(&a,"title"));if self.reveal_article{detail.scroll_to_me(Some(egui::Align::Min));self.reveal_article=false;}if let Some(date)=schedule::label(&a){ui.weak(date);}ui.label(val(&a,"body"));
+                crate::surface_card(ui).show(ui, |ui|{
+                    presentation::metadata(ui,val(&a,"kind"));let detail=presentation::title(ui,val(&a,"title"));if self.reveal_article{detail.scroll_to_me(Some(egui::Align::Min));self.reveal_article=false;}if let Some(date)=schedule::label(&a){presentation::metadata(ui,&date);}ui.add_space(8.);presentation::body(ui,val(&a,"body"));
+                    body_links::panel(ui,val(&a,"body"),false);
                     let verse=&a["verse"];if !verse.is_null(){
-                        ui.separator();ui.strong(format!("{} · {}",val(verse,"edition"),val(verse,"address")));ui.label(val(verse,"text"));
+                        ui.add_space(8.);presentation::scripture(ui,val(verse,"edition"),val(verse,"address"),val(verse,"text"));
                         if ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Open exact passage in reader")).clicked(){self.jump=Some((val(verse,"edition").into(),val(verse,"address").into()));}
                     }
                     if self.may_publish() && ui.add_enabled(!self.draft_dirty && !self.community.dirty(),egui::Button::new("Open in publisher workspace")).clicked(){
@@ -505,11 +589,18 @@ impl Church{
                         ui.weak("Enter YYYY-MM-DD HH:MM UTC (optional :SS). Leave blank for an undated sermon. This never publishes automatically.");
                     }
                     ui.label("Content");
+                    if self.revision.is_none() && self.body.is_empty() {
+                        if let Some(outline)=presentation::section_outline(&self.kind){
+                            ui.weak("Optional outline: add your own words. Section headings start with ##.");
+                            if ui.button(format!("Insert {} outline",self.kind.to_lowercase())).clicked(){self.body=outline.into();self.draft_dirty=true;}
+                        }
+                    }
                     self.draft_dirty|=ui.add(egui::TextEdit::multiline(&mut self.body).id(Self::field_id("draft-body")).desired_rows(6).desired_width(ui.available_width()).char_limit(12000)).changed();
                 });
                 let event=if self.kind=="Sermon"{schedule::parse_date(&self.event_text)}else{Ok(None)};
                 if let Err(e)=event{ui.colored_label(ui.visuals().error_fg_color,e);}
-                let valid=!self.published&&(self.revision.is_none()||self.draft_verified)&&!self.title.trim().is_empty()&&!self.body.trim().is_empty()&&event.is_ok();
+                let valid=!self.published&&(self.revision.is_none()||self.draft_verified)&&!self.title.trim().is_empty()&&!self.body.trim().is_empty()&&event.is_ok()&&(self.revision.is_some()||!presentation::template_only(&self.kind,&self.body));
+                if self.revision.is_none() && !self.body.trim().is_empty() && presentation::template_only(&self.kind,&self.body){ui.weak("Add your own words before saving the outline.");}
                 let was_pending=self.pending.is_some();
                 let row=ui.horizontal_wrapped(|ui|{
                     if ui.add_enabled(valid&&self.draft_dirty,egui::Button::new("Save draft")).clicked(){
@@ -538,8 +629,20 @@ impl Church{
                 }
                 });
             }
+            })(ui);
+            super::controller::scroll_page(ui);
         });
     }
+}
+
+#[test]
+fn fictional_church_preview_never_creates_or_uses_auth(){
+    let mut church=Church::default();church.open();assert!(church.begin_demo());assert!(church.token.is_empty()&&church.connected.is_none()&&church.church.is_empty()&&church.role.is_empty());
+    let ctx=egui::Context::default();let frame=ctx.run_ui(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(900.,720.))),..Default::default()},|ui|church.panel(ui));
+    let labels=frame.shapes.iter().filter_map(|s|match &s.shape{egui::Shape::Text(t)=>Some(t.galley.text().to_owned()),_=>None}).collect::<Vec<_>>().join(" ");assert!(labels.contains("Fictional Church preview")&&labels.contains("DEMO ONLY")&&labels.contains("no account"));frame.drop_without_applying_deltas();
+    // Even a mistakenly supplied connection cannot cause a demo send.
+    church.connected=Some(Endpoint::LocalHttp(1));church.send(&ctx,"login",json!({"action":"login"}));assert!(church.pending.is_none()&&church.token.is_empty());church.demo=None;assert!(!church.begin_demo());
+    church.connected=None;church.token="fictional-test-sentinel".into();assert!(!church.begin_demo());
 }
 
 #[test]
@@ -775,7 +878,7 @@ fn church_v34_ui_punctuation_is_clean(){
 fn church_signout_all_confirmation_boundary(){
     fn seeded()->Church{
         let mut c=Church::default();
-        c.connected=Some(45819);c.token="secret".into();c.church="tenant".into();c.user="fictional".into();
+        c.connected=Some(Endpoint::LocalHttp(45819));c.token="secret".into();c.church="tenant".into();c.user="fictional".into();
         c.title="draft".into();c.issued="synthetic invite".into();c.jump=Some(("ASV".into(),"John 3:16".into()));
         c.confirm_signout_all=true;c.article=Some(json!({"title":"Private content"}));
         c
@@ -816,4 +919,108 @@ fn church_denial_session_revalidation(){
     assert_eq!(c.token,"secret");assert!(c.memberships.loaded&&c.notice.contains("Session verified"));
     let mut c=candidate();deliver(&mut c,Err("Church service is busy.".into()));
     assert_eq!(c.token,"secret");assert!(!c.memberships.loaded&&c.notice.contains("Could not verify"));
+}
+
+
+#[test]
+fn endpoint_switch_requires_clean_disconnect_and_clears_session(){
+    let mut church=Church::default();church.open();
+    assert!(church.select_endpoint(Endpoint::local("45819")));
+    church.user="fictional account".into();church.password="fictional password".into();church.token="fictional bearer".into();church.church="fictional scope".into();
+    assert!(!church.select_endpoint(Endpoint::local("45820")));assert_eq!(church.connected.as_ref().unwrap().origin(),"http://127.0.0.1:45819");
+    church.draft_dirty=true;assert!(!church.disconnect_endpoint());church.draft_dirty=false;
+    let (_tx,rx)=mpsc::channel();church.pending=Some(("old".into(),rx));
+    assert!(!church.disconnect_endpoint());assert!(!church.select_endpoint(Endpoint::local("45820")));
+    church.pending=None;assert!(church.disconnect_endpoint());
+    assert!(church.token.is_empty()&&church.password.is_empty()&&church.user.is_empty()&&church.church.is_empty()&&church.connected.is_none());
+    assert!(!church.select_endpoint(Endpoint::local("https://127.0.0.1:45819")));
+    assert!(church.connected.is_none());
+    assert!(church.select_endpoint(Endpoint::local("45820")));assert!(church.token.is_empty()&&church.password.is_empty());
+    let ctx=egui::Context::default();church.demo=Some(DemoChurch::default());church.send(&ctx,"login",json!({}));assert!(church.pending.is_none());
+}
+#[test]
+fn response_framing_rejects_duplicate_media_type_and_redirect(){
+    let body=b"{}";let make=|status:&str,headers:&str|format!("HTTP/1.1 {status}\r\n{headers}\r\n\r\n{}",std::str::from_utf8(body).unwrap()).into_bytes();
+    assert!(parse_response(&make("200 OK","Content-Length: 2\r\nContent-Type: application/json; charset=utf-8")).is_ok());
+    for headers in ["Content-Length: 2\r\nContent-Type: application/jsonx","Content-Length: 2\r\nContent-Type: application/json\r\nContent-Type: application/json","Content-Length: +2\r\nContent-Type: application/json","Content-Length: 2\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked"]{assert!(parse_response(&make("200 OK",headers)).is_err());}
+    assert!(parse_response(&make("302 Found","Content-Length: 2\r\nContent-Type: application/json\r\nLocation: http://127.0.0.1:9999")).is_err());
+}
+
+
+#[cfg(windows)]
+#[test]
+fn secure_endpoint_switch_drops_old_session_before_new_trust(){
+    let root=std::path::PathBuf::from(std::env::var_os("BIBLEDESK_TLS_CLIENT_FIXTURE_ROOT").expect("Generate the exact disposable TLS fixtures first."));
+    let trusted=root.join("trusted.ca.pem");let untrusted=root.join("untrusted.ca.pem");
+    let mut c=Church::default();assert!(c.select_endpoint(Endpoint::local("45819")));
+    c.user="fictional user".into();c.token="fictional previous bearer".into();c.password="fictional previous password".into();
+    c.church="fictional scope".into();
+    let(tx,rx)=mpsc::channel();c.pending=Some(("old request".into(),rx));
+    assert!(!c.select_endpoint(Endpoint::secure("45819",trusted.to_str().unwrap())));
+    assert!(!c.disconnect_endpoint());assert_eq!(c.connected.as_ref().unwrap().origin(),"http://127.0.0.1:45819");
+    // Completed/canceled receiver must not survive the endpoint boundary.
+    c.pending=None;assert!(tx.send(Ok(json!({"token":"fictional stale bearer"}))).is_err());
+    assert!(c.disconnect_endpoint());assert!(c.token.is_empty()&&c.password.is_empty()&&c.church.is_empty()&&c.user.is_empty());
+    assert!(c.select_endpoint(Endpoint::secure("45819",trusted.to_str().unwrap())));
+    assert_eq!(c.connected.as_ref().unwrap().origin(),"https://127.0.0.1:45819");assert!(c.ca_path.is_empty()&&c.token.is_empty());
+    assert!(!c.select_endpoint(Endpoint::secure("45819",untrusted.to_str().unwrap())));
+    assert!(c.disconnect_endpoint());assert!(c.connected.is_none()&&c.token.is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn private_endpoint_switch_requires_disconnect_and_clears_old_auth(){
+    let root=std::path::PathBuf::from(std::env::var_os("BIBLEDESK_PRIVATE_TLS_FIXTURE_ROOT").expect("Generate fresh synthetic private TLS fixtures first."));
+    let trusted=root.join("trusted.ca.pem");let wrong=root.join("untrusted.ca.pem");
+    let mut c=Church::default();assert!(c.select_endpoint(Endpoint::local("45819")));
+    c.user="fictional old account".into();c.password="fictional old password".into();c.token="fictional old bearer".into();c.church="old scope".into();c.private_ip="100.64.1.7".into();c.ca_path=trusted.to_str().unwrap().into();
+    assert!(!c.select_endpoint(Endpoint::private("100.64.1.7","8443",trusted.to_str().unwrap())));
+    c.draft_dirty=true;assert!(!c.disconnect_endpoint());c.draft_dirty=false;
+    let(tx,rx)=mpsc::channel();c.pending=Some(("old request".into(),rx));assert!(!c.disconnect_endpoint());
+    assert!(!c.select_endpoint(Endpoint::private("100.64.1.7","8443",trusted.to_str().unwrap())));
+    assert_eq!(c.connected.as_ref().unwrap().origin(),"http://127.0.0.1:45819");
+    c.pending=None;assert!(tx.send(Ok(json!({"token":"fictional stale bearer"}))).is_err());
+    assert!(c.disconnect_endpoint());assert!(c.user.is_empty()&&c.password.is_empty()&&c.token.is_empty()&&c.church.is_empty()&&c.ca_path.is_empty()&&c.private_ip.is_empty());
+    c.private_ip="100.64.1.7".into();c.ca_path=trusted.to_str().unwrap().into();
+    assert!(c.select_endpoint(Endpoint::private("100.64.1.7","8443",trusted.to_str().unwrap())));
+    assert_eq!(c.connected.as_ref().unwrap().origin(),"https://100.64.1.7:8443");assert!(c.ca_path.is_empty()&&c.private_ip.is_empty()&&c.token.is_empty()&&c.password.is_empty());
+    assert!(!c.select_endpoint(Endpoint::private("100.64.1.8","9443",wrong.to_str().unwrap())));
+    assert_eq!(c.connected.as_ref().unwrap().origin(),"https://100.64.1.7:8443");
+    assert!(c.disconnect_endpoint());assert!(c.connected.is_none());
+    assert!(c.select_endpoint(Endpoint::secure("8443",trusted.to_str().unwrap())));assert_eq!(c.connected.as_ref().unwrap().origin(),"https://127.0.0.1:8443");assert!(c.token.is_empty()&&c.password.is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn secure_native_exact_loopback_service_adapter(){
+    use std::{process::{Child,Command,Stdio},net::TcpListener,path::PathBuf};
+    struct Stop(Child);impl Drop for Stop{fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
+    // Deliberately non-vacuous: only run with exact verified v43b service and
+    // newly generated synthetic fixtures supplied at the approved test gate.
+    let exe=std::env::var_os("BIBLEDESK_CHURCH_TLS_TEST_EXE").expect("Exact v43b TLS service executable required");
+    let root=PathBuf::from(std::env::var_os("BIBLEDESK_TLS_CLIENT_FIXTURE_ROOT").expect("Disposable TLS fixture root required"));
+    let db=root.join("native-secure-adapter.sqlite");assert!(!db.exists(),"fresh synthetic database required");
+    let listener=TcpListener::bind((Ipv4Addr::LOCALHOST,0)).unwrap();
+    let port=listener.local_addr().unwrap().port();drop(listener);
+    let cert=root.join("good.cert.pem");let key=root.join("good.key.pem");
+    let service=Stop(Command::new(&exe).args(["serve-tls-loopback",db.to_str().unwrap(),&port.to_string(),cert.to_str().unwrap(),key.to_str().unwrap()]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let mut ready=false;for _ in 0..100{if TcpStream::connect((Ipv4Addr::LOCALHOST,port)).is_ok(){ready=true;break;}std::thread::sleep(Duration::from_millis(100));}assert!(ready,"isolated local TLS service did not start");
+    let trusted=root.join("trusted.ca.pem");let untrusted=root.join("untrusted.ca.pem");
+    let bad=Endpoint::secure(&port.to_string(),untrusted.to_str().unwrap()).unwrap();
+    let good=Endpoint::secure(&port.to_string(),trusted.to_str().unwrap()).unwrap();
+    let registration=json!({"action":"register","username":"fictional_tls_member","password":"synthetic-review-only-2026"});
+    let err=request_endpoint(&bad,"",&registration).unwrap_err();assert!(err.contains("No credentials were sent"));
+    // Same registration must still succeed on actual verified TLS. A bad trust
+    // choice must never have applied a mutation or fallen back to plaintext.
+    assert_eq!(request_endpoint(&good,"",&registration).unwrap()["registered"],true);
+    let login=request_endpoint(&good,"",&json!({"action":"login","username":"fictional_tls_member","password":"synthetic-review-only-2026"})).unwrap();
+    let bearer=val(&login,"token");assert!(hex(bearer,64));
+    let made=Command::new(&exe).args(["bootstrap",db.to_str().unwrap(),"fictional_tls_member","Fictional TLS Church"]).stderr(Stdio::null()).output().unwrap();
+    assert!(made.status.success(),"synthetic local bootstrap");
+    let output=String::from_utf8_lossy(&made.stdout);let church=output.split_whitespace().last().unwrap();assert!(hex(church,32));
+    assert_eq!(request_endpoint(&good,bearer,&json!({"action":"church","church":church})).unwrap()["role"],"Owner");
+    assert!(request_endpoint(&good,bearer,&json!({"action":"feed","church":church})).is_ok());
+    assert_eq!(request_endpoint(&good,bearer,&json!({"action":"logout"})).unwrap()["signed_out"],true);
+    assert!(request_endpoint(&good,bearer,&json!({"action":"church","church":church})).is_err());
+    drop(service);
 }

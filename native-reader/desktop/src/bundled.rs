@@ -40,9 +40,19 @@ pub(crate) struct Provenance {
 #[derive(Deserialize)]
 struct Manifest { schema: u8, editions: Vec<Provenance> }
 
+// Reviewed local edition provenance only. A new pack/metadata version must be
+// deliberately admitted; a mutable manifest cannot self-authorize changed text or rights.
+const TRANSLATION_MANIFEST_SHA256:&str="81C6B9AABFFCF299686E0E642F10A42192C97DD3616B2D45DAE9FA5C764BC4D1";
+fn verified_manifest(bytes:&[u8])->io::Result<Manifest>{
+    if format!("{:X}",Sha256::digest(bytes))!=TRANSLATION_MANIFEST_SHA256{
+        return Err(io::Error::new(io::ErrorKind::InvalidData,"Reviewed translation manifest identity mismatch"));
+    }
+    let manifest:Manifest=serde_json::from_slice(bytes)?;
+    if manifest.schema!=1{return Err(io::Error::other("Unsupported translation manifest"));}
+    Ok(manifest)
+}
 pub(crate) fn provenance(source: &str) -> io::Result<Provenance> {
-    let manifest: Manifest = serde_json::from_str(include_str!("../../translation-manifest.json"))?;
-    if manifest.schema != 1 { return Err(io::Error::other("Unsupported translation manifest")); }
+    let manifest=verified_manifest(include_bytes!("../../translation-manifest.json"))?;
     manifest.editions.into_iter().find(|p| p.id == source)
         .ok_or_else(|| io::Error::other("Choose ASV or WEB"))
 }
@@ -103,3 +113,13 @@ fn bundled_manifest_validates_exact_data() {
     }
 }
 
+
+#[test]
+fn translation_manifest_rights_and_pack_identity_cannot_self_authorize(){
+    let raw=include_str!("../../translation-manifest.json");
+    assert_eq!(verified_manifest(raw.as_bytes()).unwrap().editions.len(),2);
+    let rights=raw.replace("public redistribution approval not established.","public redistribution approved.");
+    assert_ne!(rights,raw);assert!(verified_manifest(rights.as_bytes()).is_err());
+    let digest=raw.replace("D186F1AFFD7779D7FB129E0F57F6B5FE3F83FB1EEAD98F5C27C619D13BFA520E",&"0".repeat(64));
+    assert_ne!(digest,raw);assert!(verified_manifest(digest.as_bytes()).is_err());
+}

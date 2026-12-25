@@ -1,0 +1,43 @@
+{
+  "canonical_jsonl_bytes": 3687075,
+  "canonical_jsonl_sha256": "f6ea2e7a57889294bdf9ea7da6177148b918c8eb2adf31bd8b202140426b4765",
+  "counts": {
+    "admitted_citations": 23622,
+    "admitted_entries": 3866,
+    "admitted_osis_labels": 23635,
+    "chapter_only_labels": 582,
+    "distinct_admitted_entry_passage_osis": 23069,
+    "duplicate_same_entry_passage_osis_preserved": 553,
+    "held_citations": 8,
+    "held_entries": 98,
+    "multi_label_citations": 5,
+    "range_labels": 1721,
+    "source_citations": 23630,
+    "source_entries": 3964
+  },
+  "derived_gzip_bytes": 1319095,
+  "derived_gzip_sha256": "82e3f39340df84e0c61ba90701bd4728c5c208ae51d7565baf7b15662e40d488",
+  "embedded_author": "M.G. Easton",
+  "embedded_digital_created": "2000-07-09",
+  "embedded_license": "Public Domain",
+  "format": "gzip UTF-8 JSONL [term_id,definition_id,headword,historical_text,[ [scripRef_id,raw_passage,raw_osisRef], ... ]] in document order",
+  "held_reasons": {
+    "decreasing source range": 2,
+    "invalid coordinate shape": 1,
+    "no admissible explicit source citation": 98,
+    "outside supported 66-book scope": 5
+  },
+  "hold_bytes": 10791,
+  "hold_sha256": "657a083f33beddd8bde39d2c96fcfac2e3f40c7ea9832ef4cbd3cff0a619922b",
+  "original_edition": "Illustrated Bible Dictionary, M.G. Easton, Thomas Nelson, Third Edition 1897",
+  "python": "3.12.10",
+  "rights_scope": "Historical source declares public domain, underlying 1897 edition; public redistribution of exact modern electronic edition and historical embedded quotation territorial rights remain owner review (current derived QA pack not shipped). No AI interpretation; source prose attributed to Easton.",
+  "schema": 1,
+  "source": "CCEL Easton historical dictionary",
+  "source_bytes": 7483368,
+  "source_info": "https://www.ccel.org/ccel/easton/ebd2.html",
+  "source_sha256": "10e3f432e38ee8197c30a613576dc363af3f29fa4aa90ebd0782533df906e5f1",
+  "source_url": "https://www.ccel.org/ccel/e/easton/ebd2.xml",
+  "transformations": "Remove the one exact external DOCTYPE declaration before parsing; reject any other DTD or entity declaration. No network or external entity resolver. Project only historical dictionary body glossary term/def pairs with validated explicit upstream scripRef. Plain-text itertext with whitespace normalization only; no header/modern CCEL summary, generated links, markup, URL fetching, chapter/range expansion, inferred source relationship or generated interpretation. Preserve raw explicit citation labels, including ranges/chapter/multiple labels. Unsupported canon and malformed/decreasing labels held.",
+  "zlib": "1.3.1"
+}

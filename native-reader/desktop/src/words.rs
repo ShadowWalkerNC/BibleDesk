@@ -12,6 +12,7 @@ pub(super) struct State {
     query: String,
     book: Option<usize>,
     english: Option<EnglishSelection>,
+    related: graph_ui::WordRelated,
 }
 
 #[derive(Clone)]
@@ -22,6 +23,11 @@ struct EnglishSelection {
     position: Option<usize>,
 }
 
+pub(super) struct WordJump { pub destination:Passage, pub ordinal:usize, pub page:Option<usize> }
+impl WordJump {
+    pub(super) fn valid(&self)->bool { matches!(self.destination.edition.as_str(),"ASV"|"WEB") && index().is_some_and(|ix|ix.range(&self.destination).contains(&self.ordinal)) }
+}
+pub(super) enum PanelJump { Word(WordJump), Other(Passage) }
 fn english_parts(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphabetic()).filter(|part| !part.is_empty())
 }
@@ -52,6 +58,40 @@ impl State {
         let candidates = index().map_or_else(Vec::new, |ix| gloss_candidates(ix, p, word));
         let selected = if candidates.len() == 1 { candidates.first().copied() } else { None };
         *self = State { selected, english: Some(EnglishSelection { passage: p.clone(), word: word.to_owned(), candidates, position: Some(position) }), ..Default::default() };
+    }
+    pub(super) fn clear_verse_context(&mut self){ *self = State::default(); }
+    // Apply ONLY after the Reader has committed the actual destination.
+    pub(super) fn apply_word_target(&mut self, jump:&WordJump){
+        if !jump.valid(){return;}
+        self.selected=Some(jump.ordinal);
+        if let Some(page)=jump.page{self.page=page;}
+        self.english=None;
+        self.related=Default::default();
+    }
+    #[cfg(test)]
+    pub(super) fn selection_snapshot(&self)->(Option<usize>,String,String,usize,Option<(Passage,String,Option<usize>)>){
+        (self.selected,self.key.clone(),self.query.clone(),self.page,self.english.as_ref().map(|s|(s.passage.clone(),s.word.clone(),s.position)))
+    }
+}
+// Reader affordance policy only. A quiet English word is NOT a claim that its
+// original-language context is unimportant. Full source-token view stays available.
+fn quiet_reader_word(word:&str)->bool {
+    let mut parts=english_parts(word);let Some(part)=parts.next()else{return true};
+    if parts.next().is_some(){return true;}
+    matches!(part.to_ascii_lowercase().as_str(),"a"|"an"|"the"|"and"|"or"|"but"|"it"|"its"|"of"|"to"|"in"|"on"|"at"|"for"|"by"|"as"|"with"|"from"|"is"|"are"|"was"|"were"|"be"|"been"|"this"|"that"|"these"|"those"|"he"|"she"|"they"|"them"|"his"|"her"|"their"|"we"|"you"|"i"|"me"|"my"|"our")
+}
+fn contextual_reader_link(ix:&Index,p:&Passage,word:&str)->bool {
+    !quiet_reader_word(word)&&gloss_candidates(ix,p,word).into_iter().any(|row|crate::public_knowledge::source_row(ix,row).is_some_and(|r|!r.literal_identifiers.is_empty()))
+}
+#[derive(Default)]
+pub(super) struct ReaderLinks { chapter:Option<(String,String,u16)>, by_verse:HashMap<Passage,Vec<bool>> }
+impl ReaderLinks {
+    // Bounded chapter cache (never re-scan each word on every frame).
+    pub(super) fn positions(&mut self,p:&Passage,text:&str)->&[bool] {
+        if !matches!(p.edition.as_str(),"ASV"|"WEB"){return &[];}
+        let chapter=(p.edition.clone(),p.book.clone(),p.chapter);
+        if self.chapter.as_ref()!=Some(&chapter){self.chapter=Some(chapter);self.by_verse.clear();}
+        self.by_verse.entry(p.clone()).or_insert_with(||text.split_whitespace().map(|word|index().is_some_and(|ix|contextual_reader_link(ix,p,word))).collect())
     }
 }
 fn normalized(s: &str) -> String {
@@ -105,7 +145,7 @@ pub(super) fn panel(
     state: &mut State,
     script_size: f32,
     c: &Catalog,
-) -> Option<Passage> {
+) -> Option<PanelJump> {
     let Some(ix) = index() else {
         ui.label("STEP index unavailable. Verify and rebuild the local data pack.");
         return None;
@@ -121,8 +161,7 @@ pub(super) fn panel(
     if !anchored { ui.horizontal_wrapped(|ui| {
         for b in ["Genesis", "John"] {
             if ui.button(format!("{b} 1:1")).clicked() {
-                jump = Passage::new(b, 1, 1, &p.edition).ok();
-                *state = State::default();
+                jump = Passage::new(b, 1, 1, &p.edition).ok().map(PanelJump::Other);
             }
         }
     }); }
@@ -253,27 +292,25 @@ pub(super) fn panel(
                 }
             });
         }
+        // One bounded, pinned-source graph read per selection, not each UI frame.
+        if let Some((dest, ordinal)) = state.related.panel(ui, p, i, &state.key, c) {
+            return Some(PanelJump::Word(WordJump{destination:dest,ordinal,page:Some(0)}));
+        }
         // A useful next distinct passage lives directly below the source ID,
         // before the longer lexicon/source-row list.
         if let Some(&span) = ix.keys.get(&state.key) {
             let current_address = ix.address(i);
-            let mut previous = None;
-            let mut distinct = 0;
             let mut next = None;
             for n in 0..span[1] {
                 let j = ix.post(span, n);
                 let address = ix.address(j);
-                if previous != Some(address) { distinct += 1; previous = Some(address); }
-                if next.is_none() && address > current_address {
-                    if let Some(dest) = ix.passage(address, &p.edition).filter(|dest| c.lookup(dest).is_some()) { next = Some((j, dest)); }
+                if address > current_address {
+                    if let Some(dest) = ix.passage(address, &p.edition).filter(|dest| c.lookup(dest).is_some()) { next = Some((j, dest)); break; }
                 }
             }
-            ui.label(RichText::new(format!("{} source rows · {distinct} distinct references",span[1])).size(14.).strong());
             if let Some((j, dest)) = next {
                 if ui.button(format!("Next passage {} {}:{}", dest.book, dest.chapter, dest.verse)).clicked() {
-                    state.selected = Some(j);
-                    state.page = 0;
-                    return Some(dest);
+                    return Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(0)}));
                 }
             }
         }
@@ -289,7 +326,7 @@ pub(super) fn panel(
                 if lo<span[1] {
                     let j=ix.post(span,lo);
                     if let Some(dest)=ix.passage(ix.address(j),&p.edition).filter(|p|c.lookup(p).is_some()) {
-                        if ui.button(format!("Next book: {}",dest.book)).clicked(){state.selected=Some(j);state.page=lo/16;return Some(dest);}
+                        if ui.button(format!("Next book: {}",dest.book)).clicked(){return Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(lo/16)}));}
                     }
                 }
             }
@@ -315,7 +352,8 @@ pub(super) fn panel(
         if entry.is_empty() {
             ui.label("Choose a source identifier to see its definition and occurrences.");
         } else if let Some(lex) = ix.dictionary(entry) {
-            ui.label(RichText::new("Definition").size(16.).strong());
+            ui.label(RichText::new("Brief lexicon (legacy local)").size(16.).strong());
+            ui.small("Separate local source; graph excerpt provenance review pending.");
             for line in lex.lines() {
                 let x: Vec<_> = line.split('\t').collect();
                 ui.label(RichText::new(format!("{} · {}",x[6],x[5])).size(15.));
@@ -395,9 +433,7 @@ pub(super) fn panel(
                             ))
                             .clicked()
                         {
-                            state.selected = Some(j);
-                            state.page = l / 16;
-                            jump = Some(dest);
+                            jump = Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(l/16)}));
                         }
                     }
                 }
@@ -466,8 +502,7 @@ pub(super) fn panel(
                     .on_hover_text(ix.line(j))
                     .clicked()
                 {
-                    state.selected = Some(j);
-                    jump = dest;
+                    jump = dest.map(|destination|PanelJump::Word(WordJump{destination,ordinal:j,page:None}));
                 }
             }
         } else {
@@ -559,4 +594,13 @@ fn english_gloss_candidates_are_source_context_not_alignment() {
     state.choose_english(&genesis, "unrelated");
     assert!(state.selected.is_none());
     assert!(state.english.unwrap().candidates.is_empty());
+}
+
+#[test]
+fn named_study_reader_affordance_is_quiet_but_source_is_intact(){
+    let p=Passage::new("Genesis",1,1,"ASV").unwrap();let ix=index().unwrap();
+    assert!(contextual_reader_link(ix,&p,"God,"));assert!(!contextual_reader_link(ix,&p,"the"));assert!(!contextual_reader_link(ix,&p,"and"));assert!(!contextual_reader_link(ix,&p,"unrelated"));
+    assert!(!gloss_candidates(ix,&p,"the").is_empty());assert_eq!(ix.range(&p).len(),7);
+    let mut links=ReaderLinks::default();assert_eq!(links.positions(&p,"the God and"),&[false,true,false]);
+    let imported=Passage::new("Genesis",1,1,"LOCAL-IMPORT").unwrap();assert!(links.positions(&imported,"the God and").is_empty());
 }

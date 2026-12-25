@@ -8,6 +8,10 @@ use std::{collections::BTreeMap, fs, io::Write, path::Path};
 pub(super) struct Settings {
     active: String,
     editions: BTreeMap<String, String>,
+    // Immutable per-profile label binding. None reserves a forgotten legacy
+    // unverified label; it is not a permission to adopt the current file.
+    #[serde(default,skip_serializing_if="BTreeMap::is_empty")]
+    edition_fingerprints: BTreeMap<String,Option<String>>,
     collections: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evidence: Option<LocalRegistration>,
@@ -86,6 +90,12 @@ impl Library {
             }
             absolute_kind(path, links)?;
         }
+        for (id,digest) in &s.edition_fingerprints {
+            Passage::new("Genesis",1,1,id)?;
+            if matches!(id.as_str(),"ASV"|"WEB"|"demo")||digest.as_ref().is_some_and(|sha|sha.len()!=64||!sha.bytes().all(|b|b.is_ascii_digit()||(b'A'..=b'F').contains(&b))){
+                return Err(io::Error::other("Invalid imported edition fingerprint; library retained."));
+            }
+        }
         if let Some(reg) = &s.evidence {
             reg.validate().map_err(io::Error::other)?;
         }
@@ -104,6 +114,29 @@ impl Library {
                 ..Default::default()
             },
         }
+    }
+    // Admission is read-only. Call before loading a reading position or study
+    // state; an unverified or changed source must never attach existing notes.
+    pub(super) fn import_identity(&self,journal:&Path,catalog:&Catalog)->io::Result<Option<(String,String)>>{
+        let Some(sha)=catalog.imported_sha256() else{return Ok(None);};
+        if self.blocked.is_some()||Self::read(journal)?!=self.saved{return Err(io::Error::other("Imports changed or unreadable. Reopen the reader; notes retained."));}
+        let id=&catalog.first().ok_or_else(||io::Error::other("Empty imported edition"))?.address.edition;
+        if matches!(id.as_str(),"ASV"|"WEB"|"demo"){return Err(io::Error::other("Choose a distinct local edition ID; this ID is reserved."));}
+        let legacy=||io::Error::other(format!("Edition '{id}' has no verified original file fingerprint. Old notes are retained and not attached. Restore a previously verified registration from backup, or import a copy with a new distinct edition ID. Legacy adoption requires explicit review."));
+        match self.saved.edition_fingerprints.get(id){
+            Some(Some(expected)) if expected==sha=>{},
+            Some(Some(_))=>return Err(io::Error::other(format!("Edition '{id}' file bytes changed. Restore the original exact file or import a copy with a new distinct edition ID. Existing notes are unchanged."))),
+            Some(None)=>return Err(legacy()),
+            None=>{if self.saved.editions.contains_key(id){return Err(legacy());}
+                if study::Study::legacy_anchor_present(journal,id).map_err(|_|io::Error::other("Cannot verify existing note anchors. Repair or restore the study files before importing; no notes changed."))?{return Err(legacy());}}
+        }
+        Ok(Some((id.clone(),sha.into())))
+    }
+    pub(super) fn admit_live_import(&mut self,journal:&Path,source:&str,catalog:&Catalog)->io::Result<()> {
+        if let Some((id,sha))=self.import_identity(journal,catalog)?{
+            let mut next=self.saved.clone();next.edition_fingerprints.insert(id.clone(),Some(sha));next.editions.insert(id,absolute(source)?);self.commit(journal,next)?;
+        }
+        Ok(())
     }
     fn commit(&mut self, journal: &Path, next: Settings) -> io::Result<()> {
         if self.blocked.is_some() || Self::read(journal)? != self.saved {
@@ -199,7 +232,9 @@ impl Reader {
             })?
             .map_or_else(|| "ASV".into(), |p| p.edition)
         };
-        let mut reader = Self::load(journal, edition)?;
+        // A failed imported registration must not append a fallback reading
+        // position or change the active import; the user may choose a new book.
+        let mut reader = Self::load_with(journal, edition, warning.is_none())?;
         if warning.is_some() {
             reader.error = warning;
         }
@@ -212,13 +247,16 @@ impl Reader {
                 "File edition ID changed. Restore the original ID.",
             ));
         }
-        Self::from_catalog(journal.into(), path.into(), catalog)
+        Self::from_catalog(journal.into(), path.into(), catalog, false)
     }
     pub(super) fn select(&mut self, mut reader: Self) -> io::Result<()> {
+        if self.study.nav_dirty(&self.current){return Err(io::Error::other("Save or cancel your note before changing editions."));}
         let id = &reader.current.edition;
+        let import=self.library.import_identity(&self.journal,&reader.catalog)?;
         let mut next = self.library.saved.clone();
-        if !matches!(id.as_str(), "ASV" | "WEB" | "demo") {
-            next.editions.insert(id.clone(), absolute(&reader.source)?);
+        if let Some((label,sha))=import {
+            next.edition_fingerprints.insert(label.clone(),Some(sha));
+            next.editions.insert(label,absolute(&reader.source)?);
         }
         if id != "demo" {
             next.active = id.clone();
@@ -243,6 +281,9 @@ impl Reader {
             reader.current = reference;
             reader.workspace.reveal();
         } else {
+            // Prepared candidates never write a reading position. Persist only
+            // after the accepted edition selection, including the fallback.
+            if reader.catalog.resume(&reader.journal)?.map(|r|&r.address)!=Some(&reader.current){remember(&reader.journal,&reader.current)?;}
             reader.error = Some(format!("{} {}:{} is unavailable in {}; showing {} {}:{} instead.",
                 self.current.book, self.current.chapter, self.current.verse, reader.current.edition,
                 reader.current.book, reader.current.chapter, reader.current.verse));
@@ -258,6 +299,8 @@ impl Reader {
         if links {
             next.collections.remove(id);
         } else {
+            // Forget only the path, never the known fingerprint or legacy reservation.
+            if next.editions.contains_key(id){next.edition_fingerprints.entry(id.into()).or_insert(None);}
             next.editions.remove(id);
             if next.active == id {
                 next.active = "ASV".into();
@@ -449,7 +492,8 @@ impl Reader {
             }
             }
             ui.add_space(14.);
-            ui.weak("Forget removes only the registration. Your files, notes and bookmarks stay on disk.");
+            ui.weak("Forget removes only the file registration. Its edition identity, notes and bookmarks are retained. A changed edition needs a distinct ID.");
+            controller::scroll_page(ui);
         });
         if import {
             self.error = None;
@@ -457,7 +501,7 @@ impl Reader {
             if path.is_empty() {
                 self.error = Some("Choose a local TSV first".into());
             } else {
-                let result = Self::load(self.journal.clone(), path).and_then(|reader| self.select(reader));
+                let result = Self::load_with(self.journal.clone(), path,false).and_then(|reader| self.select(reader));
                 if let Err(err) = result { self.error = Some(format!("Could not import. {err}")); }
             }
         }
@@ -504,7 +548,7 @@ fn missing_and_changed_sources() {
     fs::write(&input, fixture).unwrap();
     fs::write(&links, include_str!("../../tests/links.tsv")).unwrap();
     let mut r = Reader::open(journal.clone()).unwrap();
-    r.select(Reader::load(journal.clone(), input.to_str().unwrap().into()).unwrap())
+    r.select(Reader::load_with(journal.clone(), input.to_str().unwrap().into(),false).unwrap())
         .unwrap();
     r.library
         .links(&journal, "Workshop", links.to_str().unwrap())
@@ -633,7 +677,7 @@ fn imported_translation_provenance_is_exact_and_private() {
     fs::write(&source, bytes).unwrap();
     let mut r = Reader::startup(journal.clone()).unwrap();
     assert!(r.translation_details().join(" ").contains("Verified historical converter revision"));
-    r.select(Reader::load(journal.clone(), source.to_str().unwrap().to_owned()).unwrap()).unwrap();
+    r.select(Reader::load_with(journal.clone(), source.to_str().unwrap().to_owned(),false).unwrap()).unwrap();
     let expected = format!("{:X}", Sha256::digest(bytes.as_bytes()));
     assert_eq!(r.catalog.imported_sha256(), Some(expected.as_str()));
     assert!(r.translation_details().join(" ").contains(&expected));
@@ -648,10 +692,19 @@ fn imported_translation_provenance_is_exact_and_private() {
     let visible = output.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.galley.text().to_owned()), _ => None }).collect::<Vec<_>>().join(" ");
     assert!(visible.contains(&expected), "Loaded file identity should be visibly rendered after expanding the source details");
     output.drop_without_applying_deltas();
+    let anchor=r.current.clone();let mut notes=bibledesk_native_reader::study::StudyRepository::open(&journal).unwrap();
+    notes.save(&anchor,bibledesk_native_reader::study::Entry{marked:true,note:"Original source note".into()}).unwrap();drop(notes);
+    let before=fs::read(file(&journal)).unwrap();let reading=fs::read(&journal).unwrap();let note_file=bibledesk_native_reader::study::study_path(&journal);let note_bytes=fs::read(&note_file).unwrap();
     fs::write(&source, bytes.replace("Blue", "Red")).unwrap();
-    let reopened = Reader::startup(journal.clone()).unwrap();
-    assert_ne!(reopened.catalog.imported_sha256(), Some(expected.as_str()));
-    assert!(reopened.translation_details().join(" ").contains("Private local import"));
+    assert!(Reader::load(journal.clone(),source.to_str().unwrap().into()).is_err());
+    assert!(Reader::load_with(journal.clone(),source.to_str().unwrap().into(),false).is_err());
+    let reopened = Reader::startup(journal.clone()).unwrap();assert_eq!(reopened.current.edition,"ASV");assert!(reopened.error.as_ref().unwrap().contains("file bytes changed"));
+    assert_eq!(fs::read(file(&journal)).unwrap(),before);assert_eq!(fs::read(&journal).unwrap(),reading);assert_eq!(fs::read(&note_file).unwrap(),note_bytes);
+    let relocated=dir.join("relocated.tsv");fs::write(&relocated,bytes).unwrap();let mut reopened=reopened;
+    reopened.select(Reader::load_with(journal.clone(),relocated.to_str().unwrap().into(),false).unwrap()).unwrap();assert_eq!(reopened.current.edition,"Workshop");
+    assert_eq!(reopened.catalog.imported_sha256(),Some(expected.as_str()));assert_eq!(reopened.study.margin(&anchor),"Original source note");
+    reopened.forget("Workshop",false).unwrap();assert_eq!(reopened.library.saved.edition_fingerprints.get("Workshop"),Some(&Some(expected)));
+    assert!(Reader::load_with(journal.clone(),source.to_str().unwrap().into(),false).is_err());assert_eq!(fs::read(note_file).unwrap(),note_bytes);
 }
 
 #[test]
@@ -667,3 +720,62 @@ fn edition_switch_preserves_canonical_reference() {
     assert_eq!(reopened.current, reader.current);
 }
 
+
+#[test]
+fn old_backup_import_identity_stays_unverified_without_mutating_notes(){
+    let root=env::temp_dir().join(format!("bd-old-import-backup-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir(&root).unwrap();
+    let old=root.join("original");fs::create_dir(&old).unwrap();let journal=old.join("profile.state");
+    let source=root.join("workshop.tsv");let fixture=include_str!("../../tests/workshop.tsv");fs::write(&source,fixture).unwrap();
+    let session=Session::open(Some(journal.clone()),Some("ASV".into())).unwrap();
+    // Exact pre-fingerprint library format; backup itself is created through the real helper.
+    write_settings(file(&journal),&serde_json::json!({"active":"Workshop","editions":{"Workshop":source.to_str().unwrap()},"collections":{}})).unwrap();
+    let note=b"study1\tWorkshop\tNotebook\t1\t3\t1\tOld unverified source note\n";
+    fs::write(bibledesk_native_reader::study::study_path(&journal),note).unwrap();
+    let backup=session.backup().unwrap();drop(session);
+    let target=root.join("restored").join("profile.state");backup::recover(&backup,&target).unwrap();
+    let original=fs::read(file(&target)).unwrap();let reading=fs::read(&target).unwrap();
+    assert!(Library::read(&target).unwrap().edition_fingerprints.is_empty());
+    assert!(Reader::load(target.clone(),source.to_str().unwrap().into()).is_err());
+    let mut safe=Reader::startup(target.clone()).unwrap();assert_eq!(safe.current.edition,"ASV");assert!(safe.error.as_ref().unwrap().contains("no verified original file fingerprint"));
+    assert_eq!(fs::read(file(&target)).unwrap(),original);assert_eq!(fs::read(&target).unwrap(),reading);assert_eq!(fs::read(bibledesk_native_reader::study::study_path(&target)).unwrap(),note);
+    safe.forget("Workshop",false).unwrap();assert_eq!(safe.library.saved.edition_fingerprints.get("Workshop"),Some(&None));
+    assert!(Reader::load_with(target.clone(),source.to_str().unwrap().into(),false).is_err());
+    let distinct=root.join("new-id.tsv");fs::write(&distinct,fixture.replace("Workshop","WorkshopNew")).unwrap();
+    safe.select(Reader::load_with(target.clone(),distinct.to_str().unwrap().into(),false).unwrap()).unwrap();assert_eq!(safe.current.edition,"WorkshopNew");assert!(safe.saved_note().is_empty());
+    assert_eq!(fs::read(bibledesk_native_reader::study::study_path(&target)).unwrap(),note);
+}
+
+#[test]
+fn forgotten_legacy_anchor_or_malformed_store_blocks_new_import_before_writes(){
+    let root=env::temp_dir().join(format!("bd-unbound-anchor-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir(&root).unwrap();
+    let source=root.join("workshop.tsv");fs::write(&source,include_str!("../../tests/workshop.tsv")).unwrap();
+    for (index,(suffix,content)) in [
+      (".study","study1\tWorkshop\tNotebook\t1\t3\t0\tLegacy note\n"),
+      (".highlights.json",r#"[["Workshop","Notebook",1,3]]"#),
+      (".annotations.json",r#"{"version":1,"items":[[["Workshop","Notebook",1,3],{"color":null,"tags":["old"]}]]}"#),
+      (".draft.json",r#"{"edition":"Workshop","book":"Notebook","chapter":1,"verse":3,"text":"Draft"}"#),
+      (".draft.json","malformed draft")
+    ].into_iter().enumerate(){
+        let dir=root.join(index.to_string());fs::create_dir(&dir).unwrap();let journal=dir.join("fixture.state");let anchor=dir.join(format!("fixture.state{suffix}"));fs::write(&anchor,content).unwrap();
+        assert!(Reader::load(journal.clone(),source.to_str().unwrap().into()).is_err());
+        assert!(Reader::load_with(journal.clone(),source.to_str().unwrap().into(),false).is_err());
+        assert!(!journal.exists());assert!(!file(&journal).exists());assert_eq!(fs::read_to_string(anchor).unwrap(),content);
+    }
+}
+
+#[test]
+fn legacy_registration_without_anchors_still_requires_explicit_adoption(){
+    let root=env::temp_dir().join(format!("bd-unbound-registration-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir(&root).unwrap();
+    let journal=root.join("fixture.state");let source=root.join("workshop.tsv");fs::write(&source,include_str!("../../tests/workshop.tsv")).unwrap();
+    write_settings(file(&journal),&serde_json::json!({"active":"Workshop","editions":{"Workshop":source.to_str().unwrap()},"collections":{}})).unwrap();
+    let before=fs::read(file(&journal)).unwrap();assert!(Reader::load(journal.clone(),source.to_str().unwrap().into()).is_err());assert!(!journal.exists());assert_eq!(fs::read(file(&journal)).unwrap(),before);
+    let mut safe=Reader::startup(journal.clone()).unwrap();assert_eq!(safe.current.edition,"ASV");assert!(!journal.exists());safe.forget("Workshop",false).unwrap();assert!(Reader::load(journal.clone(),source.to_str().unwrap().into()).is_err());
+}
+
+impl Reader {
+    pub(super) fn controller_library_tab(&mut self,forward:bool){
+        if !self.nav_locked() && self.destination()=="Library" {
+            self.library.tab=controller::cycle_tab(&[0,3,1,2],self.library.tab,forward);
+        }
+    }
+}

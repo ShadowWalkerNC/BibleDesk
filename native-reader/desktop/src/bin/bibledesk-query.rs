@@ -1,15 +1,26 @@
-//! Public, read-only JSON query interface. No networking or profile storage.
+//! Local read-only JSON query interface for public-source data, not public hosting. No networking or profile storage.
 #[path = "../bundled.rs"]
 mod bundled;
 #[path = "../step_index.rs"]
 mod step_index;
+#[path = "../public_knowledge.rs"]
+#[allow(dead_code)] // Internal graph contract is not a seventh v1 wire operation.
+mod public_knowledge;
+#[path = "../openbible_xref.rs"]
+#[allow(dead_code)] // Internal graph only; v1 still has six tools.
+mod openbible_xref;
+#[path = "../named_sources.rs"]
+#[allow(dead_code)]
+mod named_sources;
 
 #[path = "query/mcp_stdio.rs"]
 mod mcp_stdio;
+#[path = "query/local_daily_verse.rs"]
+mod local_daily_verse;
 
 use bibledesk_native_reader::{catalog::Catalog, reference, Passage};
 use serde_json::{json, Value};
-use std::{collections::HashSet, env, process::ExitCode};
+use std::{env, process::ExitCode};
 
 const SCHEMA: &str = "bibledesk.public-query.v1";
 const LIMIT: usize = 50;
@@ -93,11 +104,8 @@ fn query(args: &[String]) -> Result<Value> {
             let range=ix.range(&p);
             let total=range.len();
             let rows:Vec<_>=range.take(100).map(|i| {
-                let raw=ix.line(i);
-                let parts:Vec<_>=raw.split('\t').collect();
-                let tag=if ix.address(i)>>24>=39 {parts.get(3)}else{parts.get(4)};
-                let keys=tag.map(|v|step_index::ids(v)).unwrap_or_default();
-                json!({"source_row":raw,"source_ids":keys})
+                let row=public_knowledge::source_row(ix,i).expect("verified STEP row in range");
+                json!({"source_row":row.legacy_raw,"source_ids":row.identifiers})
             }).collect();
             Ok(json!({"reading":reading,"attribution":ATTRIBUTION,"alignment":ALIGNMENT,
                 "total_source_rows":total,"truncated":total>100,"rows":rows}))
@@ -114,37 +122,37 @@ fn query(args: &[String]) -> Result<Value> {
             let id=source_id(id)?;
             let c=catalog(ed)?;
             let ix=step_index::index().ok_or(("source_unavailable","Verified STEP data is unavailable."))?;
-            let [_, count]=*ix.keys.get(id).ok_or(("source_id_unavailable","No indexed source rows for this identifier."))?;
-            let span=ix.keys[id];
-            let mut seen=HashSet::new();
-            let mut results=vec![];
-            let mut available=0;
-            for n in 0..count {
-                let addr=ix.address(ix.post(span,n));
-                if !seen.insert(addr) {continue;}
-                if let Some(p)=ix.passage(addr,ed) {
-                    if let Ok(row)=preview(&c,&p) {
-                        available+=1;
-                        if results.len()<LIMIT {results.push(row);}
-                    }
-                }
-            }
-            Ok(json!({"source_id":id,"edition":ed,"source_rows":count,"available_distinct_references":available,
+            let summary=public_knowledge::occurrences(ix,&c,ed,id,LIMIT)
+                .ok_or(("source_id_unavailable","No indexed source rows for this identifier."))?;
+            let results:Vec<_>=summary.previews.iter().filter_map(|(p,_)|preview(&c,p).ok()).collect();
+            let available=summary.available_distinct_references;
+            Ok(json!({"source_id":id,"edition":ed,"source_rows":summary.source_rows,"available_distinct_references":available,
                 "truncated":available>LIMIT,"results":results,"attribution":ATTRIBUTION,"alignment":ALIGNMENT}))
         }
         _ => Err(("unsupported_operation","Use capabilities for the supported read-only operations.")),
     }
 }
+fn decode_args(raw:impl Iterator<Item=std::ffi::OsString>)->(bool,std::result::Result<Vec<String>,std::ffi::OsString>){
+    let mut argv=raw.peekable();
+    // Recognize only the exact local command before decoding later args. A malformed
+    // Unicode operand still returns the local error envelope rather than public v1.
+    let local=argv.peek().is_some_and(|op|op.as_os_str()==std::ffi::OsStr::new(local_daily_verse::COMMAND));
+    (local,argv.map(|v|v.into_string()).collect())
+}
 fn main() -> ExitCode {
     // Accept Unicode only, and never interpret arguments as paths or commands.
-    let args:std::result::Result<Vec<String>,_>=env::args_os().skip(1).map(|v|v.into_string()).collect();
+    let (local,args)=decode_args(env::args_os().skip(1));
     if args.as_ref().is_ok_and(|a| a.as_slice() == ["mcp-stdio"]) {
         return if mcp_stdio::serve().is_ok() { ExitCode::SUCCESS } else { ExitCode::from(2) };
     }
-    let result=args.map_err(|_| ("invalid_input","Use Unicode command text.")).and_then(|a|query(&a));
+    // A separate local-only command deliberately does not enter the public v1 query
+    // operation table or MCP tool list. Existing six operations and schemas are unchanged.
+
+    let schema=if local{local_daily_verse::SCHEMA}else{SCHEMA};
+    let result=args.map_err(|_| ("invalid_input","Use Unicode command text.")).and_then(|a|if local{local_daily_verse::query(&a)}else{query(&a)});
     match result {
-        Ok(data)=>{println!("{}",json!({"schema":SCHEMA,"ok":true,"data":data}));ExitCode::SUCCESS}
-        Err((code,message))=>{println!("{}",json!({"schema":SCHEMA,"ok":false,"error":{"code":code,"message":message}}));ExitCode::from(2)}
+        Ok(data)=>{println!("{}",json!({"schema":schema,"ok":true,"data":data}));ExitCode::SUCCESS}
+        Err((code,message))=>{println!("{}",json!({"schema":schema,"ok":false,"error":{"code":code,"message":message}}));ExitCode::from(2)}
     }
 }
 #[cfg(test)]

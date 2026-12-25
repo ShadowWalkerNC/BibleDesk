@@ -63,7 +63,7 @@ impl Relation<'_> {
 }
 
 impl Reader {
-    pub(crate) fn linked_scripture(&mut self, ui: &mut egui::Ui, _anchor: &str) -> Option<Passage> {
+    pub(crate) fn linked_scripture(&mut self, ui: &mut egui::Ui, _anchor: &str) -> Option<PanelJump> {
         let p = &self.current;
         let links = self.refs.links.targets(&self.catalog, p);
         ui.strong(format!("Direct references ({})", links.len()));
@@ -87,7 +87,7 @@ impl Reader {
                             if let Some((v, _)) =
                                 Relation::Direct(dest, path).show(ui, p, &self.catalog)
                             {
-                                return Some(v);
+                                return Some(PanelJump::Other(v));
                             }
                         }
                         Err(error) => {
@@ -197,8 +197,10 @@ impl Reader {
                     if let Some((v, id)) =
                         Relation::SameLemma(j, &s.key, ix).show(ui, p, &self.catalog)
                     {
-                        s.selected = id;
-                        return Some(v);
+                        return Some(match id {
+                            Some(ordinal)=>PanelJump::Word(WordJump{destination:v,ordinal,page:None}),
+                            None=>PanelJump::Other(v),
+                        });
                     }
                 }
                 None
