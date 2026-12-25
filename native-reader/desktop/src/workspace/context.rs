@@ -10,9 +10,9 @@ impl Reader {
             self.workspace.tab = 6;
             return None;
         }
-        let public_domain = matches!(p.edition.as_str(), "ASV" | "WEB");
+        let reviewed_bundled_edition = matches!(p.edition.as_str(), "ASV" | "WEB");
         if ui
-            .add_enabled(public_domain, Button::new(self.documents.context_button()))
+            .add_enabled(reviewed_bundled_edition, Button::new(self.documents.context_button()))
             .clicked()
         {
             if let Err(e) = self
@@ -23,8 +23,8 @@ impl Reader {
             }
             return None;
         }
-        if !public_domain {
-            ui.small("Only ASV or WEB public-domain scripture is inserted.");
+        if !reviewed_bundled_edition {
+            ui.small("Only bundled ASV or WEB is enabled for direct insertion into a private document. This does not grant redistribution rights.");
         }
         let links =
             (!self.refs.links.is_empty()).then(|| self.refs.links.targets(&self.catalog, p));
@@ -62,12 +62,16 @@ impl Reader {
                 ui.label("No alternate loaded. Use Compare / size to select one.");
             }
         }
-        ui.strong("Directional scripture references");
-        let mut jump = None;
+        let mut jump = self.workspace.crossrefs.context_preview(ui,p,&self.catalog);
+        if ui.button("Open full References").clicked(){
+            self.workspace.tab=1;
+            return None;
+        }
+        ui.strong("Your imported directional references");
         if !public.scripture_links_loaded {
-            ui.label("No reference collection loaded. Use Cross-references first.");
+            ui.label("No private reference collection loaded. Built-in citations above are separate.");
         } else if public.scripture_links.is_empty() {
-            ui.label("No outgoing references for the selected verse.");
+            ui.label("No outgoing imported references for the selected verse.");
         }
         for hit in &public.scripture_links {
             match &hit.result {
@@ -223,4 +227,55 @@ fn actual_selected_verse_context() {
         bibledesk_native_reader::documents::quote(&catalog, &p, 1).unwrap()
     );
     assert!(!d.text().contains("Fixture observation only") && !d.text().contains("Pleiades"));
+}
+
+
+#[cfg(test)]
+fn context_labels_and_jump(r:&mut Reader,ctx:&egui::Context,events:Vec<egui::Event>)->(Vec<(String,egui::Pos2)>,Option<Passage>){
+    let mut jump=None;
+    let mut frame=ctx.run_ui(egui::RawInput{
+        screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1000.,1500.))),events,..Default::default()
+    },|ui|{jump=r.context_panel(ui);});
+    fn visit(shape:&egui::Shape,out:&mut Vec<(String,egui::Pos2)>){
+        match shape{egui::Shape::Text(t)=>out.push((t.galley.text().to_owned(),t.pos+t.galley.size()*0.5)),egui::Shape::Vec(v)=>for s in v{visit(s,out);},_=>{}}
+    }
+    let mut labels=Vec::new();for shape in &frame.shapes{visit(&shape.shape,&mut labels);}
+    frame.textures_delta.clear();(labels,jump)
+}
+#[cfg(test)]
+fn synthetic_context_journal()->PathBuf{
+    let dir=std::env::temp_dir().join(format!("bd-context-ref-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&dir).unwrap();dir.join("fixture.state")
+}
+#[test]
+fn context_labels_do_not_confuse_builtin_and_imported_references(){
+    let mut r=Reader::open(synthetic_context_journal()).unwrap();
+    let before=r.current.clone();let ctx=egui::Context::default();
+    context_labels_and_jump(&mut r,&ctx,vec![]);
+    let(labels,jump)=context_labels_and_jump(&mut r,&ctx,vec![]);
+    let text=labels.iter().map(|(s,_)|s.as_str()).collect::<Vec<_>>().join("\n");
+    assert!(text.contains("Verified built-in OpenBible references"),"Built-in source status must be explicit even when this edition is unsupported");
+    assert!(text.contains("Your imported directional references"),"Private imported collection has separate scope");
+    assert!(text.contains("No private reference collection loaded."));
+    assert!(!text.contains("No reference collection loaded. Use Cross-references first."));
+    assert!(jump.is_none());assert_eq!(r.current,before);
+}
+#[test]
+#[cfg(all(openbible_xref,translation_asv))]
+fn packed_context_shows_and_uses_exact_builtin_source_without_import(){
+    let mut r=Reader::load(synthetic_context_journal(),"ASV".into()).unwrap();
+    let p=Passage::new("Genesis",1,1,"ASV").unwrap();r.navigate(p.clone());
+    assert!(r.refs.links.is_empty());
+    let ctx=egui::Context::default();context_labels_and_jump(&mut r,&ctx,vec![]);
+    let(labels,jump)=context_labels_and_jump(&mut r,&ctx,vec![]);
+    assert!(jump.is_none());
+    let text=labels.iter().map(|(s,_)|s.as_str()).collect::<Vec<_>>().join("\n");
+    assert!(text.contains("Verified built-in OpenBible references")&&text.contains("62 outgoing source rows"));
+    assert!(text.contains("No private reference collection loaded."));
+    let pos=labels.iter().find(|(s,_)|s=="Jer.51.15").expect("visible exact first source citation").1;
+    for pressed in [true,false]{
+        let(_,jump)=context_labels_and_jump(&mut r,&ctx,vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed,modifiers:Default::default()}]);
+        if !pressed{assert_eq!(jump,Some(Passage::new("Jeremiah",51,15,"ASV").unwrap()));}
+    }
+    assert_eq!(r.current,p,"The outer workspace owns navigation; preview does not mutate position.");
 }

@@ -128,8 +128,34 @@ pub(super) struct CrossReferences {
     page:usize,
 }
 impl CrossReferences {
-    pub(super) fn panel(&mut self,ui:&mut egui::Ui,p:&Passage,c:&Catalog)->Option<Passage> {
+    fn ensure_anchor(&mut self,p:&Passage){
         if !self.cached.as_ref().is_some_and(|(pass,_)|pass==p) {self.cached=Some((p.clone(),crossref_page(p)));self.page=0;}
+    }
+    // Small preview from the same source graph/cache/target guard as References.
+    // Never conflate imported personal links or imply that source metadata is proof.
+    pub(super) fn context_preview(&mut self,ui:&mut egui::Ui,p:&Passage,c:&Catalog)->Option<Passage>{
+        self.ensure_anchor(p);
+        ui.strong("Verified built-in OpenBible references");
+        let page=match &self.cached.as_ref().unwrap().1{
+            Ok(page)=>page,
+            Err(error)=>{error_label(ui,*error);return None;}
+        };
+        let Some(source)=page.source_version else{ui.label("Verified OpenBible source unavailable.");return None;};
+        ui.small(format!("{} outgoing source rows | OpenBible.info | {}",page.total_edges,source.license));
+        ui.small("Directed source citations; equal verse numbers only. Not proof, interpretation or a verified alignment.");
+        if page.edges.is_empty(){ui.label("No outgoing source references here.");return None;}
+        let mut jump=None;
+        for edge in page.edges.iter().take(3){
+            let card=crossref_card(edge,c);
+            if ui.add_enabled(card.jump.is_some(),Button::new(card.title)).clicked(){jump=card.jump;}
+            ui.small(card.metadata);
+            if let Some(reason)=card.unavailable{ui.small(reason);}
+        }
+        if page.total_edges>3{ui.small("Preview: first three source rows. Open References for more.");}
+        jump
+    }
+    pub(super) fn panel(&mut self,ui:&mut egui::Ui,p:&Passage,c:&Catalog)->Option<Passage> {
+        self.ensure_anchor(p);
         let page=match &self.cached.as_ref().unwrap().1 {Ok(page)=>page,Err(error)=>{error_label(ui,*error);return None;}};
         ui.strong("Directed cross-references");
         if let Some(source)=page.source_version {
