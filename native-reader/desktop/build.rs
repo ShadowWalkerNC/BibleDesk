@@ -18,6 +18,15 @@ fn exact_digest(path: &Path, expected: &str) -> io::Result<bool> {
     Ok(format!("{:x}", hasher.finalize()) == expected)
 }
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(mhc_locator_source)");
+    println!("cargo:rerun-if-changed=mhc-verse-anchors.tsv");
+    println!("cargo:rerun-if-changed=../MHC-LOCATOR-MANIFEST.json");
+    // Only the independently audited metadata-only snapshot, never commentary archives.
+    if exact_digest(Path::new("mhc-verse-anchors.tsv"),"801ac69db2c223ca6e2036ba38dd1221c0659c16667f44a8ee9f731e4a3ec76b").unwrap_or(false)
+        && exact_digest(Path::new("../MHC-LOCATOR-MANIFEST.json"),"5c3ec517bdc3e176948e684e085a09e140143920a5a3cc185bc77d2e73e01d8e").unwrap_or(false) {
+        println!("cargo:rustc-cfg=mhc_locator_source");
+    }
+
     // Translation admission follows the same fail-closed rule as scholarly packs.
     // A source-only checkout must compile without the two rights-held local files.
     let translation_manifest = "../translation-manifest.json";
