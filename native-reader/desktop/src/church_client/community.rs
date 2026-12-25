@@ -225,7 +225,9 @@ impl Community{
                 }
                 if let Some(after)=self.next.clone(){if ui.add_enabled(!self.dirty(),egui::Button::new("Load more shared requests")).clicked(){next=Some(prayers(church,self.archived,Some(&after)));}}
                 if let Some(p)=self.detail.clone(){
-                    ui.separator();ui.strong(val(&p,"title"));ui.label(format!("{} · {}",self.audience(&p),val(&p,"status")));ui.label(val(&p,"body"));
+                    crate::surface_card(ui).show(ui, |ui|{
+                    super::presentation::metadata(ui,&format!("{} | {}",self.audience(&p),val(&p,"status")));super::presentation::title(ui,val(&p,"title"));super::presentation::body(ui,val(&p,"body"));
+                    super::body_links::panel(ui,val(&p,"body"),true);
                     if !val(&p,"country").is_empty(){ui.label(format!("Country code: {}",val(&p,"country")));}
                     ui.horizontal_wrapped(|ui|{
                         if p["is_author"]==true{
@@ -236,6 +238,7 @@ impl Community{
                             }
                         }
                         if ui.add_enabled(!self.dirty(),egui::Button::new("Close request")).clicked(){self.detail=None;self.form=PrayerForm::default();}
+                    });
                     });
                 }
                 if self.form.open{

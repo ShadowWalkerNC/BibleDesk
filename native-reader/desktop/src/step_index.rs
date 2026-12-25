@@ -8,6 +8,14 @@ pub(crate) type Map = HashMap<String, [usize; 2]>;
 static PACK: &[u8] = include_bytes!("../step.pack");
 #[cfg(not(step_pack))]
 static PACK: &[u8] = &[];
+/// Exact immutable pack identity shared by the graph, native reader, legacy
+/// local query and loopback reader; a manifest cannot grant public export rights.
+pub(crate) fn pack_sha256() -> Option<&'static str> {
+    use sha2::{Digest, Sha256};
+    static HASH: OnceLock<String> = OnceLock::new();
+    if PACK.is_empty() { return None; }
+    Some(HASH.get_or_init(|| format!("{:X}", Sha256::digest(PACK))).as_str())
+}
 fn number(bytes: &[u8], i: usize) -> usize {
     u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()) as usize
 }
@@ -21,11 +29,19 @@ pub(crate) struct Index {
     pub(crate) lex: &'static [u8],
     pub(crate) search: &'static [u8],
 }
+const REVIEWED_MANIFEST_SHA256:&str="5E04793ECAC67CE9EAFB5B8C6DBCA2F0B55791DEC684F5678C3792C966CC41AE";
+const REVIEWED_PACK_SHA256:&str="DE02925076315504EA27C669F80A02C15FB9DAE45237904F29578D4E3D9708FB";
+fn reviewed_step_input(manifest:&[u8],pack_sha256:Option<&str>)->bool{
+    use sha2::{Digest,Sha256};
+    pack_sha256==Some(REVIEWED_PACK_SHA256)&&format!("{:X}",Sha256::digest(manifest))==REVIEWED_MANIFEST_SHA256
+}
 pub(crate) fn index() -> Option<&'static Index> {
     static INSTANCE: OnceLock<Option<Index>> = OnceLock::new();
     INSTANCE
         .get_or_init(|| {
-            if PACK.is_empty() {
+            // Defense in depth: refuse any non-reviewed manifest/pack before parsing
+            // index offsets, regardless of how cfg(step_pack) was supplied to this build.
+            if !reviewed_step_input(include_bytes!("../../STEP-manifest.json"),pack_sha256()) {
                 return None;
             }
             let head = number(PACK, 0) + 4;
@@ -108,4 +124,21 @@ pub(crate) fn ids(s: &str) -> Vec<&str> {
         }
     }
     keys
+}
+
+#[test]
+fn step_pack_and_manifest_require_exact_reviewed_pair(){
+    use sha2::{Digest,Sha256};
+    let real=include_bytes!("../../STEP-manifest.json");
+    assert!(reviewed_step_input(real,Some(REVIEWED_PACK_SHA256)));
+    assert!(!reviewed_step_input(real,None));
+    let substitute=format!("{:X}",Sha256::digest(b"fictional unreviewed replacement pack"));
+    let self_authorized=serde_json::json!({"pack_sha256":substitute.to_lowercase(),"license":"unreviewed"}).to_string();
+    assert!(!reviewed_step_input(self_authorized.as_bytes(),Some(&substitute)));
+    assert!(!reviewed_step_input(self_authorized.as_bytes(),Some(REVIEWED_PACK_SHA256)));
+    assert!(!reviewed_step_input(real,Some(&substitute)));
+    // If an exact pack was embedded in this test build, the actual shared loader
+    // must admit it; absent packs remain unavailable, not synthetic successes.
+    if cfg!(step_pack){assert_eq!(pack_sha256(),Some(REVIEWED_PACK_SHA256));assert!(index().is_some());}
+    else{assert!(index().is_none());}
 }

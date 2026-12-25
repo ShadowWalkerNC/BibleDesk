@@ -124,7 +124,8 @@ pub fn prayer_path(journal: &Path) -> PathBuf {
     journal.with_extension("state.prayers.json")
 }
 pub struct PrayerRepository {
-    path: PathBuf,
+    // None is an explicitly fictional in-memory repository. It has no disk target.
+    path: Option<PathBuf>,
     snapshot: Option<Vec<u8>>,
     data: Collection,
 }
@@ -138,10 +139,20 @@ impl PrayerRepository {
         };
         data.validate()?;
         Ok(Self {
-            path,
+            path:Some(path),
             snapshot,
             data,
         })
+    }
+    /// Isolated fictional fixtures; never reads or writes any profile path.
+    pub fn fictional_demo()->Self{
+        let requests=[
+            ("Sample family",1,"Canada","Fictional family moving to a new home.",false),
+            ("Sample community pantry",2,"United States","Fictional volunteers organizing a food pantry.",true),
+            ("Sample mission group",3,"Kenya","Fictional group planning a community visit.",false),
+            ("Sample personal reflection",0,"","Fictional private request without a location.",false),
+        ].into_iter().map(|(name,category,region,details,answered)|Request{name:name.into(),category,region:region.into(),details:details.into(),answered,citation:None,history:vec![Update{date:"Fictional sample".into(),answered,entry:"Illustration only; not a real prayer request.".into()}]}).collect();
+        Self{path:None,snapshot:None,data:Collection{version:1,requests}}
     }
     pub fn requests(&self) -> &[Request] {
         &self.data.requests
@@ -186,8 +197,10 @@ impl PrayerRepository {
         next.validate()?;
         let mut bytes = serde_json::to_vec_pretty(&next)?;
         bytes.push(b'\n');
-        replace_snapshot(&self.path, LIMIT, self.snapshot.as_deref(), &bytes)?;
-        self.snapshot = Some(bytes);
+        if let Some(path)=&self.path {
+            replace_snapshot(path, LIMIT, self.snapshot.as_deref(), &bytes)?;
+            self.snapshot=Some(bytes);
+        }else if bytes.len() as u64>LIMIT{return Err(io::Error::other("Fictional demo exceeds request limit"));}
         self.data = next;
         Ok(())
     }

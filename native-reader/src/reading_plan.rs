@@ -149,3 +149,95 @@ mod tests {
         assert!(ReadingPlanRepository::open(&journal).is_err());
     }
 }
+// Guided practice is separate from chapter completion and personal annotations.
+// Only four known lesson/edition slots, no notes, answers, credentials or content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuidedStep { Read, Notice, Explore, Reflect, Completed }
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GuidedWire {
+    version: u8,
+    asv: [Option<GuidedStep>; 2],
+    web: [Option<GuidedStep>; 2],
+}
+
+pub struct GuidedProgressRepository {
+    path: PathBuf,
+    snapshot: Option<Vec<u8>>,
+    state: GuidedWire,
+}
+
+impl GuidedProgressRepository {
+    pub fn open(journal: &Path) -> io::Result<Self> {
+        let path = journal.with_extension("state.guided-practice.v1.json");
+        // Do not follow an externally substituted symlink/reparse point.
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) => {
+                #[cfg(windows)] {
+                    use std::os::windows::fs::MetadataExt;
+                    if meta.file_attributes() & 0x400 != 0 { return Err(io::Error::other("Linked practice file. Unchanged.")); }
+                }
+                if !meta.is_file() || meta.is_symlink() { return Err(io::Error::other("Expected a regular practice file. Unchanged.")); }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
+        }
+        let snapshot = read_snapshot(&path, LIMIT)?;
+        let state = match &snapshot {
+            Some(bytes) => serde_json::from_slice::<GuidedWire>(bytes)?,
+            None => GuidedWire {version:1,asv:[None;2],web:[None;2]},
+        };
+        if state.version != 1 {return Err(io::Error::other("Unknown guided practice version. File unchanged."));}
+        Ok(Self{path,snapshot,state})
+    }
+    pub fn checkpoint(&self) -> Option<[u8;32]> {
+        use sha2::{Digest,Sha256};
+        self.snapshot.as_ref().map(|b|Sha256::digest(b).into())
+    }
+    fn slot(lesson: &str) -> io::Result<usize> {
+        match lesson {"read-and-source"=>Ok(0),"named-source"=>Ok(1),_=>Err(io::Error::other("Unknown guided lesson."))}
+    }
+    pub fn step(&self, edition: &str, lesson: &str) -> io::Result<Option<GuidedStep>> {
+        let i=Self::slot(lesson)?;
+        match edition {"ASV"=>Ok(self.state.asv[i]),"WEB"=>Ok(self.state.web[i]),_=>Err(io::Error::other("Unsupported guided edition."))}
+    }
+    pub fn set(&mut self, edition: &str, lesson: &str, step: GuidedStep, expected: Option<[u8;32]>) -> io::Result<Option<[u8;32]>> {
+        if self.checkpoint()!=expected {return Err(io::Error::other("Practice changed. Reopen BibleDesk before making further changes."));}
+        let i=Self::slot(lesson)?;
+        let mut next=GuidedWire{version:1,asv:self.state.asv,web:self.state.web};
+        match edition {"ASV"=>next.asv[i]=Some(step),"WEB"=>next.web[i]=Some(step),_=>return Err(io::Error::other("Unsupported guided edition."))}
+        let mut bytes=serde_json::to_vec_pretty(&next)?;bytes.push(b'\n');
+        // Existing profile-lock + expected-snapshot + temp/sync/rename protocol.
+        // Confirm current file still matches even if requested progress repeats.
+        replace_snapshot(&self.path,LIMIT,self.snapshot.as_deref(),&bytes)?;
+        self.snapshot=Some(bytes);self.state=next;Ok(self.checkpoint())
+    }
+}
+
+#[test]
+fn guided_progress_stale_invalid_oversize_and_edition_isolation() {
+    let dir=std::env::temp_dir().join(format!("bd-guided-progress-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::create_dir(&dir).unwrap();let journal=dir.join("fixture.state");
+    let path=journal.with_extension("state.guided-practice.v1.json");
+    let mut first=GuidedProgressRepository::open(&journal).unwrap();
+    let mut stale=GuidedProgressRepository::open(&journal).unwrap();
+    let a=first.set("ASV","read-and-source",GuidedStep::Explore,None).unwrap();
+    let initial=std::fs::read(&path).unwrap();
+    assert!(stale.set("WEB","named-source",GuidedStep::Notice,None).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(),initial);
+    let mut again=GuidedProgressRepository::open(&journal).unwrap();
+    assert_eq!(again.step("ASV","read-and-source").unwrap(),Some(GuidedStep::Explore));
+    assert_eq!(again.step("WEB","read-and-source").unwrap(),None);
+    assert!(again.set("KJV","read-and-source",GuidedStep::Read,a).is_err());
+    assert!(again.set("ASV","unknown",GuidedStep::Read,a).is_err());
+    assert!(again.set("ASV","named-source",GuidedStep::Read,None).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(),initial);
+    let bads=[b"{broken".to_vec(),b"{\"version\":9,\"asv\":[null,null],\"web\":[null,null]}".to_vec(),vec![b'x';LIMIT as usize+1]];
+    for bad in bads {
+        std::fs::write(&path,&bad).unwrap();
+        assert!(GuidedProgressRepository::open(&journal).is_err());
+        assert!(again.set("ASV","read-and-source",GuidedStep::Completed,a).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(),bad);
+    }
+}

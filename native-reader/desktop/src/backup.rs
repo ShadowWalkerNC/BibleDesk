@@ -232,15 +232,23 @@ fn snapshot(root: &Path, name: &str, profile: &str) -> io::Result<(Vec<u8>, Payl
             payload.push((filename, data));
         }
     }
+    // Retain byte-identical v2 backups when no guided progress exists. A new
+    // v3 backup includes the new private member only when present.
+    let guide=format!("{name}.guided-practice.v1.json");
+    let version=if let Some(data)=read(&root.join(&guide))?{
+        if data.len()>4096||total+data.len()>96*1024*1024{return Err(io::Error::other("Guided progress backup exceeds bounds"));}
+        entries.push(serde_json::json!({"kind":"guided practice","name":guide,"present":true,"bytes":data.len(),"crc32":checksum(&data)}));
+        payload.push((guide,data));3
+    }else{2};
     let manifest = serde_json::to_vec_pretty(
-        &serde_json::json!({"version":2,"profile_crc32":profile,"journal":name,"files":entries}),
+        &serde_json::json!({"version":version,"profile_crc32":profile,"journal":name,"files":entries}),
     )?;
 
     Ok((manifest, payload))
 }
 
 // Never derive filesystem paths from untrusted manifest fields. Recompute the
-// exact v2 representation, including absent entries, using the active name.
+// exact v2 or v3 representation, including absent legacy entries, using the active name.
 fn check_set(dir: &Path, name: &str, profile: &str) -> io::Result<Payload> {
     let mut expected = std::collections::HashSet::from([
         std::ffi::OsString::from("manifest.json"),
@@ -256,13 +264,13 @@ fn check_set(dir: &Path, name: &str, profile: &str) -> io::Result<Payload> {
         }
     }
     if !expected.is_empty() {
-        return Err(io::Error::other("Missing backup files or v2 checksum"));
+        return Err(io::Error::other("Missing backup files or checksum"));
     }
     if read(&dir.join("manifest.json"))?.as_ref() != Some(&manifest)
         || read(&dir.join("manifest.crc32"))?.as_deref() != Some(checksum(&manifest).as_bytes())
     {
         return Err(io::Error::other(
-            "Backup contents or profile differ from the v2 manifest",
+            "Backup contents or profile differ from the manifest",
         ));
     }
     Ok(payload)
@@ -526,3 +534,28 @@ fn backup_hardlink_fixture() {
     fs::hard_link(&other,&link).expect("Test environment must permit a synthetic hardlink; no application assertion was reached if this fails");
     assert!(s.backup().is_err());
 }
+
+
+#[test]
+fn guided_backup_preserves_v2_and_verifies_new_v3_member() {
+    let root=env::temp_dir().join(format!("bd-guided-backup-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&root).unwrap();let j=root.join("fixture.state");
+    let session=Session::open(Some(j.clone()),Some("ASV".into())).unwrap();
+    let notes=j.with_extension("state.study");let chapters=j.with_extension("state.john-1-3.v1.json");
+    fs::write(&notes,b"study1\tASV\tGenesis\t1\t1\t1\tFictional lesson\n").unwrap();fs::write(&chapters,b"[true,false,false]").unwrap();
+    let note_bytes=fs::read(&notes).unwrap();let chapter_bytes=fs::read(&chapters).unwrap();
+    let old=session.backup().unwrap();let old_manifest:serde_json::Value=serde_json::from_slice(&fs::read(old.join("manifest.json")).unwrap()).unwrap();assert_eq!(old_manifest["version"],2);
+    use bibledesk_native_reader::reading_plan::{GuidedProgressRepository,GuidedStep};
+    let mut progress=GuidedProgressRepository::open(&j).unwrap();progress.set("ASV","read-and-source",GuidedStep::Reflect,None).unwrap();
+    let fresh=session.backup().unwrap();verify(&old,&j).unwrap();verify(&fresh,&j).unwrap();
+    let member="fixture.state.guided-practice.v1.json";let manifest:serde_json::Value=serde_json::from_slice(&fs::read(fresh.join("manifest.json")).unwrap()).unwrap();assert_eq!(manifest["version"],3);
+    assert_eq!(fs::read(fresh.join(member)).unwrap(),fs::read(root.join(member)).unwrap());
+    let old_dest=root.join("old-profile").join("fixture.state");recover(&old,&old_dest).unwrap();
+    assert!(!old_dest.with_extension("state.guided-practice.v1.json").exists());
+    let dest=root.join("new-profile").join("fixture.state");recover(&fresh,&dest).unwrap();
+    for restored in [&old_dest,&dest]{assert_eq!(fs::read(restored.with_extension("state.study")).unwrap(),note_bytes);assert_eq!(fs::read(restored.with_extension("state.john-1-3.v1.json")).unwrap(),chapter_bytes);}
+    assert_eq!(fs::read(&notes).unwrap(),note_bytes);assert_eq!(fs::read(&chapters).unwrap(),chapter_bytes);
+    assert_eq!(GuidedProgressRepository::open(&dest).unwrap().step("ASV","read-and-source").unwrap(),Some(GuidedStep::Reflect));
+    fs::write(fresh.join(member),b"tampered").unwrap();assert!(verify(&fresh,&j).is_err());
+}
+

@@ -36,6 +36,9 @@ fn read(j: &Path) -> io::Result<Styles> {
     }
     Ok(items)
 }
+pub(super) fn legacy_anchor_present(journal:&Path,id:&str)->io::Result<bool>{
+    Ok(read(journal)?.keys().any(|(edition,_,_,_)|edition==id))
+}
 #[derive(Default)]
 pub(crate) struct Palette {
     items: Styles,

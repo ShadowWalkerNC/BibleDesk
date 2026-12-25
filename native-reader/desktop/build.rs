@@ -18,14 +18,31 @@ fn exact_digest(path: &Path, expected: &str) -> io::Result<bool> {
     Ok(format!("{:x}", hasher.finalize()) == expected)
 }
 fn main() {
+    for (cfg,pack,hash,manifest,manifest_hash) in [
+      ("tipnr_source","tipnr-person-place.tsv","558d744b56274cdab5f6f003e9bbce2aca3bf3e763ac40a081b2e04711eaabfa","../TIPNR-2021-MANIFEST.json","ed3e42e596454aa74cd1c9c3e4b70dc633f83e50154505a130dcb8ed37013f44"),
+      ("easton_source","easton-explicit-entries.jsonl.gz","82e3f39340df84e0c61ba90701bd4728c5c208ae51d7565baf7b15662e40d488","../EASTON-1897-MANIFEST.json","a2289e02ca72f5d18450954a0f775e17f4ffdf6ca9e27a7d7d927270e2cba3f9")
+    ] {
+      println!("cargo:rustc-check-cfg=cfg({cfg})");
+      println!("cargo:rerun-if-changed={pack}");println!("cargo:rerun-if-changed={manifest}");
+      if exact_digest(Path::new(pack),hash).unwrap_or(false)&&exact_digest(Path::new(manifest),manifest_hash).unwrap_or(false){println!("cargo:rustc-cfg={cfg}");}
+    }
+    println!("cargo:rustc-check-cfg=cfg(openbible_xref)");
+    println!("cargo:rerun-if-changed=xref-ordinal.tsv");
+    println!("cargo:rerun-if-changed=../OPENBIBLE-XREF-MANIFEST.json");
+    // Exact reviewed source snapshot only. No fetching, accepting a replacement
+    // manifest, or automatically promoting a local import.
+    let xref_ok=exact_digest(Path::new("xref-ordinal.tsv"),"1878bbcd1676659c57c718f9f46fa9b8440fd06f36bca9b2391c8ccaf65d5928").unwrap_or(false)
+        && exact_digest(Path::new("../OPENBIBLE-XREF-MANIFEST.json"),"17f610fa78f4eb8dc8e571a661f85e882c599473f49acb95ac3b8ea4906361f7").unwrap_or(false);
+    if xref_ok {println!("cargo:rustc-cfg=openbible_xref");}
     println!("cargo:rustc-check-cfg=cfg(step_pack)");
     println!("cargo:rustc-check-cfg=cfg(step_lexicon)");
     println!("cargo:rerun-if-changed=lexicon.index");
     println!("cargo:rerun-if-changed=step.pack");
     println!("cargo:rerun-if-changed=../STEP-manifest.json");
-    let manifest = File::open("../STEP-manifest.json").ok().and_then(|f| serde_json::from_reader::<_, serde_json::Value>(f).ok());
-    let verified = manifest.as_ref().and_then(|v| v.get("pack_sha256")).and_then(|v| v.as_str())
-        .is_some_and(|hash| exact_digest(Path::new("step.pack"), hash).unwrap_or(false));
+    // A replacement manifest must not authorize its own replacement pack. All
+    // native/legacy query/loopback consumers share this exact reviewed admission.
+    let verified = exact_digest(Path::new("../STEP-manifest.json"),"5e04793ecac67ce9eafb5b8c6dbca2f0b55791dec684f5678c3792c966cc41ae").unwrap_or(false)
+        && exact_digest(Path::new("step.pack"),"de02925076315504ea27c669f80a02c15fb9dae45237904f29578d4e3d9708fb").unwrap_or(false);
     if verified {
         println!("cargo:rustc-cfg=step_pack");
         let lexicon_verified = exact_digest(Path::new("lexicon.index"), "5e947542b3b407b0b81618f109b1e7d48186cc6a88002181d677c94ead207aca").unwrap_or(false);

@@ -9,9 +9,16 @@ mod prayer;
 mod preferences;
 mod references;
 mod step_index;
+mod openbible_xref;
+mod named_sources;
+mod public_knowledge;
+mod graph_ui;
+mod guided_learning;
 mod study;
 mod words;
 mod workspace;
+mod input_policy;
+mod controller;
 use bibledesk_native_reader::{Passage, catalog::Catalog, remember};
 use eframe::egui::{self, Button, RichText};
 use std::{env, io, path::PathBuf};
@@ -44,7 +51,9 @@ impl Reader {
     fn open(journal: PathBuf) -> io::Result<Self> {
         Self::load(journal, String::new())
     }
-    fn load(journal: PathBuf, source: String) -> io::Result<Self> {
+    fn load(journal: PathBuf, source: String) -> io::Result<Self> {Self::load_with(journal,source,true)}
+    // Candidate loading is read-only for profile state until explicit selection.
+    fn load_with(journal: PathBuf, source: String, persist_initial:bool) -> io::Result<Self> {
         if journal
             .extension()
             .is_some_and(|s| s.eq_ignore_ascii_case("tsv"))
@@ -54,17 +63,19 @@ impl Reader {
             ));
         }
         let catalog = workspace::edition(&source)?;
-        Self::from_catalog(journal, source, catalog)
+        Self::from_catalog(journal, source, catalog,persist_initial)
     }
-    fn from_catalog(journal: PathBuf, source: String, catalog: Catalog) -> io::Result<Self> {
-        let current = match catalog.resume(&journal)? {
-            Some(r) => r.address.clone(),
-            None => {
-                let first = catalog.first().expect("demo includes an opening passage");
-                remember(&journal, &first.address)?;
-                first.address.clone()
-            }
-        };
+    fn from_catalog(journal: PathBuf, source: String, catalog: Catalog,persist_initial:bool) -> io::Result<Self> {
+        let mut library=library::Library::open(&journal);
+        // Check imported source identity before reading or writing passage state
+        // and before opening annotations against its text.
+        library.import_identity(&journal,&catalog)?;
+        let resumed=catalog.resume(&journal)?;
+        let current=resumed.map(|r|r.address.clone()).unwrap_or_else(||catalog.first().expect("nonempty catalog").address.clone());
+        if persist_initial{
+            library.admit_live_import(&journal,&source,&catalog)?;
+            if resumed.is_none(){remember(&journal,&current)?;}
+        }
         let mut reader = Self {
             recovery_path: String::new(),
             backup_path: String::new(),
@@ -76,7 +87,7 @@ impl Reader {
             font_size: 20.,
             preferences: preferences::Preferences::open(&journal),
             files: false,
-            library: library::Library::open(&journal),
+            library,
             refs: Default::default(),
             workspace: workspace::Workspace::new(&catalog),
             catalog,
@@ -115,7 +126,16 @@ impl Reader {
     fn navigate(&mut self, destination: Passage) {
         self.visit(destination, true);
     }
+    fn navigate_from_words(&mut self, jump: words::WordJump) {
+        if self.current.edition!=jump.destination.edition||!jump.valid(){self.error=Some("Exact word-source target unavailable".into());return;}
+        self.visit_inner(jump.destination.clone(), true, true);
+        if self.current==jump.destination&&self.error.is_none(){self.workspace.apply_word_target(&jump);}
+    }
     fn visit(&mut self, destination: Passage, forward: bool) {
+        self.visit_inner(destination, forward, false);
+    }
+    fn visit_inner(&mut self, destination: Passage, forward: bool, from_words: bool) {
+        if self.study.margin_dirty() && destination!=self.current {self.error=Some("Save or cancel your margin note before changing passages.".into());return;}
         if self.catalog.lookup(&destination).is_none() {
             self.error = Some("Passage unavailable".into());
             return;
@@ -131,7 +151,10 @@ impl Reader {
                     self.refs.history.push(self.current.clone());
                 }
                 self.modules.reset();
+                if destination!=self.current {self.study.close_margin_if_clean();}
+                let changed = destination != self.current;
                 self.current = destination;
+                if changed&&!from_words {self.workspace.clear_word_context();}
                 self.workspace.reveal();
                 self.error = None;
             }
@@ -142,19 +165,33 @@ impl Reader {
 
 impl eframe::App for Reader {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        if ui.ctx().input(|i|i.viewport().close_requested()){
+            if self.study.close_requires_resolution(&self.current){ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);self.study.close_pending=true;}
+            else{self.study.consume_close_confirmation();}
+        }
         self.render(ui);
-        let p = &self.current;
-        ui.ctx()
-            .send_viewport_cmd(egui::ViewportCommand::Title(format!(
-                "BibleDesk Review - {} {} {}:{}",
-                p.edition, p.book, p.chapter, p.verse
-            )));
+        self.note_close_confirmation(ui.ctx());
+        publish_reader_title(ui.ctx(), &self.current);
     }
+}
+
+fn publish_reader_title(ctx:&egui::Context,p:&Passage){
+    let title=format!("BibleDesk Review - {} {} {}:{}",p.edition,p.book,p.chapter,p.verse);
+    // Sending any viewport command unconditionally requests another repaint.
+    // Session-only key, separate per viewport/context. Never schedule a new
+    // native window update for an unchanged title.
+    let id=egui::Id::new(("bibledesk-review-title",ctx.viewport_id()));
+    let changed=ctx.data_mut(|data|{
+        if data.get_temp::<String>(id).as_deref()==Some(title.as_str()){false}
+        else{data.insert_temp(id,title.clone());true}
+    });
+    if changed{ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));}
 }
 
 impl Reader {
     fn query_controls(&mut self, ui: &mut egui::Ui, compact: bool) {
         let label = ui.label(if self.workspace.nav_rail { "Find" } else { "Find / jump" });
+        let focus_find=if controller::active(ui){let r=ui.add_enabled(!self.nav_locked(),Button::new("Enter text"));controller::clicked(ui,&r,!self.nav_locked())}else{false};
         let entry = ui
             .add(
                 egui::TextEdit::singleline(&mut self.query)
@@ -164,7 +201,7 @@ impl Reader {
                     .desired_width(if compact { 165. } else if self.workspace.nav_rail { 220. } else { 270. }),
             )
             .labelled_by(label.id);
-        if ui.input_mut(|i| {
+        if focus_find || ui.input_mut(|i| {
             i.consume_key(egui::Modifiers::CTRL, egui::Key::F)
                 || i.consume_key(egui::Modifiers::CTRL, egui::Key::G)
         }) {
@@ -174,14 +211,12 @@ impl Reader {
             self.results = None;
         }
         let enter = entry.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui.button("Go to verse").clicked() || (enter && self.query.contains(':')) {
+        let go=ui.button("Go to verse");
+        if controller::clicked(ui,&go,!self.nav_locked()) || (enter && self.query.contains(':')) {
             self.lookup_reference();
         }
-        if ui
-            .button("Search")
-            .on_hover_text("Prefix = for indexed whole words, e.g. =beginning God")
-            .clicked()
-            || (enter && !self.query.contains(':'))
+        let search=ui.button("Search").on_hover_text("Prefix = for indexed whole words, e.g. =beginning God");
+        if controller::clicked(ui,&search,!self.nav_locked()) || (enter && !self.query.contains(':'))
         {
             self.error = None;
             self.preferences.remember(&self.query);
@@ -231,13 +266,8 @@ impl Reader {
                             .chars()
                             .take(55)
                             .collect();
-                        if ui
-                            .selectable_label(
-                                p == &self.current,
-                                format!("{} {}:{}   {}", p.book, p.chapter, p.verse, preview),
-                            )
-                            .clicked()
-                        {
+                        let result=ui.selectable_label(p == &self.current,format!("{} {}:{}   {}", p.book,p.chapter,p.verse,preview));
+                        if controller::clicked(ui,&result,!self.nav_locked()) {
                             hit = Some(p.clone());
                         }
                     }
@@ -267,6 +297,7 @@ impl Reader {
     fn change_destination(&mut self, name: &str) {
         if name == self.destination() || self.nav_locked() { return; }
         self.preferences.draft = None;
+        self.study.close_margin_if_clean();
         self.study.visible = false;
         self.study.palette.visible = false;
         self.library.visible = false;
@@ -305,10 +336,10 @@ impl Reader {
                     let selected = active == name;
                     let button=Button::new(RichText::new(name).size(15.).color(if selected {gold} else {light}))
                         .fill(if selected {egui::Color32::from_rgb(46,67,89)} else {navy})
-                        .min_size(egui::vec2(ui.available_width(),38.));
+                        .min_size(egui::vec2(ui.available_width(),controller::layout(ui).control_height.max(38.)));
                     let response=ui.add_enabled(!locked || selected,button);
                     if locked && !selected { response.clone().on_hover_text("Save or discard changes before switching pages."); }
-                    if response.clicked(){next=Some(name);}
+                    if controller::clicked(ui,&response,!locked){next=Some(name);}
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT),|ui| {
                     ui.label(RichText::new("Your study stays local").size(12.).color(light));
@@ -366,13 +397,14 @@ impl Reader {
     fn menu_bar(&mut self,ui:&mut egui::Ui){
         let mut destination=None;
         let mut changed=false;
-        egui::Panel::top("application-menu").resizable(false).exact_size(38.)
+        let controls=controller::layout(ui);
+        egui::Panel::top("application-menu").resizable(false).exact_size(if controls.control_height>32.{56.}else{38.})
             .frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(25,33,44)}else{egui::Color32::from_rgb(255,253,247)}).inner_margin(5.))
             .show(ui,|ui|{
                 surface_style(ui,self.preferences.active.night);
                 ui.spacing_mut().button_padding=egui::vec2(12.,4.);
-                ui.spacing_mut().interact_size.y=28.;
-                let compact = ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 1080.;
+                ui.spacing_mut().interact_size.y=if controls.control_height>32.{controls.control_height}else{28.};
+                let compact = !controls.rail || ui.available_rect_before_wrap().intersect(ui.clip_rect()).width() < 1080.;
                 ui.horizontal(|ui|{
                     {
                         let mut menus = |ui: &mut egui::Ui| {
@@ -381,14 +413,16 @@ impl Reader {
                         if ui.add_enabled(!self.nav_locked(),Button::new("Local backup and restore")).clicked(){destination=Some("Settings");ui.close();}
                     });
                     ui.menu_button("View",|ui|{
+                        controller::mode_option(ui);
                         if ui.add_enabled(self.preferences.draft.is_none(),Button::new(if self.preferences.active.night {"Day theme"}else{"Night theme"})).clicked(){self.preferences.active.night=!self.preferences.active.night;changed=true;ui.close();}
                         if ui.add_enabled(self.preferences.draft.is_none() && self.font_size>16.,Button::new("Smaller reading text")).clicked(){self.font_size-=2.;changed=true;}
                         if ui.add_enabled(self.preferences.draft.is_none() && self.font_size<32.,Button::new("Larger reading text")).clicked(){self.font_size+=2.;changed=true;}
                         if ui.toggle_value(&mut self.workspace.controls,"Advanced reading tools").clicked(){ui.close();}
-                        if ui.add_enabled(self.destination()=="Read",Button::new(if self.workspace.focus {"Exit focus"}else{"Focus reading"})).clicked(){self.workspace.focus=!self.workspace.focus;ui.close();}
+                        if ui.add_enabled(self.destination()=="Read"&&!self.study.margin_dirty(),Button::new(if self.workspace.focus {"Exit focus"}else{"Focus reading"})).clicked(){self.workspace.focus=!self.workspace.focus;ui.close();}
                     });
                     ui.menu_button("Study",|ui|{
-                        if ui.add_enabled(self.destination()=="Read",Button::new("Toggle study panel")).clicked(){self.workspace.drawer=!self.workspace.drawer;ui.close();}
+                        if ui.add_enabled(self.destination()=="Read"&&!self.study.margin_dirty(),Button::new("Toggle study panel")).clicked(){self.workspace.drawer=!self.workspace.drawer;ui.close();}
+                        if ui.add_enabled(self.destination()=="Read"&&!self.nav_locked(),Button::new("Guided learning / reading plan")).clicked(){self.workspace.open_learning();ui.close();}
                         for (name,dest) in [("Open Notebook","Notebook"),("Open Prayer Atlas","Prayer Atlas"),("Study documents","Documents"),("Open Church","Church")]{
                             if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){destination=Some(dest);ui.close();}
                         }
@@ -414,20 +448,30 @@ impl Reader {
         surface_style(ui,self.preferences.active.night);
     }
     fn render(&mut self, ui: &mut egui::Ui) {
+        if self.study.margin_dirty(){self.workspace.keep_margin_editor_visible();}
         egui::CentralPanel::default().frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(30,39,51)}else{egui::Color32::from_rgb(247,243,235)}).inner_margin(0.)).show(ui, |ui| {
             surface_style(ui,self.preferences.active.night);
             self.menu_bar(ui);
             ui.spacing_mut().button_padding=egui::vec2(9.,7.);
-            ui.spacing_mut().interact_size.y=32.;
+            let controls=controller::layout(ui);
+            ui.spacing_mut().interact_size.y=controls.control_height;
             let page=self.destination()!="Read";
-            self.workspace.nav_rail=ui.available_rect_before_wrap().intersect(ui.clip_rect()).width()>=1080. && (page || (!self.workspace.focus && !self.workspace.desk));
+            self.workspace.nav_rail=controls.rail && ui.available_rect_before_wrap().intersect(ui.clip_rect()).width()>=1080. && (page || (!self.workspace.focus && !self.workspace.desk));
             if self.workspace.nav_rail {self.primary_navigation(ui);}
             else {
                 let active=self.destination();
-                ui.menu_button(format!("Navigate: {active}"),|ui|{
-                    for name in ["Read","Notebook","Prayer Atlas","Church","Library","Settings","Documents"]{
-                        if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){self.change_destination(name);ui.close();}
+                ui.horizontal_wrapped(|ui|{
+                    if controller::active(ui){
+                        for name in ["Read","Notebook","Library","Settings"]{
+                            let allowed=!self.nav_locked();let r=ui.add_enabled(allowed,Button::new(name));
+                            if controller::clicked(ui,&r,allowed){self.change_destination(name);}
+                        }
                     }
+                    ui.menu_button(format!("Navigate: {active}"),|ui|{
+                        for name in ["Read","Notebook","Prayer Atlas","Church","Library","Settings","Documents"]{
+                            if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){self.change_destination(name);ui.close();}
+                        }
+                    }).response.on_hover_text("Controller: D-pad up/down scroll, stick and D-pad left/right focus, LB/RB study tabs, LT/RT main destinations, A selects, B backs. Some actions use touch or keyboard.");
                 });
             }
             if self.destination()!="Read" {self.content_page(ui);return;}
@@ -441,13 +485,14 @@ impl Reader {
                 let (mut asv,mut web)=(false,false);
                 if self.workspace.nav_rail || compact_shell {
                     ui.menu_button(format!("Edition: {}",self.current.edition), |ui| {
-                        if ui.button("Read ASV").clicked(){asv=true;ui.close();}
-                        if ui.button("Read WEB").clicked(){web=true;ui.close();}
+                        if ui.add_enabled(!self.study.margin_dirty(),Button::new("Read ASV")).clicked(){asv=true;ui.close();}
+                        if ui.add_enabled(!self.study.margin_dirty(),Button::new("Read WEB")).clicked(){web=true;ui.close();}
                     });
-                    ui.toggle_value(&mut self.workspace.drawer,"Study panel");
+                    if controller::active(ui){let allowed=!self.nav_locked();let r=ui.add_enabled(allowed,Button::new(if self.workspace.drawer{"Close study panel"}else{"Study panel"}));if controller::clicked(ui,&r,allowed){self.workspace.drawer=!self.workspace.drawer;}}
+                    else{ui.add_enabled_ui(!self.study.margin_dirty(),|ui|{ui.toggle_value(&mut self.workspace.drawer,"Study panel");});}
                 } else {
                     ui.label("Edition");ui.strong(&self.current.edition);
-                    asv=ui.button("Read ASV").clicked();web=ui.button("Read WEB").clicked();
+                    asv=ui.add_enabled(!self.study.margin_dirty(),Button::new("Read ASV")).clicked();web=ui.add_enabled(!self.study.margin_dirty(),Button::new("Read WEB")).clicked();
                 }
                 if (!self.workspace.nav_rail && !compact_shell) || self.workspace.controls { ui.toggle_value(&mut self.files,"Add translation"); }
                 let mut import = false;
@@ -458,18 +503,18 @@ impl Reader {
                             .hint_text("Translation .tsv path")
                             .desired_width(220.),
                     );
-                    import = ui.button("Import").clicked();
-                    demo = ui.button("Demo").clicked();
+                    import = ui.add_enabled(!self.study.margin_dirty(),Button::new("Import")).clicked();
+                    demo = ui.add_enabled(!self.study.margin_dirty(),Button::new("Demo")).clicked();
                 }
-                if !self.workspace.nav_rail && !compact_shell && ui.button("Imports").clicked() {
+                if !self.workspace.nav_rail && !compact_shell && ui.add_enabled(!self.study.margin_dirty(),Button::new("Imports")).clicked() {
                     self.library.visible = true;
                 }
-                if import || demo || asv || web {
+                if (import || demo || asv || web)&&!self.study.margin_dirty() {
                     let path = self.source.trim().trim_matches('"').to_owned();
                     if import && path.is_empty() {
                         self.error = Some("Enter a local TSV path first".into());
                     } else {
-                        match Self::load(
+                        match Self::load_with(
                             self.journal.clone(),
                             if asv {
                                 "ASV".into()
@@ -479,7 +524,7 @@ impl Reader {
                                 String::new()
                             } else {
                                 path
-                            },
+                            },false,
                         ) {
                             Ok(reader) => {
                                 if let Err(e) = self.select(reader) {
@@ -493,7 +538,7 @@ impl Reader {
                 ui.separator();
                 if !self.workspace.nav_rail && !compact_shell {
                     if ui.button("Bookmarks and notes").clicked() { self.show_study(); }
-                    if ui.button("Settings").clicked() { self.preferences.begin(); }
+                    if ui.add_enabled(!self.study.margin_dirty(),Button::new("Settings")).clicked() { self.preferences.begin(); }
                 }
             });
             if let Some(message) = &self.error {
@@ -533,12 +578,13 @@ fn surface_style(ui:&mut egui::Ui, night:bool) {
     v.selection.bg_fill=selected;v.selection.stroke=egui::Stroke::new(1.,ink);
     v.hyperlink_color=accent;
     ui.style_mut().visuals=v;
+    let controls=controller::layout(ui);
     let style=ui.style_mut();
     style.spacing.item_spacing=egui::vec2(9.,9.);
     style.spacing.button_padding=egui::vec2(11.,7.);
-    style.spacing.interact_size.y=32.;
+    style.spacing.interact_size.y=controls.control_height;
     style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(15.));
-    style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(15.));
+    style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(controls.control_font));
     style.text_styles.insert(egui::TextStyle::Small,egui::FontId::proportional(13.));
 }
 fn surface_card(ui:&egui::Ui)->egui::Frame {
@@ -549,6 +595,7 @@ fn surface_card(ui:&egui::Ui)->egui::Frame {
 // Reader is replaced on edition changes. The session owns the lock across them.
 struct Session {
     reader: Reader,
+    controller: controller::Controller,
     _guard: bibledesk_native_reader::profile_lock::ProfileLock,
 }
 impl Session {
@@ -577,6 +624,7 @@ impl Session {
         };
         Ok(Self {
             reader,
+            controller: Default::default(),
             _guard: guard,
         })
     }
@@ -586,6 +634,7 @@ impl eframe::App for Startup {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         match &mut self.0 {
             Ok(session) => {
+                session.controller.begin(ui,&mut session.reader);
                 eframe::App::ui(&mut session.reader, ui, frame);
                 if std::mem::take(&mut session.reader.backup_requested) {
                     session.reader.preferences.notice = match session.backup() {
@@ -1251,6 +1300,76 @@ fn header_matches_highlighted_verse() {
 }
 
 #[test]
+fn word_context_cleared_on_unrelated_navigation_but_kept_for_word_target() {
+    let journal = env::temp_dir().join(format!("word-nav-{}-{}.state",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    let mut reader = Reader::load(journal.clone(), "ASV".into()).unwrap();
+    let genesis = Passage::new("Genesis", 1, 1, "ASV").unwrap();
+    reader.navigate(genesis.clone());
+    assert_eq!(reader.current, genesis);
+    reader.workspace.words.choose_english_at(&genesis, "God", 3);
+    assert!(reader.workspace.words.selected.is_some());
+    let ctx = egui::Context::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200., 800.));
+    reader.workspace.tab_word_for_test();
+    let render_text = |reader: &mut Reader| {
+        ctx.run_ui(egui::RawInput{screen_rect:Some(screen),..Default::default()},|ui| reader.render(ui)).drop_without_applying_deltas();
+        let out = ctx.run_ui(egui::RawInput{screen_rect:Some(screen),..Default::default()},|ui| reader.render(ui));
+        let text = out.shapes.iter().filter_map(|s| match &s.shape {egui::Shape::Text(t)=>Some(t.galley.text()),_=>None}).collect::<Vec<_>>().join("\n");
+        out.drop_without_applying_deltas();
+        text
+    };
+    let text = render_text(&mut reader);
+    assert!(text.contains("2385 source rows"),"Genesis God panel must show its H0430G rows before navigation");
+    let before=reader.workspace.words.selection_snapshot();
+    let next=Passage::new("Genesis",1,2,"ASV").unwrap();
+    let ordinal=step_index::index().unwrap().range(&next).next().unwrap();
+    // Force real remember failure with an owned disposable directory, not a missing catalog row.
+    let blocked=journal.with_extension("blocked-dir");std::fs::create_dir(&blocked).unwrap();
+    reader.journal=blocked.clone();
+    reader.navigate_from_words(words::WordJump{destination:next,ordinal,page:Some(1)});
+    assert!(reader.error.is_some());assert_eq!(reader.current,genesis);
+    assert_eq!(reader.workspace.words.selection_snapshot(),before,"failed Word target must leave selected row/key/page/English unchanged");
+    reader.journal=journal.clone();std::fs::remove_dir(blocked).unwrap();
+    // Explicit source row on the same passage commits selection and drops only old English anchor.
+    let same=before.0.unwrap();
+    reader.navigate_from_words(words::WordJump{destination:genesis.clone(),ordinal:same,page:Some(1)});
+    let after=reader.workspace.words.selection_snapshot();assert!(reader.error.is_none());assert_eq!(after.0,Some(same));assert_eq!(after.1,before.1);assert_eq!(after.2,before.2);assert_eq!(after.3,1);assert!(after.4.is_none());
+    reader.workspace.words.choose_english_at(&genesis,"God",3);render_text(&mut reader);
+    let missing = Passage::new("Acts", 8, 37, "ASV").unwrap();
+    assert!(reader.catalog.lookup(&missing).is_none());
+    reader.navigate(missing);
+    assert!(reader.error.is_some());
+    assert_eq!(reader.current, genesis);
+    assert!(reader.workspace.words.selected.is_some(),"failed navigation must retain the word anchor");
+    reader.navigate(genesis.clone());
+    assert!(reader.error.is_none());
+    assert!(reader.workspace.words.selected.is_some(),"same-passage navigation must retain word context");
+    reader.query = "John 1:1".into();
+    reader.lookup_reference();
+    assert_eq!(reader.current, Passage::new("John", 1, 1, "ASV").unwrap());
+    assert!(reader.workspace.words.selected.is_none());
+    let text = render_text(&mut reader);
+    assert!(!text.contains("source rows"),"unrelated John navigation must clear stale verse-context rows");
+    assert!(!text.contains("English word:"),"unrelated navigation must clear the old English anchor");
+    reader.query = "Genesis 1:1".into();
+    reader.lookup_reference();
+    assert_eq!(reader.current, genesis);
+    reader.workspace.words.choose_english_at(&genesis, "God", 3);
+    render_text(&mut reader);
+    let click = test_clicks(ctx.clone(), std::cell::Cell::new(true));
+    click(&mut reader, "Next hit");
+    assert_eq!(reader.current, Passage::new("Genesis", 1, 2, "ASV").unwrap());
+    assert!(reader.workspace.words.selected.is_some(),"Word-originated target must keep its source row");
+    reader.select(Reader::load(journal.clone(), "WEB".into()).unwrap()).unwrap();
+    assert_eq!(reader.current, Passage::new("Genesis", 1, 2, "WEB").unwrap());
+    assert!(reader.workspace.words.selected.is_none(),"edition change must reset verse context");
+    reader.workspace.tab_word_for_test();
+    let text = render_text(&mut reader);
+    assert!(!text.contains("source rows"));
+    std::fs::remove_file(journal).unwrap();
+}
+
+#[test]
 fn reading_size_and_compare_survive_restart() {
     let journal = env::temp_dir().join(format!(
         "persist-{}-{}.state",
@@ -1450,5 +1569,30 @@ fn compact_word_drawer_keeps_header_and_reading_in_separate_regions() {
         if w<1080. { assert!(reading.bottom() < study.top(),"compact drawer must be stacked: {reading:?} {study:?}"); }
         out.drop_without_applying_deltas();
     }
+}
+
+
+
+#[test]
+fn viewport_title_emits_only_when_passage_changes(){
+    fn titles(ctx:&egui::Context,p:&Passage)->Vec<String>{
+        let mut output=ctx.run_ui(egui::RawInput::default(),|ui|publish_reader_title(ui.ctx(),p));
+        output.textures_delta.clear();
+        output.viewport_output.get(&egui::ViewportId::ROOT).expect("root viewport").commands.iter().filter_map(|command|match command{
+            egui::ViewportCommand::Title(title)=>Some(title.clone()),
+            _=>None,
+        }).collect()
+    }
+    let ctx=egui::Context::default();
+    let first=Passage::new("Genesis",1,1,"ASV").unwrap();
+    let next=Passage::new("John",3,16,"ASV").unwrap();
+    let edition=Passage::new("John",3,16,"WEB").unwrap();
+    assert_eq!(titles(&ctx,&first),["BibleDesk Review - ASV Genesis 1:1"]);
+    assert!(titles(&ctx,&first).is_empty(),"identical passage requested another title/repaint");
+    assert_eq!(titles(&ctx,&next),["BibleDesk Review - ASV John 3:16"]);
+    assert!(titles(&ctx,&next).is_empty());
+    assert_eq!(titles(&ctx,&edition),["BibleDesk Review - WEB John 3:16"]);
+    assert!(titles(&ctx,&edition).is_empty());
+    assert_eq!(titles(&egui::Context::default(),&edition),["BibleDesk Review - WEB John 3:16"]);
 }
 

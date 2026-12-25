@@ -140,6 +140,19 @@ impl Preferences {
         Ok(())
     }
 }
+// Single accessible switch response; keyboard/touch and allowlisted controller A
+// edit the pending Options only, never persist until Apply.
+fn setting_switch(ui:&mut egui::Ui,value:&mut bool,label:&str){
+    let width=ui.available_width().min(350.).max(1.);let height=ui.spacing().interact_size.y.max(32.);
+    let (rect,mut response)=ui.allocate_exact_size(egui::vec2(width,height),egui::Sense::click());
+    if controller::clicked(ui,&response,true){*value=!*value;response.mark_changed();}
+    response.widget_info(||egui::WidgetInfo::selected(egui::Role::CheckBox,ui.is_enabled(),*value,label));
+    let visuals=ui.visuals();let rail=egui::Rect::from_center_size(egui::pos2(rect.right()-28.,rect.center().y),egui::vec2(42.,22.));
+    let fill=if *value{egui::Color32::from_rgb(35,113,91)}else{egui::Color32::from_rgb(107,115,122)};
+    ui.painter().rect_filled(rail,11.,fill);let knob=egui::pos2(if *value{rail.right()-11.}else{rail.left()+11.},rail.center().y);ui.painter().circle_filled(knob,8.,egui::Color32::WHITE);
+    ui.painter().text(egui::pos2(rect.left()+6.,rect.center().y),egui::Align2::LEFT_CENTER,label,egui::TextStyle::Button.resolve(ui.style()),visuals.text_color());
+    if response.has_focus(){ui.painter().rect_stroke(rect.shrink(1.),6.,egui::Stroke::new(2.,visuals.hyperlink_color),egui::StrokeKind::Inside);}
+}
 impl Reader {
     pub(super) fn settings_panel(&mut self, ui: &mut egui::Ui) -> bool {
         let prefs = &mut self.preferences;
@@ -156,6 +169,48 @@ impl Reader {
                 prefs.filter.clear();
             }
         });
+        ui.small("Personalize reading and study. Changes are previewed until Apply. Reset does not change your notes.");
+        ui.add(egui::TextEdit::singleline(&mut prefs.filter).hint_text("Search settings").desired_width(ui.available_width().min(420.)));
+        if !prefs.notice.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &prefs.notice);
+        }
+        let q = prefs.filter.trim().to_lowercase();
+        let matches = std::cell::Cell::new(0);
+        let show = |name: &str| {
+            let yes = name.contains(&q);
+            if yes {
+                matches.set(matches.get() + 1);
+            }
+            yes
+        };
+        egui::ScrollArea::vertical().id_salt("settings").show(ui,|ui|{
+            if show("appearance reading font size spacing theme night paper monospace"){
+                ui.heading("Appearance & reading");
+                setting_switch(ui,&mut d.night,"Night page");setting_switch(ui,&mut d.mono,"Monospace reading");
+                ui.horizontal_wrapped(|ui|{ui.label("Reading size");ui.add(egui::Slider::new(&mut d.size,16. ..=32.).integer());ui.label("Verse spacing");ui.add(egui::Slider::new(&mut d.space,2. ..=16.).integer());});
+                let ink=if d.night{egui::Color32::WHITE}else{egui::Color32::from_rgb(49,44,38)};
+                let paper=if d.night{egui::Color32::from_rgb(32,36,41)}else{egui::Color32::from_rgb(250,247,237)};
+                egui::Frame::new().fill(paper).inner_margin(8.).show(ui,|ui|{
+                    ui.set_width(ui.available_width());ui.label(RichText::new("Reading preview").size(12.).color(ink));
+                    ui.label(RichText::new(self.catalog.lookup(&self.current).unwrap().text.chars().take(90).collect::<String>()).size(d.size).family(d.reading(ui.ctx())).color(ink));
+                });ui.separator();
+            }
+            if show("editor note font script original hebrew greek size"){
+                ui.heading("Notes & study");
+                ui.horizontal_wrapped(|ui|{ui.label("Note size");ui.add(egui::Slider::new(&mut d.editor,12. ..=28.).integer());ui.label("Original word size");ui.add(egui::Slider::new(&mut d.script,14. ..=32.).integer());});
+                setting_switch(ui,&mut d.editor_mono,"Monospace notes");ui.horizontal_wrapped(|ui|{ui.label(RichText::new("Editor preview").font(d.note_font()));ui.label(RichText::new("Script preview").size(d.script));});
+            }
+            if show("annotation highlight color gold mint sky rose"){
+                ui.horizontal_wrapped(|ui|{ui.label("New highlights");for (i,c) in COLORS.iter().enumerate(){ui.selectable_value(&mut d.color,i,*c);}});ui.separator();
+            }
+            if show("translation default startup edition asv web last used"){
+                ui.heading("Startup & navigation");ui.horizontal_wrapped(|ui|{ui.label("At startup");for name in ["Last used","ASV","WEB"]{ui.selectable_value(&mut d.edition,name.into(),name);}});
+            }
+            if show("inspector verse context automatic"){setting_switch(ui,&mut d.inspect,"Open inspector on verse click");}
+            if show("privacy history search recent"){
+                ui.separator();ui.heading("Privacy & local data");setting_switch(ui,&mut d.history,"Recent searches");ui.small("Keep eight recent Bible searches in memory this session. Disabling clears the list on Apply; queries are never saved to disk.");
+            }
+            if show("backup local data restore recover verification privacy"){
         ui.collapsing("Local backup", |ui| {
             ui.label("Copies saved study data, including private notes, prayer entries and registered paths, unencrypted beside this profile. Save edits first. Imported texts are excluded.");
             if ui.button("Create verified backup").clicked() {
@@ -183,69 +238,9 @@ impl Reader {
                 };
             }
         });
-        ui.small("Reset changes this preview only. Apply saves preferences without changing notes or highlights.");
-        ui.add(egui::TextEdit::singleline(&mut prefs.filter).hint_text("Search settings"));
-        if !prefs.notice.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &prefs.notice);
-        }
-        let q = prefs.filter.trim().to_lowercase();
-        let matches = std::cell::Cell::new(0);
-        let show = |name: &str| {
-            let yes = name.contains(&q);
-            if yes {
-                matches.set(matches.get() + 1);
-            }
-            yes
-        };
-        egui::ScrollArea::vertical().id_salt("settings").show(ui,|ui|{
-            let ink=if d.night{egui::Color32::WHITE}else{egui::Color32::from_rgb(49,44,38)};
-            let paper=if d.night{egui::Color32::from_rgb(32,36,41)}else{egui::Color32::from_rgb(250,247,237)};
-            egui::Frame::new().fill(paper).inner_margin(8.).show(ui,|ui|{
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new("Reading preview").size(d.size).family(d.reading(ui.ctx())).color(ink));
-                ui.add_space(d.space);
-                ui.label(RichText::new(self.catalog.lookup(&self.current).unwrap().text.chars().take(90).collect::<String>()).size(d.size).family(d.reading(ui.ctx())).color(ink));
-            });
-            if show("reading font size spacing theme night paper monospace"){
-                ui.horizontal_wrapped(|ui|{
-                    ui.label("Reading size");
-                    ui.add(egui::Slider::new(&mut d.size,16. ..=32.).integer());
-                    ui.label("Verse spacing");
-                    ui.add(egui::Slider::new(&mut d.space,2. ..=16.).integer());
-                });
-                ui.horizontal_wrapped(|ui|{ui.checkbox(&mut d.night,"Night page");ui.checkbox(&mut d.mono,"Monospace reading");});
-            }
-            if show("editor note font script original hebrew greek size"){
-                ui.horizontal_wrapped(|ui|{
-                    ui.label("Note size");
-                    ui.add(egui::Slider::new(&mut d.editor,12. ..=28.).integer());
-                    ui.checkbox(&mut d.editor_mono,"Monospace notes");
-                    ui.label("Original word size");
-                    ui.add(egui::Slider::new(&mut d.script,14. ..=32.).integer());
-                });
-                ui.horizontal_wrapped(|ui|{
-                    ui.label(RichText::new("Editor preview").font(d.note_font()));
-                    ui.label(RichText::new("Script preview").size(d.script));
-                });
-            }
-            if show("translation default startup edition asv web last used"){
-                ui.horizontal_wrapped(|ui|{
-                    ui.label("At startup");
-                    for name in ["Last used","ASV","WEB"]{ui.selectable_value(&mut d.edition,name.into(),name);}
-                });
-            }
-            if show("inspector verse context automatic"){ui.checkbox(&mut d.inspect,"Open inspector on verse click");}
-            if show("privacy history search recent"){
-                ui.checkbox(&mut d.history,"Keep eight recent Bible searches in memory this session");
-                ui.small("Search queries are never saved to disk. Disabling this clears the recent list on Apply.");
-            }
-            if show("annotation highlight color gold mint sky rose"){
-                ui.horizontal_wrapped(|ui|{
-                    ui.label("New highlights");
-                    for (i,c) in COLORS.iter().enumerate(){ui.selectable_value(&mut d.color,i,*c);}
-                });
             }
             if matches.get()==0{ui.label("No matching settings.");}
+            controller::scroll_page(ui);
         });
         if apply {
             match prefs.save(&self.journal, d.clone()) {
@@ -261,4 +256,13 @@ impl Reader {
         }
         true
     }
+}
+
+#[test]
+fn preference_switch_changes_draft_and_cancel_preserves_active(){
+    let dir=env::temp_dir().join(format!("bd-settings-switch-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));std::fs::create_dir(&dir).unwrap();let journal=dir.join("fixture.state");
+    let ctx=egui::Context::default();let click=test_clicks(ctx.clone(),std::cell::Cell::new(true));let mut reader=Reader::open(journal.clone()).unwrap();reader.preferences.begin();
+    click(&mut reader,"Night page");assert!(reader.preferences.draft.as_ref().unwrap().night);assert!(!reader.preferences.active.night);assert!(!journal.with_extension("state.preferences.json").exists());
+    click(&mut reader,"Cancel");assert!(reader.preferences.draft.is_none());assert!(!reader.preferences.active.night);assert!(!journal.with_extension("state.preferences.json").exists());
+    reader.preferences.begin();click(&mut reader,"Night page");click(&mut reader,"Apply settings");assert!(reader.preferences.active.night);assert!(Options::read(&journal).unwrap().night);
 }

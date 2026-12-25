@@ -2,7 +2,10 @@ use super::*;
 use bibledesk_native_reader::reading_plan::{DAYS, ReadingPlanRepository, reflection};
 impl Reader {
     pub(super) fn plan_panel(&mut self, ui: &mut egui::Ui) -> Option<Passage> {
-        ui.heading("Gospel of John");
+        if self.guided_panel(ui){return None;}
+        let mut practice=false;
+        ui.horizontal_wrapped(|ui|{ui.heading("Gospel of John");practice=ui.button("Practice").on_hover_text("Optional guided practice").clicked();});
+        if practice{self.workspace.open_learning();ui.ctx().request_repaint();return None;}
         ui.label("Read one chapter a day at your own pace. ASV and WEB share progress.");
         let ed = self.current.edition.as_str();
         if !matches!(ed, "ASV" | "WEB") {

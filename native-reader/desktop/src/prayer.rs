@@ -18,6 +18,8 @@ pub(super) struct Atlas {
     pub(super) visible: bool,
     blocked: bool,
     repository: Option<PrayerRepository>,
+    demo:Option<PrayerRepository>,
+    demo_original_notice:String,
     jump: Option<Passage>,
 
     map_visible: bool,
@@ -51,11 +53,11 @@ impl Atlas {
             && (!self.entry.trim().is_empty()
                 || self.editing.and_then(|i| self.requests().get(i)) != self.draft.as_ref())
     }
-    fn requests(&self) -> &[Request] {
-        self.repository
-            .as_ref()
-            .map_or(&[], PrayerRepository::requests)
-    }
+    fn active_repository(&self)->Option<&PrayerRepository>{self.demo.as_ref().or(self.repository.as_ref())}
+    fn requests(&self) -> &[Request] {self.active_repository().map_or(&[],PrayerRepository::requests)}
+    fn reset_demo_view(&mut self){self.draft=None;self.editing=None;self.entry.clear();self.answered=None;self.filter=None;self.query.clear();self.map_filter=prayer_map::Filter::All;self.jump=None;}
+    fn open_demo(&mut self){if self.demo.is_none()&&self.draft.is_none(){self.demo_original_notice=std::mem::take(&mut self.notice);self.demo=Some(PrayerRepository::fictional_demo());self.reset_demo_view();}}
+    fn close_demo(&mut self){if self.demo.take().is_some(){self.reset_demo_view();self.notice=std::mem::take(&mut self.demo_original_notice);}}
     fn save(&mut self) -> io::Result<()> {
         let item = self
             .draft
@@ -65,10 +67,9 @@ impl Atlas {
             .duration_since(UNIX_EPOCH)
             .map_err(io::Error::other)?
             .as_secs();
-        self.repository
-            .as_mut()
-            .ok_or_else(|| io::Error::other("Prayer Atlas unavailable. Reopen."))?
-            .save(self.editing, item, &self.entry, now)?;
+        // A fictional edit never falls through to the private repository.
+        let repository=if self.demo.is_some(){self.demo.as_mut()}else{self.repository.as_mut()};
+        repository.ok_or_else(||io::Error::other("Prayer Atlas unavailable. Reopen."))?.save(self.editing,item,&self.entry,now)?;
         self.draft = None;
         self.entry.clear();
         self.editing = None;
@@ -79,7 +80,7 @@ impl Atlas {
         Ok(())
     }
     fn results(&self) -> Vec<usize> {
-        self.repository.as_ref().map_or_else(Vec::new, |repo| {
+        self.active_repository().map_or_else(Vec::new, |repo| {
             repo.results(self.filter, self.answered, &self.query)
                 .into_iter()
                 .filter(|&i| self.map_filter.matches(&repo.requests()[i].region))
@@ -186,15 +187,13 @@ impl Atlas {
                 *self = Self::default();
                 return;
             }
-            if !self.blocked && ui.button("New request").clicked() {
+            if (!self.blocked||self.demo.is_some()) && ui.button("New request").clicked() {
                 self.draft = Some(Request::default());
                 self.editing = None;
                 self.notice.clear();
             }
         });
-        if self.blocked {
-            return;
-        }
+        if self.blocked&&self.demo.is_none() {return;}
         ui.horizontal_wrapped(|ui| { ui.label("Find a prayer request"); ui.add(
             egui::TextEdit::singleline(&mut self.query)
                 .hint_text("Search requests, regions, journal or verse")
@@ -230,6 +229,7 @@ impl Atlas {
                         self.map_panel(ui);
                     });
                     self.request_list(ui, false);
+                    controller::scroll_page(ui);
                 });
         }
     }
@@ -271,7 +271,7 @@ impl Atlas {
                 }
         };
         if own_scroll {
-            egui::ScrollArea::vertical().id_salt("private-list").show(ui, rows);
+            egui::ScrollArea::vertical().id_salt("private-list").show(ui,|ui|{rows(ui);controller::scroll_page(ui);});
         } else {
             rows(ui);
         }
@@ -283,8 +283,15 @@ impl Atlas {
         if !self.visible {
             return false;
         }
-        ui.horizontal_wrapped(|ui|{ui.label(RichText::new("Prayer Atlas").size(28.).strong());ui.label(RichText::new("PRIVATE JOURNAL").size(12.).strong().color(ui.visuals().hyperlink_color));});
-        ui.collapsing("About this private journal",|ui|{ui.label("Local file, unencrypted. No sharing. Grouped by region with offline country map.");});
+        ui.horizontal_wrapped(|ui|{ui.label(RichText::new("Prayer Atlas").size(28.).strong());ui.label(RichText::new(if self.demo.is_some(){"FICTIONAL DEMO"}else{"PRIVATE JOURNAL"}).size(12.).strong().color(ui.visuals().hyperlink_color));});
+        if self.demo.is_some(){
+            ui.label("Fictional samples only. Explore filters, map, requests and history. Changes stay in memory and never enter your private journal.");
+            if ui.button("Exit fictional demo (discard sample edits)").clicked(){self.close_demo();return true;}
+        }else{
+            ui.collapsing("About this private journal",|ui|{ui.label("Local file, unencrypted. No sharing. Grouped by region with offline country map.");});
+            // Do not render sample rows under the private-journal header on the entry frame.
+            if self.draft.is_none()&&ui.button("Explore fictional sample requests").clicked(){self.open_demo();ui.ctx().request_repaint();return true;}
+        }
         ui.separator();
         if !self.notice.is_empty() {
             ui.label(&self.notice);
@@ -319,8 +326,9 @@ impl Atlas {
             return true;
         }
         if save {
+            let fictional=self.demo.is_some();
             self.notice = match self.save() {
-                Ok(()) => "Request and history saved locally.".into(),
+                Ok(()) => (if fictional{"Sample request and history saved in memory only."}else{"Request and history saved locally."}).into(),
                 Err(e) => e.to_string(),
             };
             return true;
@@ -368,10 +376,11 @@ impl Atlas {
                 if let Some(reference) = &r.citation {
                     ui.label(format!("Linked verse | {reference}"));
                     let target=linked_passage(reference).filter(|p|p.edition==selected.edition && catalog.lookup(p).is_some());
-                    if ui.add_enabled(!dirty && target.is_some(),Button::new("Open linked verse")).clicked(){
+                    if ui.add_enabled(self.demo.is_none()&&!dirty && target.is_some(),Button::new("Open linked verse")).clicked(){
                         self.jump=target.clone();
                     }
-                    if dirty {ui.small("Save or discard edits before opening the verse.");}
+                    if self.demo.is_some(){ui.small("Fictional demo does not navigate your private reader.");}
+                    else if dirty {ui.small("Save or discard edits before opening the verse.");}
                     else if target.is_none(){ui.small("Linked verse unavailable in this edition. Switch to its original edition.");}
                     if ui.small_button("Unlink verse").clicked() {
                         r.citation = None;
@@ -393,6 +402,7 @@ impl Atlas {
                         ui.label(&h.entry);
                     }
                 }
+                controller::scroll_page(ui);
             });
         true
     }
@@ -538,4 +548,15 @@ fn prayer_atlas_stacked_list_reachable_after_scroll() {
         if visible { break; }
     }
     assert!(visible, "Stacked prayer request list must be reachable by scrolling");
+}
+
+#[test]
+fn fictional_atlas_edits_and_filters_never_touch_private_requests(){
+    let dir=env::temp_dir().join(format!("bd-demo-atlas-{}-{}",std::process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));std::fs::create_dir(&dir).unwrap();let journal=dir.join("fixture.state");
+    let mut real=PrayerRepository::open(&journal).unwrap();let private=Request{name:"Fictional isolation control".into(),category:0,..Default::default()};real.save(None,private,"Control",0).unwrap();
+    let path=bibledesk_native_reader::prayer_store::prayer_path(&journal);let before=std::fs::read(&path).unwrap();let mut atlas=Atlas::default();atlas.open(&journal);assert_eq!(atlas.requests().len(),1);
+    atlas.open_demo();assert_eq!(atlas.requests().len(),4);assert!(atlas.requests().iter().all(|r|r.name.starts_with("Sample")));atlas.answered=Some(true);assert_eq!(atlas.results().len(),1);
+    atlas.editing=Some(0);atlas.draft=Some(atlas.requests()[0].clone());atlas.draft.as_mut().unwrap().answered=true;atlas.entry="Fictional edit".into();atlas.save().unwrap();assert_eq!(atlas.requests()[0].history.len(),2);
+    atlas.draft=Some(Request{name:"Sample new".into(),category:2,..Default::default()});atlas.save().unwrap();assert_eq!(atlas.requests().len(),5);
+    assert_eq!(std::fs::read(&path).unwrap(),before);atlas.close_demo();assert_eq!(atlas.requests().len(),1);assert_eq!(atlas.requests()[0].name,"Fictional isolation control");assert_eq!(std::fs::read(&path).unwrap(),before);
 }

@@ -147,6 +147,7 @@ impl Editor {
                 if !found {
                     ui.weak("No matching documents.");
                 }
+                controller::scroll_page(ui);
             });
             return;
         }
@@ -286,6 +287,7 @@ impl Editor {
                         .desired_width(ui.available_width())
                         .desired_rows(14),
                 );
+                controller::scroll_page(ui);
             });
     }
 }
