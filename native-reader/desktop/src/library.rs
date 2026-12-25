@@ -395,19 +395,21 @@ impl Reader {
                 ("WEB", "World English Bible", "Modern English · Public-domain translation"),
             ];
             let mut card=|ui:&mut egui::Ui,(id,title,detail):(&str,&str,&str)|{
+                let available = bundled::available(id);
                 surface_card(ui).show(ui, |ui| {
                     ui.set_min_width((ui.available_width()-32.).max(0.));
                     ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(id).size(18.).color(gold).strong());
                         ui.label(egui::RichText::new(title).size(16.).strong());
-                        ui.label(egui::RichText::new(if self.current.edition == id { "READING" } else { "INSTALLED" }).size(11.).color(gold).strong());
+                        ui.label(egui::RichText::new(if !available { "UNAVAILABLE" } else if self.current.edition == id { "READING" } else { "INSTALLED" }).size(11.).color(gold).strong());
                     });
                     ui.label(detail);
                     match bundled::provenance(id) {
+                        Ok(_) if !available => { ui.weak("Reviewed edition not installed in this build. No substitute is provided."); }
                         Ok(p) => { ui.weak(format!("{} readable verses • Offline • Bundled source", p.verses)); }
                         Err(_) => { ui.colored_label(ui.visuals().error_fg_color, "Source metadata unavailable"); }
                     }
-                    if ui.add_enabled(self.current.edition != id, egui::Button::new(format!("Read {id}"))).clicked() {
+                    if ui.add_enabled(available && self.current.edition != id, egui::Button::new(format!("Read {id}"))).clicked() {
                         action = Some((id.to_owned(), id.to_owned(), false, false));
                     }
                 });

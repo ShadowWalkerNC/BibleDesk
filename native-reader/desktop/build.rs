@@ -18,6 +18,24 @@ fn exact_digest(path: &Path, expected: &str) -> io::Result<bool> {
     Ok(format!("{:x}", hasher.finalize()) == expected)
 }
 fn main() {
+    // Translation admission follows the same fail-closed rule as scholarly packs.
+    // A source-only checkout must compile without the two rights-held local files.
+    let translation_manifest = "../translation-manifest.json";
+    println!("cargo:rerun-if-changed={translation_manifest}");
+    let translation_ok = exact_digest(Path::new(translation_manifest),
+        "81c6b9aabffcf299686e0e642f10a42192c97dd3616b2d45dae9fa5c764bc4d1").unwrap_or(false);
+    for (cfg, path, hash) in [
+        ("translation_asv", "../../src/data/bibles/asv.json", "203d5e9a4c31d20493b0facec055765267788904fd8b244024fbc525195b2e00"),
+        ("translation_web", "../../src/data/bibles/web.json", "d186f1affd7779d7fb129e0f57f6b5fe3f83fb1eead98f5c27c619d13bfa520e"),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({cfg})");
+        println!("cargo:rerun-if-changed={path}");
+        if translation_ok && exact_digest(Path::new(path), hash).unwrap_or(false) {
+            println!("cargo:rustc-cfg={cfg}");
+        } else {
+            println!("cargo:warning=Reviewed translation unavailable ({cfg}); source-only build continues without it.");
+        }
+    }
     for (cfg,pack,hash,manifest,manifest_hash) in [
       ("tipnr_source","tipnr-person-place.tsv","558d744b56274cdab5f6f003e9bbce2aca3bf3e763ac40a081b2e04711eaabfa","../TIPNR-2021-MANIFEST.json","ed3e42e596454aa74cd1c9c3e4b70dc633f83e50154505a130dcb8ed37013f44"),
       ("easton_source","easton-explicit-entries.jsonl.gz","82e3f39340df84e0c61ba90701bd4728c5c208ae51d7565baf7b15662e40d488","../EASTON-1897-MANIFEST.json","a2289e02ca72f5d18450954a0f775e17f4ffdf6ca9e27a7d7d927270e2cba3f9")
@@ -47,8 +65,8 @@ fn main() {
         println!("cargo:rustc-cfg=step_pack");
         let lexicon_verified = exact_digest(Path::new("lexicon.index"), "5e947542b3b407b0b81618f109b1e7d48186cc6a88002181d677c94ead207aca").unwrap_or(false);
         if lexicon_verified { println!("cargo:rustc-cfg=step_lexicon"); }
-        else { println!("cargo:warning=STEP lexicon unavailable or failed validation. Run python lexicon_index.py"); }
+        else { println!("cargo:warning=STEP lexicon unavailable or failed validation. Exact authorized local source required"); }
     } else {
-        println!("cargo:warning=STEP pack unavailable or failed validation. Run python step_import.py --fetch");
+        println!("cargo:warning=STEP pack unavailable or failed validation. Exact authorized local source required");
     }
 }

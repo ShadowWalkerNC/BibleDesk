@@ -40,7 +40,13 @@ fn catalog(id: &str) -> Result<Catalog> {
     if !matches!(id, "ASV" | "WEB") {
         return Err(("unknown_edition", "Choose ASV or WEB."));
     }
-    bundled::edition(id).map_err(|_| ("catalog_unavailable", "Bundled edition integrity verification failed."))
+    bundled::edition(id).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ("catalog_unavailable", "Reviewed local edition is not installed in this build.")
+        } else {
+            ("catalog_unavailable", "Bundled edition integrity verification failed.")
+        }
+    })
 }
 fn passage(p: &Passage) -> Value {
     json!({"edition":p.edition,"book":p.book,"chapter":p.chapter,"verse":p.verse})
@@ -79,9 +85,12 @@ fn query(args: &[String]) -> Result<Value> {
             let mut result = Vec::new();
             for id in ["ASV", "WEB"] {
                 let m = bundled::provenance(id).map_err(|_| ("manifest_unavailable", "Edition manifest unavailable."))?;
-                result.push(json!({"id":id,"title":m.title,"expected_verses":m.verses,"sha256":m.sha256,
+                let mut metadata = json!({"id":id,"title":m.title,"expected_verses":m.verses,"sha256":m.sha256,
                     "source_url":m.source_url,"source_revision":m.source_revision,
-                    "license_context":m.license_context,"redistribution_status":m.redistribution_status}));
+                    "license_context":m.license_context,"redistribution_status":m.redistribution_status});
+                // Preserve exact existing packed v1 output. Missing editions are explicit.
+                if !bundled::available(id) { metadata["available"] = json!(false); }
+                result.push(metadata);
             }
             Ok(json!({"editions":result}))
         }
