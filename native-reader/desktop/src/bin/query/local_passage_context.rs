@@ -3,6 +3,7 @@
 use super::{bundled,catalog,passage,resolved,public_knowledge as graph,step_index,Result};
 use graph::{Audience,Availability,Category,Edge,Mapping,Node,RecordKind,Relation,SourceVersion,TargetAvailability};
 use serde_json::{json,Value};
+#[path = "matthew_henry.rs"] mod matthew_henry;
 
 pub(super) const COMMAND:&str="local-passage-context";
 pub(super) const SCHEMA:&str="bibledesk.local-passage-context.v1";
@@ -79,11 +80,12 @@ pub(super) fn query(args:&[String])->Result<Value>{
   groups.push(json!({"category":category_name(collection),"availability":availability(status),
    "source":page.source_version.map(source),"total_records":page.total_edges,"truncated":page.truncated,"records":records}));
  }
+ groups.push(matthew_henry::collection(&p));
  let data=json!({"mode":"local_read_only","host_disclosure":DISCLOSURE,"public_export_approved":false,"profile_access":false,"network_access":false,
   "reference":passage(&p),"reading_text_included":false,"edition_source":{"sha256":provenance.sha256,"source_url":provenance.source_url,
    "source_revision":provenance.source_revision,"license_context":provenance.license_context,"redistribution_status":provenance.redistribution_status},
   "limits":{"max_verse_count":1,"records_per_collection":LIMIT,"identifier_limit_per_row":IDENTIFIER_LIMIT,"graph_depth":1},
-  "collections":groups,"not_admitted":["history","archaeology","science","commentary"],
+  "collections":groups,"not_admitted":["history","archaeology","science"],
   "evidence_boundary":"Literal source citations only; no inferred theological claim, word alignment, equivalent versification or historical proof. No source excerpt or pack export."});
  if serde_json::to_vec(&data).map_err(|_|("source_unavailable","Could not serialize context."))?.len()>OUTPUT_MAX{return Err(("source_unavailable","Context exceeded its output bound."));}
  Ok(data)
@@ -107,7 +109,7 @@ mod tests{
   let v=run(&[COMMAND,"ASV","Exodus 4:14"]).unwrap();
   assert_eq!(v["reference"]["verse"],14);assert_eq!(v["public_export_approved"],false);
   assert_eq!(v["profile_access"],false);assert_eq!(v["network_access"],false);
-  let groups=v["collections"].as_array().unwrap();assert_eq!(groups.len(),5);
+  let groups=v["collections"].as_array().unwrap();assert_eq!(groups.len(),6);
   for g in groups{assert!(g["records"].as_array().unwrap().len()<=LIMIT);}
   let step=&groups[0];assert_eq!(step["source"]["derived_sha256"],graph::STEP_PACK_SHA256);
   assert!(step["records"].as_array().unwrap().iter().any(|r|r["record"]["type"]=="step_row"&&r["source_locator"].is_string()&&r["record"]["literal_identifiers"].is_array()));

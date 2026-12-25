@@ -81,6 +81,7 @@ jobs:
             /native-reader/desktop/src/bin/bibledesk-web.rs
             /native-reader/desktop/src/bin/query/local_daily_verse.rs
             /native-reader/desktop/src/bin/query/local_passage_context.rs
+            /native-reader/desktop/src/bin/query/matthew_henry.rs
             /native-reader/desktop/src/bin/query/mcp_stdio.rs
             /native-reader/desktop/src/bundled.rs
             /native-reader/desktop/src/church_client.rs
@@ -156,7 +157,7 @@ jobs:
           $spec = git rev-parse --git-path info/sparse-checkout
           if ($LASTEXITCODE -ne 0) { throw 'Sparse specification unavailable' }
           $rules = @(Get-Content -LiteralPath $spec | Where-Object { $_.Trim() })
-          if ($rules.Count -ne 81) { throw 'Review explicit source allowlist count before editing' }
+          if ($rules.Count -ne 82) { throw 'Review explicit source allowlist count before editing' }
           $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           $allowed = foreach ($rule in $rules) {
             if ($rule -eq '/.github/workflows/contributor-no-pack.yml') { continue }
@@ -170,7 +171,7 @@ jobs:
             if (-not $seen.Add($path)) { throw 'Duplicate source path' }
             $path
           }
-          if ($allowed.Count -ne 80) { throw 'Incomplete source staging allowlist' }
+          if ($allowed.Count -ne 81) { throw 'Incomplete source staging allowlist' }
           $held = @(
             'src/data/bibles/asv.json',
             'src/data/bibles/web.json',
@@ -179,7 +180,9 @@ jobs:
             'native-reader/desktop/lexicon.index',
             'native-reader/desktop/xref-ordinal.tsv',
             'native-reader/desktop/tipnr-person-place.tsv',
-            'native-reader/desktop/easton-explicit-entries.jsonl.gz'
+            'native-reader/desktop/easton-explicit-entries.jsonl.gz',
+            'native-reader/desktop/mhc-verse-anchors.tsv',
+            'native-reader/MHC-LOCATOR-MANIFEST.json'
           )
           foreach ($path in $held) {
             if ($allowed -contains $path -or (Test-Path -LiteralPath (Join-Path $root $path))) {
@@ -222,7 +225,7 @@ jobs:
             }
           }
           "BIBLEDESK_CI_STAGE=$stage" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "Source-only stage verified: $($allowed.Count) tracked files; all eight held inputs absent."
+          Write-Host "Source-only stage verified: $($allowed.Count) tracked files; all ten held inputs absent."
 
       - name: Locked dependencies and all-bin compile check
         shell: pwsh
