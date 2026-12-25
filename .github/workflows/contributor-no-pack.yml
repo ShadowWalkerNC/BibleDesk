@@ -1,0 +1,290 @@
+name: Contributor no-pack checks
+
+on:
+  pull_request:
+    paths:
+      - 'native-reader/**/*.rs'
+      - 'native-reader/**/Cargo.toml'
+      - 'native-reader/**/Cargo.lock'
+      - 'native-reader/*manifest.json'
+      - 'native-reader/*MANIFEST.json'
+      - 'native-reader/desktop/src/fold.json'
+      - 'native-reader/desktop/src/atlas-countries.tsv'
+      - 'native-reader/desktop/src/atlas-outlines.txt'
+      - 'native-reader/tests/*.tsv'
+      - '.github/workflows/contributor-no-pack.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native-reader/**/*.rs'
+      - 'native-reader/**/Cargo.toml'
+      - 'native-reader/**/Cargo.lock'
+      - 'native-reader/*manifest.json'
+      - 'native-reader/*MANIFEST.json'
+      - 'native-reader/desktop/src/fold.json'
+      - 'native-reader/desktop/src/atlas-countries.tsv'
+      - 'native-reader/desktop/src/atlas-outlines.txt'
+      - 'native-reader/tests/*.tsv'
+      - '.github/workflows/contributor-no-pack.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: no-pack-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  no-pack-windows:
+    # Standard GitHub-hosted public-repository runner only.
+    if: github.repository == 'ShadowWalkerNC/BibleDesk' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Require Git with sparse checkout support
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = git --version
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch '(\d+\.\d+\.\d+)') { throw 'Git unavailable' }
+          if ([version]$Matches[1] -lt [version]'2.25.0') { throw 'Git sparse checkout support required' }
+
+      # Immutable official actions/checkout v7.0.1. Its sparse-checkout mode
+      # uses blob:none fetch; do not set filter (which overrides sparsity).
+      - name: Checkout only explicitly allowed source files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /native-reader/Cargo.lock
+            /native-reader/Cargo.toml
+            /native-reader/EASTON-1897-MANIFEST.json
+            /native-reader/OPENBIBLE-XREF-MANIFEST.json
+            /native-reader/STEP-manifest.json
+            /native-reader/TIPNR-2021-MANIFEST.json
+            /native-reader/desktop/Cargo.lock
+            /native-reader/desktop/Cargo.toml
+            /native-reader/desktop/build.rs
+            /native-reader/desktop/src/atlas-countries.tsv
+            /native-reader/desktop/src/atlas-outlines.txt
+            /native-reader/desktop/src/backup.rs
+            /native-reader/desktop/src/bin/bibledesk-query.rs
+            /native-reader/desktop/src/bin/bibledesk-review-launcher.rs
+            /native-reader/desktop/src/bin/bibledesk-web.rs
+            /native-reader/desktop/src/bin/query/local_daily_verse.rs
+            /native-reader/desktop/src/bin/query/local_passage_context.rs
+            /native-reader/desktop/src/bin/query/mcp_stdio.rs
+            /native-reader/desktop/src/bundled.rs
+            /native-reader/desktop/src/church_client.rs
+            /native-reader/desktop/src/church_client/body_links.rs
+            /native-reader/desktop/src/church_client/community.rs
+            /native-reader/desktop/src/church_client/presentation.rs
+            /native-reader/desktop/src/church_client/schedule.rs
+            /native-reader/desktop/src/church_client/transport.rs
+            /native-reader/desktop/src/controller.rs
+            /native-reader/desktop/src/controller_wake.rs
+            /native-reader/desktop/src/documents.rs
+            /native-reader/desktop/src/fold.json
+            /native-reader/desktop/src/graph_ui.rs
+            /native-reader/desktop/src/graph_ui/named.rs
+            /native-reader/desktop/src/guided_learning.rs
+            /native-reader/desktop/src/input_policy.rs
+            /native-reader/desktop/src/library.rs
+            /native-reader/desktop/src/library/provenance.rs
+            /native-reader/desktop/src/main.rs
+            /native-reader/desktop/src/modules.rs
+            /native-reader/desktop/src/named_sources.rs
+            /native-reader/desktop/src/openbible_xref.rs
+            /native-reader/desktop/src/prayer.rs
+            /native-reader/desktop/src/prayer_map.rs
+            /native-reader/desktop/src/preferences.rs
+            /native-reader/desktop/src/public_knowledge.rs
+            /native-reader/desktop/src/references.rs
+            /native-reader/desktop/src/session_test.rs
+            /native-reader/desktop/src/step_index.rs
+            /native-reader/desktop/src/study.rs
+            /native-reader/desktop/src/study/annotations.rs
+            /native-reader/desktop/src/study/margin.rs
+            /native-reader/desktop/src/words.rs
+            /native-reader/desktop/src/words/linked.rs
+            /native-reader/desktop/src/words/resources.rs
+            /native-reader/desktop/src/workspace.rs
+            /native-reader/desktop/src/workspace/context.rs
+            /native-reader/desktop/src/workspace/evidence.rs
+            /native-reader/desktop/src/workspace/learning.rs
+            /native-reader/desktop/src/workspace/plan.rs
+            /native-reader/desktop/tests/review_launcher_fixture.rs
+            /native-reader/src/catalog.rs
+            /native-reader/src/cross_references.rs
+            /native-reader/src/document_store.rs
+            /native-reader/src/documents.rs
+            /native-reader/src/evidence.rs
+            /native-reader/src/lib.rs
+            /native-reader/src/local_json.rs
+            /native-reader/src/main.rs
+            /native-reader/src/prayer_store.rs
+            /native-reader/src/profile_lock.rs
+            /native-reader/src/reading_plan.rs
+            /native-reader/src/reference.rs
+            /native-reader/src/search.rs
+            /native-reader/src/study.rs
+            /native-reader/src/study_context.rs
+            /native-reader/tests/cli.rs
+            /native-reader/tests/commentary.tsv
+            /native-reader/tests/glossary.tsv
+            /native-reader/tests/links.tsv
+            /native-reader/tests/studio.tsv
+            /native-reader/tests/workshop.tsv
+            /native-reader/translation-manifest.json
+            /.github/workflows/contributor-no-pack.yml
+
+      - name: Stage verified source only and assert all held inputs are absent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $filter = git config --get remote.origin.partialclonefilter
+          if ($LASTEXITCODE -ne 0 -or $filter -ne 'blob:none') { throw 'Partial blobless checkout required; refusing build' }
+          $spec = git rev-parse --git-path info/sparse-checkout
+          if ($LASTEXITCODE -ne 0) { throw 'Sparse specification unavailable' }
+          $rules = @(Get-Content -LiteralPath $spec | Where-Object { $_.Trim() })
+          if ($rules.Count -ne 81) { throw 'Review explicit source allowlist count before editing' }
+          $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+          $allowed = foreach ($rule in $rules) {
+            if ($rule -eq '/.github/workflows/contributor-no-pack.yml') { continue }
+            if ($rule -notmatch '^/native-reader/[A-Za-z0-9_.\-/]+$' -or $rule -match '(^|/)\.\.(/|$)') {
+              throw 'Nonliteral source path rejected'
+            }
+            $path = $rule.Substring(1)
+            if ($path -notmatch '\.rs$|/Cargo\.(lock|toml)$|/(STEP-manifest|translation-manifest|EASTON-1897-MANIFEST|TIPNR-2021-MANIFEST|OPENBIBLE-XREF-MANIFEST|fold)\.json$|/atlas-(countries\.tsv|outlines\.txt)$|^native-reader/tests/[^/]+\.tsv$') {
+              throw 'Unapproved source class'
+            }
+            if (-not $seen.Add($path)) { throw 'Duplicate source path' }
+            $path
+          }
+          if ($allowed.Count -ne 80) { throw 'Incomplete source staging allowlist' }
+          $held = @(
+            'src/data/bibles/asv.json',
+            'src/data/bibles/web.json',
+            'native-reader/desktop/src/step.json',
+            'native-reader/desktop/step.pack',
+            'native-reader/desktop/lexicon.index',
+            'native-reader/desktop/xref-ordinal.tsv',
+            'native-reader/desktop/tipnr-person-place.tsv',
+            'native-reader/desktop/easton-explicit-entries.jsonl.gz'
+          )
+          foreach ($path in $held) {
+            if ($allowed -contains $path -or (Test-Path -LiteralPath (Join-Path $root $path))) {
+              throw 'Held corpus/sample materialized or allowlisted; refusing build'
+            }
+          }
+          # No content reads from any path outside the literal allowlist.
+          $stage = Join-Path $env:RUNNER_TEMP ('bibledesk-no-pack-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          foreach ($path in $allowed) {
+            $src = Join-Path $root $path
+            $item = Get-Item -LiteralPath $src
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+              throw 'Nonregular source file rejected'
+            }
+            $expected = git rev-parse "HEAD:$path"
+            if ($LASTEXITCODE -ne 0) { throw 'Untracked source path' }
+            $actual = git hash-object --no-filters -- $path
+            if ($LASTEXITCODE -ne 0 -or $expected -ne $actual) {
+              throw 'Source bytes differ from Git blob; preserve exact bytes/line endings'
+            }
+            $dst = Join-Path $stage $path
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+            Copy-Item -LiteralPath $src -Destination $dst
+            if ((Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $dst).Hash) {
+              throw 'Staged source byte mismatch'
+            }
+          }
+          foreach ($path in $held) {
+            if (Test-Path -LiteralPath (Join-Path $stage $path)) { throw 'Held input present in stage' }
+          }
+          if (@(Get-ChildItem -LiteralPath $stage -Recurse -File).Count -ne $allowed.Count) {
+            throw 'Unexpected source in isolated stage'
+          }
+          # Only public crates.io lockfile dependencies; never fetch corpus or Git dependencies.
+          foreach ($lock in @('native-reader/Cargo.lock','native-reader/desktop/Cargo.lock')) {
+            $entries = @(Select-String -LiteralPath (Join-Path $stage $lock) -Pattern '^source = ')
+            if ($entries | Where-Object { $_.Line -ne 'source = "registry+https://github.com/rust-lang/crates.io-index"' }) {
+              throw 'Unsupported dependency registry'
+            }
+          }
+          "BIBLEDESK_CI_STAGE=$stage" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Source-only stage verified: $($allowed.Count) tracked files; all eight held inputs absent."
+
+      - name: Locked dependencies and all-bin compile check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath (Join-Path $env:BIBLEDESK_CI_STAGE 'native-reader/desktop')
+          rustc --version
+          if ($LASTEXITCODE -ne 0) { throw 'Hosted Rust toolchain unavailable' }
+          cargo --version
+          if ($LASTEXITCODE -ne 0) { throw 'Hosted Cargo unavailable' }
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Locked crates.io dependency fetch failed' }
+          cargo check --locked --offline --bins
+          if ($LASTEXITCODE -ne 0) { throw 'Source-only all-bin check failed' }
+
+      - name: Exact portable missing-translation regression
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath (Join-Path $env:BIBLEDESK_CI_STAGE 'native-reader/desktop')
+          $result = @(& cargo test --locked --offline --bin bibledesk-query bundled::bundled_absent_editions_are_not_substituted -- --exact --nocapture 2>&1)
+          $code = $LASTEXITCODE
+          $result | Write-Host
+          if ($code -ne 0 -or ($result -join "`n") -notmatch '1 passed; 0 failed; 0 ignored') {
+            throw 'Exactly one portable selector must execute and pass, not skip'
+          }
+
+      - name: Actual no-pack query smoke (no output body recorded)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $desktop = Join-Path $env:BIBLEDESK_CI_STAGE 'native-reader/desktop'
+          Set-Location -LiteralPath $desktop
+          cargo build --locked --offline --bin bibledesk-query
+          if ($LASTEXITCODE -ne 0) { throw 'Query build failed' }
+          $exe = Join-Path $desktop 'target/debug/bibledesk-query.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Query executable unavailable' }
+          function Invoke-Query([string[]]$arguments, [int]$expectedExit) {
+            $raw = @(& $exe @arguments)
+            if ($LASTEXITCODE -ne $expectedExit) { throw 'Query exit contract failed' }
+            if (($raw -join '').Length -gt 131072) { throw 'Unexpected query output size' }
+            return (($raw -join "`n") | ConvertFrom-Json)
+          }
+          $a = Invoke-Query @('capabilities') 0
+          $names = @($a.data.operations | ForEach-Object name)
+          if (-not $a.ok -or $a.data.profile_access -ne $false -or $a.data.network_access -ne $false -or ($names -join ',') -ne 'editions,verse,search,word-source,lexicon,occurrences') {
+            throw 'Public six-operation capability contract changed'
+          }
+          $a = Invoke-Query @('editions') 0
+          $entries = @($a.data.editions)
+          if (-not $a.ok -or $entries.Count -ne 2 -or ($entries.id -join ',') -ne 'ASV,WEB' -or @($entries | Where-Object { $_.available -ne $false }).Count -ne 0) {
+            throw 'Missing editions not explicitly unavailable'
+          }
+          foreach ($edition in @('ASV','WEB')) {
+            $a = Invoke-Query @('verse',$edition,'John 3:16') 2
+            if ($a.ok -ne $false -or $a.error.code -ne 'catalog_unavailable' -or $null -ne $a.data) {
+              throw 'Missing edition returned a substitute or wrong error'
+            }
+          }
+          $a = Invoke-Query @('local-mcp-stdio') 2
+          if ($a.ok -ne $false -or $a.error.code -ne 'host_acknowledgement_required') {
+            throw 'Local MCP acknowledgment gate changed'
+          }
+          Write-Host 'Five actual no-pack process checks passed; no GUI or packed-corpus claim.'
+
