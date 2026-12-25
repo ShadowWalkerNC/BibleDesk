@@ -80,23 +80,37 @@ fn parse_response(bytes:&[u8])->Result<Value>{
 
 // Both discovery endpoints are session/tenant-authorized by v29. The client
 // stores only in-memory pages and validates IDs/roles before presenting actions.
+const DISCOVERY_MAX_ROWS:usize=1000;
+const DISCOVERY_MAX_CURSORS:usize=64;
 #[derive(Default)]
-struct DiscoveryPage { entries:Vec<Value>, next:Option<String>, loaded:bool }
+struct DiscoveryPage { entries:Vec<Value>, next:Option<String>, loaded:bool, cursor_history:std::collections::BTreeSet<String> }
 impl DiscoveryPage {
     fn clear(&mut self){*self=Self::default();}
     fn apply(&mut self,v:&Value,append:bool,memberships:bool)->bool{
         let Some(entries)=v["entries"].as_array().filter(|rows|rows.len()<=100) else{self.clear();return false;};
-        if entries.iter().any(|e|!hex(val(e,"id"),32)||if memberships{
+        // Paging is valid only from a loaded page with an advertised next cursor.
+        // Clear the whole view on malformed/changed data instead of showing stale roles or drafts.
+        if append&&(!self.loaded||self.next.is_none()||self.entries.len().saturating_add(entries.len())>DISCOVERY_MAX_ROWS){
+            self.clear();return false;
+        }
+        let mut seen=std::collections::BTreeSet::new();
+        if append{for old in &self.entries{seen.insert(val(old,"id").to_ascii_lowercase());}}
+        if entries.iter().any(|e|!hex(val(e,"id"),32)||!seen.insert(val(e,"id").to_ascii_lowercase())||if memberships{
             val(e,"name").is_empty()||!matches!(val(e,"role"),"Owner"|"Admin"|"Publisher"|"Member")
         }else{
             val(e,"title").is_empty()||!matches!(val(e,"kind"),"Sermon"|"Devotional"|"Announcement")||e["revision"].as_u64().is_none_or(|n|n==0)||e.get("scheduled_at").is_some()&&schedule::entry_date(e).is_err()
         }){self.clear();return false;}
         let next=match &v["next_after"]{Value::Null=>None,Value::String(s) if hex(s,32)=>Some(s.clone()),_=>{self.clear();return false;}};
-        if append && next.is_some() && next==self.next {self.clear();return false;}
-        if !append{self.entries.clear();}
-        for e in entries{
-            if !self.entries.iter().any(|old|val(old,"id")==val(e,"id")){self.entries.push(e.clone());}
+        if let Some(cursor)=&next{
+            // Reject no-progress pages and any advertised cursor previously seen in this
+            // materialized list. Do not assume server IDs have a specific ordering.
+            if entries.is_empty()||append&&(self.cursor_history.contains(&cursor.to_ascii_lowercase())||self.cursor_history.len()>=DISCOVERY_MAX_CURSORS){
+                self.clear();return false;
+            }
         }
+        if !append{self.clear();}
+        self.entries.extend(entries.iter().cloned());
+        if let Some(cursor)=&next{self.cursor_history.insert(cursor.to_ascii_lowercase());}
         self.next=next;self.loaded=true;true
     }
     fn sole(&self)->Option<String>{
@@ -741,6 +755,49 @@ fn church_v29_stable_field_ids_and_anchor_math(){
     assert_eq!(Church::action_anchor_target(340.,200.,200.),Some(140.));
     c.action_anchor=Some(90.);c.clear_scope();assert!(c.action_anchor.is_none());
 }
+#[test]
+fn church_discovery_rejects_duplicate_ids_cursor_cycles_and_unbounded_pages(){
+    let row=|id:u64,role:&str|json!({"id":format!("{id:032x}"),"name":"Fictional church","role":role});
+    let cursor=|id:u64|json!(format!("{id:032x}"));
+    let mut page=DiscoveryPage::default();
+    // A contradictory same-ID role must not silently preserve the first row.
+    assert!(!page.apply(&json!({"entries":[row(1,"Owner"),row(1,"Member")],"next_after":null}),false,true));
+    assert!(page.entries.is_empty()&&!page.loaded&&page.next.is_none());
+    assert!(page.apply(&json!({"entries":[row(1,"Member")],"next_after":cursor(1)}),false,true));
+    assert!(!page.apply(&json!({"entries":[row(1,"Owner")],"next_after":null}),true,true));
+    assert!(page.entries.is_empty()&&!page.loaded&&page.next.is_none());
+    assert!(page.apply(&json!({"entries":[row(1,"Member")],"next_after":cursor(1)}),false,true));
+    assert!(page.apply(&json!({"entries":[row(2,"Publisher")],"next_after":cursor(2)}),true,true));
+    assert!(!page.apply(&json!({"entries":[row(3,"Member")],"next_after":cursor(1)}),true,true));
+    assert!(page.entries.is_empty()&&!page.loaded&&page.next.is_none());
+    assert!(!page.apply(&json!({"entries":[row(9,"Member")],"next_after":null}),true,true));
+    assert!(!page.apply(&json!({"entries":[],"next_after":cursor(3)}),false,true));
+    assert!(page.apply(&json!({"entries":[row(1,"Member")],"next_after":cursor(1)}),false,true));
+    assert!(page.apply(&json!({"entries":[],"next_after":null}),true,true));
+    assert_eq!(page.sole().as_deref(),Some("00000000000000000000000000000001"));
+    // Limit accumulated state, even when every page individually validates.
+    for j in 0..10u64{
+        let entries:Vec<_>=(0..100).map(|k|row(j*100+k,"Member")).collect();
+        assert!(page.apply(&json!({"entries":entries,"next_after":cursor(10000+j)}),j>0,true));
+    }
+    assert_eq!(page.entries.len(),1000);
+    assert!(!page.apply(&json!({"entries":[row(1000,"Member")],"next_after":null}),true,true));
+    assert!(page.entries.is_empty()&&!page.loaded&&page.next.is_none());
+    // A changing cursor with unique tiny pages cannot grow the cursor history without bound.
+    for j in 0..64u64{
+        assert!(page.apply(&json!({"entries":[row(j,"Member")],"next_after":cursor(10000+j)}),j>0,true));
+    }
+    assert!(!page.apply(&json!({"entries":[row(64,"Member")],"next_after":cursor(10064)}),true,true));
+    assert!(page.entries.is_empty()&&page.cursor_history.is_empty()&&!page.loaded);
+    let lower=json!({"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"A","role":"Member"});
+    let upper=json!({"id":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"A","role":"Owner"});
+    assert!(!page.apply(&json!({"entries":[lower,upper],"next_after":null}),false,true));
+    // Same defensive rule applies to drafts, not merely membership rows.
+    let a=json!({"id":format!("{:032x}",1),"title":"A","kind":"Sermon","revision":1});
+    let b=json!({"id":format!("{:032x}",1),"title":"B","kind":"Sermon","revision":2});
+    assert!(!page.apply(&json!({"entries":[a,b],"next_after":null}),false,false));
+}
+
 #[test]
 fn church_v30_discovery_page_validation_and_scope(){
     let id1="11111111111111111111111111111111";
