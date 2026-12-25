@@ -64,18 +64,33 @@ fn validate(bytes: &[u8], p: &Provenance) -> io::Result<()> {
     Ok(())
 }
 
+// A source-only build contains no replacement or synthetic Scripture.
+// The cfgs are enabled only for exact reviewed local bytes and manifest.
+fn embedded_json(source: &str) -> io::Result<&'static str> {
+    match source {
+        #[cfg(translation_asv)]
+        "ASV" => Ok(include_str!("../../../src/data/bibles/asv.json")),
+        #[cfg(translation_web)]
+        "WEB" => Ok(include_str!("../../../src/data/bibles/web.json")),
+        _ if matches!(source, "ASV" | "WEB") => Err(io::Error::new(io::ErrorKind::NotFound,
+            "Reviewed local translation is unavailable in this build. Supply the exact authorized local input and rebuild, or use an explicitly imported licensed edition.")),
+        _ => Err(io::Error::new(io::ErrorKind::InvalidInput, "Choose ASV or WEB")),
+    }
+}
+
+pub(crate) fn available(source: &str) -> bool {
+    use std::sync::OnceLock;
+    static ASV: OnceLock<bool> = OnceLock::new();
+    static WEB: OnceLock<bool> = OnceLock::new();
+    let cache = match source { "ASV" => &ASV, "WEB" => &WEB, _ => return false };
+    *cache.get_or_init(|| embedded_json(source)
+        .and_then(|text| provenance(source).and_then(|p| validate(text.as_bytes(), &p))).is_ok())
+}
+
 /// Only explicitly bundled texts; never opens a file path.
 pub(crate) fn edition(source: &str) -> io::Result<Catalog> {
-    let json = match source {
-        "ASV" => include_str!("../../../src/data/bibles/asv.json"),
-        "WEB" => include_str!("../../../src/data/bibles/web.json"),
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "Choose ASV or WEB",
-            ));
-        }
-    };
+    let json = embedded_json(source)?;
+
     let p = provenance(source)?;
     validate(json.as_bytes(), &p)?;
     let module: Module = serde_json::from_str(json)?;
@@ -106,7 +121,7 @@ pub(crate) fn edition(source: &str) -> io::Result<Catalog> {
 fn bundled_manifest_validates_exact_data() {
     for id in ["ASV", "WEB"] {
         let p = provenance(id).unwrap();
-        assert_eq!(edition(id).unwrap().readings().len(), p.verses);
+        if available(id) { assert_eq!(edition(id).unwrap().readings().len(), p.verses); }
         assert!(validate(b"tampered", &p).is_err());
         assert!(p.source_revision.contains("Verified historical converter revision"));
         assert!(p.redistribution_status.contains("unverified") || p.redistribution_status.contains("review remains open"));
@@ -123,3 +138,19 @@ fn translation_manifest_rights_and_pack_identity_cannot_self_authorize(){
     let digest=raw.replace("D186F1AFFD7779D7FB129E0F57F6B5FE3F83FB1EEAD98F5C27C619D13BFA520E",&"0".repeat(64));
     assert_ne!(digest,raw);assert!(verified_manifest(digest.as_bytes()).is_err());
 }
+
+#[test]
+fn bundled_absent_editions_are_not_substituted() {
+    for (id, expected) in [("ASV", cfg!(translation_asv)), ("WEB", cfg!(translation_web))] {
+        assert_eq!(available(id), expected, "exact admission state");
+        if !expected {
+            let error = match edition(id) { Err(e) => e, Ok(_) => panic!("missing edition returned a substitute") };
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            assert!(error.to_string().contains("unavailable"));
+            assert_eq!(provenance(id).unwrap().id, id);
+        }
+    }
+    assert!(!available("demo"));
+    assert!(edition("demo").is_err());
+}
+
