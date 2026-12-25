@@ -1,4 +1,5 @@
 use super::*;
+mod provenance;
 use bibledesk_native_reader::evidence::LocalRegistration;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
@@ -12,6 +13,10 @@ pub(super) struct Settings {
     // unverified label; it is not a permission to adopt the current file.
     #[serde(default,skip_serializing_if="BTreeMap::is_empty")]
     edition_fingerprints: BTreeMap<String,Option<String>>,
+    // Untrusted optional envelope: malformed declarations are ignored on display,
+    // not a reason to make a previously admitted translation unreadable.
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    edition_provenance: Option<serde_json::Value>,
     collections: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evidence: Option<LocalRegistration>,
@@ -22,6 +27,8 @@ pub(super) struct Library {
     pub(super) visible: bool,
     show_provenance: bool,
     import_path: String,
+    provenance_draft:String,
+    provenance_pin:String,
     tab: usize,
     blocked: Option<String>,
 }
@@ -138,6 +145,49 @@ impl Library {
         }
         Ok(())
     }
+    // Bind the declaration to the already-registered loaded catalog, never a new path.
+    fn declaration_identity(&self,journal:&Path,catalog:&Catalog)->io::Result<(String,String)>{
+        let Some((id,sha))=self.import_identity(journal,catalog)? else{return Err(io::Error::other("Open a registered local translation first."));};
+        if !self.saved.editions.contains_key(&id)||self.saved.edition_fingerprints.get(&id)!=Some(&Some(sha.clone())){
+            return Err(io::Error::other("Register the exact local translation first."));
+        }
+        Ok((id,sha))
+    }
+    fn attach_provenance(&mut self,journal:&Path,catalog:&Catalog,raw:&str,pin:&str)->io::Result<()>{
+        let (id,sha)=self.declaration_identity(journal,catalog)?;
+        let declaration=provenance::attachment(raw,pin,&id,&sha)?;
+        let mut next=self.saved.clone();
+        let entries=next.edition_provenance.get_or_insert_with(||serde_json::json!({})).as_object_mut()
+            .ok_or_else(||io::Error::other("Stored optional declarations have invalid shape. Existing reading and declarations retained."))?;
+        if entries.len()>=provenance::MAX_ATTACHMENTS&&!entries.contains_key(&id){
+            return Err(io::Error::other("Local provenance attachment limit reached."));
+        }
+        entries.insert(id,declaration);self.commit(journal,next)
+    }
+    fn detach_provenance(&mut self,journal:&Path,catalog:&Catalog)->io::Result<()>{
+        let (id,_)=self.declaration_identity(journal,catalog)?;
+        let mut next=self.saved.clone();
+        if let Some(value)=next.edition_provenance.as_mut(){
+            let entries=value.as_object_mut().ok_or_else(||io::Error::other("Stored optional declarations invalid; existing declarations retained."))?;
+            entries.remove(&id);
+            if entries.is_empty(){next.edition_provenance=None;}
+        }
+        self.commit(journal,next)
+    }
+    fn attached_provenance(&self,id:&str,catalog:&Catalog)->Vec<String>{
+        let Some(raw)=self.saved.edition_provenance.as_ref() else{return vec![];};
+        let Some(entries)=raw.as_object() else{return vec!["Attached declaration ignored: stored optional metadata has invalid shape.".into()];};
+        let Some(value)=entries.get(id) else{return vec![];};
+        let Some(sha)=catalog.imported_sha256() else{return vec!["Attached declaration unavailable; use the exact registered local translation.".into()];};
+        if entries.len()>provenance::MAX_ATTACHMENTS
+            ||self.saved.edition_fingerprints.get(id).and_then(|h|h.as_deref())!=Some(sha)
+            ||!self.saved.editions.contains_key(id)||self.blocked.is_some(){
+            return vec!["Attached declaration ignored: registered identity or attachment limit invalid.".into()];
+        }
+        provenance::details(value,id,sha).unwrap_or_else(|_|vec![
+            "Attached declaration ignored: supplied digest, schema or loaded edition identity invalid.".into()])
+    }
+
     fn commit(&mut self, journal: &Path, next: Settings) -> io::Result<()> {
         if self.blocked.is_some() || Self::read(journal)? != self.saved {
             return Err(io::Error::other(
@@ -333,13 +383,13 @@ impl Reader {
                 Err(e) => vec![format!("Translation provenance unavailable: {e}")],
             },
             "demo" => vec!["Synthetic demo text; not a Bible translation.".into()],
-            id => vec![
+            id => {let mut details=vec![
                 format!("User-assigned edition ID: {id}"),
                 format!("Local source: {}", self.source),
                 format!("Loaded file SHA-256: {}", self.catalog.imported_sha256().unwrap_or("Unavailable")),
                 "Exact loaded file identity only; source edition and license have not been independently verified.".into(),
                 "Private local import. Original rights remain with the source. Not approved for redistribution.".into(),
-            ],
+            ];details.extend(self.library.attached_provenance(id,&self.catalog));details},
         }
     }
     pub(super) fn library_panel(&mut self, ui: &mut egui::Ui) -> bool {
@@ -373,6 +423,8 @@ impl Reader {
         ui.separator();
         let mut action = None;
         let mut import = false;
+        let mut attach=false;
+        let mut detach=false;
         egui::ScrollArea::vertical().id_salt(("library",self.library.tab)).auto_shrink([false, false]).show(ui, |ui| {
             if self.library.tab == 0 {
             ui.label(egui::RichText::new("BIBLE TRANSLATIONS").size(13.).color(gold).strong());
@@ -456,6 +508,22 @@ impl Reader {
                     import = ui.button("Import local translation").clicked();
                 });
             });
+            if self.catalog.imported_sha256().is_some() && self.library.saved.editions.contains_key(&self.current.edition) {
+                surface_card(ui).show(ui, |ui| {
+                    ui.set_min_width((ui.available_width()-32.).max(0.));
+                    ui.label(egui::RichText::new("Local source declaration").strong());
+                    ui.weak(format!("Attach to current edition only: {}",self.current.edition));
+                    ui.label("Paste exact JSON and its expected SHA-256. This checks loaded file identity, not publisher authenticity or legal permission. Citations remain plain text.");
+                    ui.add(egui::TextEdit::singleline(&mut self.library.provenance_pin).hint_text("Expected manifest SHA-256").char_limit(64).desired_width(ui.available_width()));
+                    ui.add(egui::TextEdit::multiline(&mut self.library.provenance_draft).hint_text("Exact manifest JSON (schema 1)").char_limit(provenance::MAX_MANIFEST_BYTES).desired_rows(5).desired_width(ui.available_width()));
+                    ui.horizontal_wrapped(|ui| {
+                        attach = ui.button("Attach local provenance").clicked();
+                        if self.library.saved.edition_provenance.as_ref().and_then(|v|v.as_object()).is_some_and(|m|m.contains_key(&self.current.edition)) {detach = ui.button("Remove local provenance").clicked();}
+                    });
+                    ui.weak("Removing the declaration never removes the edition, notes or its fingerprint.");
+                });
+            }
+
             ui.add_space(8.);
             }
             if self.library.tab == 1 {
@@ -497,6 +565,20 @@ impl Reader {
             ui.weak("Forget removes only the file registration. Its edition identity, notes and bookmarks are retained. A changed edition needs a distinct ID.");
             controller::scroll_page(ui);
         });
+        if attach {
+            let raw=self.library.provenance_draft.clone();let pin=self.library.provenance_pin.clone();
+            match self.library.attach_provenance(&self.journal,&self.catalog,&raw,&pin) {
+                Ok(())=>{self.library.provenance_draft.clear();self.library.provenance_pin.clear();self.library.show_provenance=true;self.library.tab=0;self.error=None;}
+                Err(e)=>{self.error=Some(format!("Declaration not attached. {e}"));}
+            }
+        }
+        if detach {
+            match self.library.detach_provenance(&self.journal,&self.catalog) {
+                Ok(())=>{self.library.show_provenance=true;self.library.tab=0;self.error=None;}
+                Err(e)=>{self.error=Some(format!("Declaration not removed. {e}"));}
+            }
+        }
+
         if import {
             self.error = None;
             let path = self.library.import_path.trim().trim_matches('"').to_owned();
@@ -779,5 +861,94 @@ impl Reader {
         if !self.nav_locked() && self.destination()=="Library" {
             self.library.tab=controller::cycle_tab(&[0,3,1,2],self.library.tab,forward);
         }
+    }
+}
+
+// Public-source-only synthetic coverage. The fixture is made-up workshop text, not Scripture.
+#[cfg(test)]
+mod local_provenance_tests {
+    use super::*;
+    use sha2::{Digest,Sha256};
+    fn pin(raw:&str)->String{format!("{:X}",Sha256::digest(raw.as_bytes()))}
+    fn value(id:&str,sha:&str)->serde_json::Value{serde_json::json!({
+        "schema":1,"edition_id":id,"catalog_sha256":sha,"publisher":"Fictional Publisher",
+        "edition_title":"Fictional workshop edition","version":"1.0","snapshot_date":"2024-02-29",
+        "source_url":"https://example.org/archive.tsv","citation_url":"https://example.org/notice?id=1",
+        "declared_license":"Fictional source declaration","license_scope":"Private test fixture only"
+    })}
+    fn attached(r:&mut Reader,raw:&str,pin:&str)->io::Result<()>{
+        r.library.attach_provenance(&r.journal,&r.catalog,raw,pin)
+    }
+    #[test]
+    fn strict_manifest_bound_to_registered_catalog_optional_on_reopen(){
+        let root=env::temp_dir().join(format!("bd-prov-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&root).unwrap();
+        let journal=root.join("fixture.state");
+        let _guard=bibledesk_native_reader::profile_lock::ProfileLock::acquire(&journal).unwrap();
+        let source=root.join("workshop.tsv");fs::write(&source,include_str!("../../tests/workshop.tsv")).unwrap();
+        let mut r=Reader::open(journal.clone()).unwrap();
+        r.select(Reader::load_with(journal.clone(),source.to_str().unwrap().into(),false).unwrap()).unwrap();
+        let id=r.current.edition.clone();let sha=r.catalog.imported_sha256().unwrap().to_string();
+        let reading=fs::read(&journal).unwrap();let original=fs::read(file(&journal)).unwrap();
+        assert!(!String::from_utf8_lossy(&original).contains("edition_provenance"));
+        let mut notes=bibledesk_native_reader::study::StudyRepository::open(&journal).unwrap();
+        notes.save(&r.current,bibledesk_native_reader::study::Entry{marked:true,note:"Fictional fixture note".into()}).unwrap();drop(notes);
+        let note_path=bibledesk_native_reader::study::study_path(&journal);let note_bytes=fs::read(&note_path).unwrap();
+        let raw=value(&id,&sha).to_string();let goodpin=pin(&raw);
+        assert!(attached(&mut r,&raw,&"0".repeat(64)).is_err());
+        for (key,bad) in [
+            ("edition_id",serde_json::json!("wrong")),
+            ("catalog_sha256",serde_json::json!("0".repeat(64))),
+            ("schema",serde_json::json!(2)),
+            ("redistribution_approved",serde_json::json!(true)),
+            ("publisher",serde_json::json!("fake\nname")),
+            ("publisher",serde_json::json!("name\u{202e}")),
+            ("license_scope",serde_json::json!("x".repeat(1025))),
+            ("snapshot_date",serde_json::json!("2026-02-29")),
+            ("source_url",serde_json::json!("file:///private")),
+            ("source_url",serde_json::json!("https://trusted.org@evil.org/a")),
+            ("source_url",serde_json::json!("https://127.0.0.1/a")),
+            ("source_url",serde_json::json!("https://example.org/%0A")),
+            ("source_url",serde_json::json!("https://example.org\\evil")),
+            ("source_url",serde_json::json!("https://example.org:443/a")),
+            ("source_url",serde_json::json!("https://example.org/a\n")),
+            ("citation_url",serde_json::json!("http://example.org")),
+            ("source_archive_sha256",serde_json::json!("A".repeat(64))),
+        ]{let mut m=value(&id,&sha);m[key]=bad;let invalid=m.to_string();assert!(attached(&mut r,&invalid,&pin(&invalid)).is_err(),"invalid field {key} accepted");}
+        let duplicate=raw.replacen("{","{\"publisher\":\"second\",",1);
+        assert!(attached(&mut r,&duplicate,&pin(&duplicate)).is_err());
+        let oversized=format!("{}{}",raw," ".repeat(provenance::MAX_MANIFEST_BYTES));
+        assert!(attached(&mut r,&oversized,&pin(&oversized)).is_err());
+        assert_eq!(fs::read(file(&journal)).unwrap(),original);
+        assert_eq!(fs::read(&journal).unwrap(),reading);assert_eq!(fs::read(&note_path).unwrap(),note_bytes);
+        attached(&mut r,&raw,&goodpin).unwrap();
+        let shown=r.translation_details().join("\n");
+        assert!(shown.contains("Declared publisher: Fictional Publisher")&&shown.contains("exact loaded TSV bytes matched")&&shown.contains("not independently authenticated")&&shown.contains("Redistribution not authorized")&&shown.contains(&goodpin));
+        assert_eq!(fs::read(&journal).unwrap(),reading);assert_eq!(fs::read(&note_path).unwrap(),note_bytes);
+        drop(r);
+        let reopened=Reader::startup(journal.clone()).unwrap();
+        assert_eq!(reopened.current.edition,id);
+        assert!(reopened.translation_details().join("\n").contains("Declared publisher: Fictional Publisher"));
+        let valid_settings=Library::read(&journal).unwrap();
+        let mut malformed=valid_settings.clone();
+        malformed.edition_provenance=Some(serde_json::json!("malformed optional envelope"));
+        write_settings(file(&journal),&malformed).unwrap();drop(reopened);
+        let mut safe_shape=Reader::startup(journal.clone()).unwrap();
+        assert_eq!(safe_shape.current.edition,id);
+        assert!(safe_shape.translation_details().join("\n").contains("invalid shape"));
+        assert!(attached(&mut safe_shape,&raw,&goodpin).is_err());
+        assert!(String::from_utf8_lossy(&fs::read(file(&journal)).unwrap()).contains("malformed optional envelope"));
+        drop(safe_shape);
+        let mut corrupted=valid_settings;
+        corrupted.edition_provenance.as_mut().unwrap().as_object_mut().unwrap().get_mut(&id).unwrap()["manifest_json"]=serde_json::json!("{}");
+        write_settings(file(&journal),&corrupted).unwrap();
+        let mut safe=Reader::startup(journal.clone()).unwrap();
+        assert_eq!(safe.current.edition,id);
+        assert!(safe.translation_details().join("\n").contains("Attached declaration ignored"));
+        assert!(!safe.translation_details().join("\n").contains("Declared publisher:"));
+        safe.library.detach_provenance(&journal,&safe.catalog).unwrap();
+        assert_eq!(fs::read(file(&journal)).unwrap(),original);
+        assert_eq!(fs::read(&journal).unwrap(),reading);assert_eq!(fs::read(&note_path).unwrap(),note_bytes);
+        assert!(!safe.translation_details().join("\n").contains("Attached declaration"));
     }
 }
