@@ -97,11 +97,14 @@ impl Reader {
         // consumes most of the reading column. Separate panel IDs retain sizes.
         let controls=controller::layout(ui);
         let large=controls.control_height>32.;
-        let dock = if controls.bottom_study || width < 740. || (!self.workspace.nav_rail && !self.workspace.desk) {
-            let max_height = (available.height() * if large {0.80}else{0.55}).max(120.);
+        let bottom=controls.bottom_study || available.height() < 650. || width < 740. || (!self.workspace.nav_rail && !self.workspace.desk);
+        let dock = if bottom {
+            // Reserve reading space, but do not let an old tiny saved panel size starve the tool body.
+            let max_height = (available.height() * 0.80).max(120.);
+            let min_height = (available.height() * 0.52).max(120.).min(max_height);
             egui::Panel::bottom("margin-bottom").resizable(true)
-                .default_size((available.height() * if large {0.65}else{0.42}).clamp(120., max_height))
-                .size_range(120. ..=max_height)
+                .default_size((available.height() * 0.67).clamp(min_height,max_height))
+                .size_range(min_height ..=max_height)
         } else {
             egui::Panel::right("margin").resizable(true)
                 .default_size(305.).size_range(220. ..=(width * 0.37).max(245.))
@@ -113,6 +116,51 @@ impl Reader {
                 ui.spacing_mut().item_spacing.y=5.;
                 ui.spacing_mut().button_padding=egui::vec2(8.,4.);
                 ui.spacing_mut().interact_size.y=if large{controls.control_height}else{25.};
+                if bottom {
+                    let p=&self.current;
+                    let passage=format!("{} {} {}:{}",p.edition,p.book,p.chapter,p.verse);
+                    ui.horizontal_wrapped(|ui|{
+                        ui.label(RichText::new("Study panel").size(17.).strong());
+                        ui.strong(passage);
+                        if !self.workspace.desk || self.workspace.drawer {
+                            let allowed=!self.study.margin_dirty()&&!self.nav_locked();
+                            let dismiss=ui.add_enabled(allowed,Button::new("Dismiss")).on_hover_text("Close study panel");
+                            if controller::clicked(ui,&dismiss,allowed){self.study.close_margin_if_clean();self.workspace.drawer=false;}
+                        }
+                        if (self.workspace.guided.is_some()||self.workspace.guided_picker)&&self.workspace.tab!=9 {
+                            let allowed=!self.nav_locked();let back=ui.add_enabled(allowed,Button::new("Return to guided learning"));
+                            if controller::clicked(ui,&back,allowed)&&self.guided_return_to_learning().is_err(){self.error=Some("Save or cancel your private note before returning to practice.".into());}
+                        }
+                        if let Some(prev)=self.refs.history.last().cloned(){
+                            let allowed=!self.nav_locked();let back=ui.add_enabled(allowed,Button::new("Back one passage"));
+                            if controller::clicked(ui,&back,allowed){self.visit(prev,false);}
+                        }
+                    });
+                    if self.study.margin_dirty(){ui.small("Save or cancel the margin note before switching study tools.");}
+                    else {
+                        const PRIMARY:&[(usize,&str)]=&[(6,"Word study"),(1,"References"),(12,"Sources"),(0,"Notes")];
+                        const EXTRA:&[(usize,&str)]=&[(9,"Reading plan"),(11,"Study context"),(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")];
+                        let allowed=!self.nav_locked();
+                        ui.horizontal_wrapped(|ui|{
+                            for &(id,name) in PRIMARY{
+                                let choice=ui.add_enabled(allowed,egui::Button::selectable(self.workspace.tab==id,name));
+                                if controller::clicked(ui,&choice,allowed){self.workspace.tab=id;}
+                            }
+                            // Popup scrolls in its own bounded viewport; it never grows the inline header.
+                            ui.add_enabled_ui(allowed,|ui|{
+                                egui::ComboBox::from_id_salt("compact-study-tools")
+                                    .selected_text("More study tools").width(148.).height(220.)
+                                    .show_ui(ui,|ui|{
+                                        for &(id,name) in EXTRA{
+                                            let choice=ui.selectable_label(self.workspace.tab==id,name);
+                                            if controller::clicked(ui,&choice,allowed){self.workspace.tab=id;}
+                                        }
+                                    });
+                            });
+                            if let Some((_,name))=EXTRA.iter().find(|(id,_)|*id==self.workspace.tab){ui.strong(*name);}
+                        });
+                    }
+                }else{
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Study panel").size(18.).strong());
                     if !self.workspace.desk || self.workspace.drawer {let allowed=!self.study.margin_dirty();let dismiss=ui.add_enabled(allowed,Button::new("Dismiss")).on_hover_text("Close study panel");if controller::clicked(ui,&dismiss,allowed&&!self.nav_locked()){self.study.close_margin_if_clean();self.workspace.drawer=false;}}
@@ -169,6 +217,10 @@ impl Reader {
                     });
                 }
                 }
+                }
+                // Calculate the source body from the available panel, not from an open inline menu.
+                let p=&self.current;
+                let anchor=format!("{} {}:{}",p.book,p.chapter,p.verse);
                 ui.separator();
                 let mut jump: Option<Passage> = None;
                 let mut word_jump: Option<words::WordJump> = None;
@@ -263,6 +315,7 @@ impl Reader {
                         3 => {
                             ui.label(self.modules.commentary(&self.current));
                         }
+                        4 => self.study_guide_entry_panel(ui),
                         _ => {
                             ui.label("Observation · What does the passage say in context?");
                             ui.label("Interpretation · What evidence supports your reading?");
@@ -279,6 +332,25 @@ impl Reader {
                     self.navigate(p);
                 }
             });
+    }
+    /// Entry to the existing human-guided learning and source context pathways.
+    /// Selecting a view never starts a lesson, saves progress, writes notes or moves the verse.
+    fn study_guide_entry_panel(&mut self,ui:&mut egui::Ui){
+        ui.heading("Study guide");
+        ui.small("Read, Notice, Explore, Reflect. Follow your own observations and the cited sources, not generated answers.");
+        ui.add_space(6.);
+        let unlocked=!self.nav_locked();
+        ui.strong("Guided practice");
+        ui.label("Choose an optional lesson or practice the current verse. Chapter completion and private notes are separate.");
+        let guided=ui.add_enabled(unlocked,Button::new("Open guided practice"));
+        if controller::clicked(ui,&guided,unlocked){self.workspace.open_learning();return;}
+        ui.separator();
+        ui.strong("Study context and private guide document");
+        ui.label("Review exact source links and your own notes. Start a private study guide document from the selected verse there.");
+        let context=ui.add_enabled(unlocked,Button::new("Open Study context"));
+        if controller::clicked(ui,&context,unlocked){self.workspace.tab=11;self.workspace.drawer=true;self.workspace.focus=false;return;}
+        if !unlocked{ui.small("Save or cancel unsaved changes before switching study tools.");}
+        ui.small("Missing or unsupported source records are not answers. Cite the source and retain uncertainty.");
     }
     pub(super) fn set_mode(&mut self, desk: bool) {
         if self.study.margin_dirty(){return;}
@@ -1282,4 +1354,71 @@ fn controller_chapter_bounds_and_dirty_navigation_guard(){
     r.preferences.begin();r.preferences.draft.as_mut().unwrap().size+=1.;assert!(r.nav_locked());
     r.controller_chapter(true);assert_eq!(r.current,first);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+
+#[test]
+fn study_guide_tab_routes_to_real_learning_and_context_without_writes(){
+    use std::fs;
+    let dir=env::temp_dir().join(format!("bd-guide-entry-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&dir).unwrap();let journal=dir.join("fixture.state");
+    let mut r=Reader::open(journal.clone()).unwrap();let before=r.current.clone();let reading=fs::read(&journal).ok();
+    r.workspace.desk=true;r.workspace.drawer=true;r.workspace.tab=4;
+    let ctx=egui::Context::default();
+    let render=|r:&mut Reader,events| {
+        let mut frame=ctx.run_ui(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1100.,800.))),events,..Default::default()},|ui|r.margin_panel(ui,700.));
+        fn collect(s:&egui::Shape,labels:&mut Vec<(String,egui::Pos2)>){match s{egui::Shape::Text(t)=>labels.push((t.galley.text().to_owned(),t.pos+t.galley.size()*0.5)),egui::Shape::Vec(v)=>for t in v{collect(t,labels);},_=>{}}}
+        let mut labels=Vec::new();for s in &frame.shapes{collect(&s.shape,&mut labels);}frame.textures_delta.clear();labels
+    };
+    let press=|r:&mut Reader,pos|{for pressed in [true,false]{render(r,vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed,modifiers:Default::default()}]);}};
+    render(&mut r,vec![]);let labels=render(&mut r,vec![]);
+    let pos=labels.iter().find(|(s,_)|s=="Open guided practice").expect("Study guide needs an explicit route to real guided practice").1;
+    assert!(labels.iter().any(|(s,_)|s=="Open Study context"));
+    assert!(labels.iter().any(|(s,_)|s.contains("Read, Notice, Explore, Reflect")));
+    press(&mut r,pos);
+    assert_eq!(r.workspace.tab,9);assert!(r.workspace.guided_picker);assert!(r.workspace.guided.is_none());assert_eq!(r.current,before);
+    // Opening the picker is a view transition, not a lesson start or a progress write.
+    assert!(!journal.with_extension("state.guided-practice.v1.json").exists());
+    assert!(!journal.with_extension("state.john-1-3.v1.json").exists());
+    r.workspace.tab=4;render(&mut r,vec![]);let labels=render(&mut r,vec![]);
+    let pos=labels.iter().find(|(s,_)|s=="Open Study context").unwrap().1;press(&mut r,pos);
+    assert_eq!(r.workspace.tab,11);assert_eq!(r.current,before);assert_eq!(fs::read(&journal).ok(),reading);
+    // An unsaved note must not be discarded by either guide action.
+    r.workspace.tab=4;r.show_study();r.set_draft("Synthetic unsaved reflection");
+    assert!(r.nav_locked());render(&mut r,vec![]);let labels=render(&mut r,vec![]);
+    let pos=labels.iter().find(|(s,_)|s=="Open guided practice").unwrap().1;press(&mut r,pos);
+    assert_eq!(r.workspace.tab,4);assert!(r.nav_locked());assert_eq!(r.current,before);
+    assert!(!journal.with_extension("state.guided-practice.v1.json").exists());
+}
+ 
+#[test]
+fn compact_study_tools_popup_keeps_selected_body_visible(){
+    use std::fs;
+    let dir=env::temp_dir().join(format!("bd-compact-tools-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&dir).unwrap();let journal=dir.join("fixture.state");
+    let mut r=Reader::open(journal.clone()).unwrap();let before=r.current.clone();
+    r.workspace.desk=false;r.workspace.drawer=true;r.workspace.nav_rail=true;r.workspace.tab=1;
+    let ctx=egui::Context::default();
+    let render=|r:&mut Reader,events| {
+        let mut frame=ctx.run_ui(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1280.,672.))),events,..Default::default()},|ui|{
+            ui.add_space(110.);r.margin_panel(ui,1100.);
+        });
+        fn collect(s:&egui::Shape,clip:egui::Rect,labels:&mut Vec<(String,egui::Pos2)>){match s{
+            egui::Shape::Text(t)=>{let center=t.pos+t.galley.size()*0.5;if clip.contains(center){labels.push((t.galley.text().to_owned(),center));}},
+            egui::Shape::Vec(v)=>for t in v{collect(t,clip,labels);},_=>{}
+        }}
+        let mut labels=Vec::new();for s in &frame.shapes{collect(&s.shape,s.clip_rect,&mut labels);}frame.textures_delta.clear();labels
+    };
+    let press=|r:&mut Reader,pos|{for pressed in [true,false]{render(r,vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed,modifiers:Default::default()}]);}};
+    render(&mut r,vec![]);let labels=render(&mut r,vec![]);
+    let more=labels.iter().find(|(s,_)|s=="More study tools").expect("tool chooser must remain visible").1;
+    press(&mut r,more);render(&mut r,vec![]);
+    let labels=render(&mut r,vec![]);
+    let guide=labels.iter().find(|(s,_)|s=="Study guide").expect("compact tool menu must expose Study guide, not clip it").1;
+    press(&mut r,guide);assert_eq!(r.workspace.tab,4);assert_eq!(r.current,before);
+    render(&mut r,vec![]);let labels=render(&mut r,vec![]);
+    assert!(labels.iter().any(|(s,_)|s=="Open guided practice"),"selected tool needs visible body, not an expanded menu filling the drawer");
+    assert!(labels.iter().any(|(s,_)|s.contains(&format!("{} {}:{}",before.book,before.chapter,before.verse))),"selected passage must remain visible");
+    assert!(!labels.iter().any(|(s,_)|s=="Glossary"),"menu must close on selection");
+    assert_eq!(r.current,before);
 }
