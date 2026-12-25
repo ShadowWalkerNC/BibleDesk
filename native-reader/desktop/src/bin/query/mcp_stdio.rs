@@ -1,4 +1,4 @@
-//! Small public-only MCP stdio adapter. No HTTP, credentials, files, or writes.
+//! Public v1 and explicitly acknowledged local-context MCP stdio modes. No HTTP, credentials, profiles or writes.
 //! Keep the verified query function as the sole executable operation boundary.
 use serde_json::{json, Map, Value};
 use std::io::{self, BufRead, Write};
@@ -20,9 +20,15 @@ const TOOLS: &[Tool] = &[
     Tool{name:"bibledesk_lexicon",op:"lexicon",arguments:&["source_id"],desc:"Read an exact STEP brief lexicon entry."},
     Tool{name:"bibledesk_occurrences",op:"occurrences",arguments:&["edition","source_id"],desc:"Find distinct equal-number references for an exact STEP identifier; up to 50 previews."},
 ];
-fn server_info()->Value {json!({"name":"bibledesk-public-query","version":"0.1.0"})}
-fn tools()->Value {
-    Value::Array(TOOLS.iter().map(|t|{
+const LOCAL_TOOLS:&[Tool]=&[
+    Tool{name:"bibledesk_local_passage_context",op:super::local_passage_context::COMMAND,arguments:&["edition","reference"],
+        desc:"Explicit local citation context for one exact reference; no source excerpts or translation text. The stdio host may log/forward results; use only an approved local/trusted host. No public redistribution grant."},
+];
+fn server_info(local:bool)->Value {json!({"name":if local{"bibledesk-local-passage-context"}else{"bibledesk-public-query"},"version":"0.1.0"})}
+fn toolset(local:bool)->&'static [Tool]{if local{LOCAL_TOOLS}else{TOOLS}}
+fn instructions(local:bool)->&'static str{if local{super::local_passage_context::DISCLOSURE}else{"Public Bible queries only; no private data or writes."}}
+fn tools(local:bool)->Value {
+    Value::Array(toolset(local).iter().map(|t|{
         let mut properties=Map::new();
         for &name in t.arguments {
             properties.insert(name.into(),match name{
@@ -49,20 +55,20 @@ fn implementation(v:&Value)->bool {
 fn only_params(params:&Value,allowed:&[&str])->bool {
     params.as_object().is_some_and(|obj|obj.keys().all(|key|allowed.contains(&key.as_str())))
 }
-fn reply(id:Value,mut r:Value,modern:bool)->Value {
+fn reply(id:Value,mut r:Value,modern:bool,local:bool)->Value {
     if modern {
         r["resultType"]=json!("complete");
-        r["_meta"]=json!({(INFO_KEY):server_info()});
+        r["_meta"]=json!({(INFO_KEY):server_info(local)});
     }
     json!({"jsonrpc":"2.0","id":id,"result":r})
 }
-fn tool_call(id:Value,params:&Value,modern:bool)->Value {
+fn tool_call(id:Value,params:&Value,modern:bool,local:bool)->Value {
     if !only_params(params,&["name","arguments","_meta"]){return err(id,-32602,"Unknown public tool parameter");}
     let Some(name)=params.get("name").and_then(Value::as_str) else {
         return err(id,-32602,"A known tool name is required");
     };
-    let Some(t)=TOOLS.iter().find(|t| t.name==name) else {
-        return err(id,-32602,"Unknown public query tool");
+    let Some(t)=toolset(local).iter().find(|t| t.name==name) else {
+        return err(id,-32602,if local{"Unknown local context tool"}else{"Unknown public query tool"});
     };
     let empty=Map::new();
     let args=match params.get("arguments"){
@@ -80,14 +86,16 @@ fn tool_call(id:Value,params:&Value,modern:bool)->Value {
     // Serial bounded execution; even cheap operations cannot start more
     // than 20 times per second in this process.
     std::thread::sleep(std::time::Duration::from_millis(50));
-    let (data,is_error)=match super::query(&argv){
-        Ok(d)=>(json!({"schema":super::SCHEMA,"ok":true,"data":d}),false),
-        Err((code,message))=>(json!({"schema":super::SCHEMA,"ok":false,"error":{"code":code,"message":message}}),true),
+    let schema=if local{super::local_passage_context::SCHEMA}else{super::SCHEMA};
+    let result=if local{super::local_passage_context::query(&argv)}else{super::query(&argv)};
+    let (data,is_error)=match result{
+        Ok(d)=>(json!({"schema":schema,"ok":true,"data":d}),false),
+        Err((code,message))=>(json!({"schema":schema,"ok":false,"error":{"code":code,"message":message}}),true),
     };
-    reply(id,json!({"content":[{"type":"text","text":data.to_string()}],"structuredContent":data,"isError":is_error}),modern)
+    reply(id,json!({"content":[{"type":"text","text":data.to_string()}],"structuredContent":data,"isError":is_error}),modern,local)
 }
 #[derive(Default)]
-struct State { legacy_initialized:bool, legacy_ready:bool }
+struct State { legacy_initialized:bool, legacy_ready:bool, local:bool }
 impl State {
     fn handle(&mut self,r:Value)->Option<Value>{
         let Some(obj)=r.as_object() else{return Some(err(Value::Null,-32600,"Invalid request"));};
@@ -133,25 +141,27 @@ impl State {
                 self.legacy_initialized=true;
                 self.legacy_ready=false;
                 return Some(reply(id,json!({"protocolVersion":LEGACY,"capabilities":{"tools":{"listChanged":false}},
-                    "serverInfo":server_info(),"instructions":"Public Bible queries only; no private data or writes."}),false));
+                    "serverInfo":server_info(self.local),"instructions":instructions(self.local)}),false,self.local));
             }
-            if method=="ping"{return Some(if only_params(&params,&["_meta"]){reply(id,json!({}),false)}else{err(id,-32602,"Unknown ping parameter")});}
+            if method=="ping"{return Some(if only_params(&params,&["_meta"]){reply(id,json!({}),false,self.local)}else{err(id,-32602,"Unknown ping parameter")});}
             if !self.legacy_ready {return Some(err(id,-32602,"Supply modern request metadata or initialize the legacy connection first"));}
         }
         let result=match method {
             "server/discover"=>{
                 if !only_params(&params,&["_meta"]){return Some(err(id,-32602,"Unknown discovery parameter"));}
-                reply(id,json!({"supportedVersions":[MODERN,LEGACY],"capabilities":{"tools":{"listChanged":false}},
-                    "instructions":"Public Bible queries only; no private data or writes.","ttlMs":300000,"cacheScope":"public"}),true)
+                let mut result=json!({"supportedVersions":[MODERN,LEGACY],"capabilities":{"tools":{"listChanged":false}},
+                    "instructions":instructions(self.local)});
+                if !self.local{result["ttlMs"]=json!(300000);result["cacheScope"]=json!("public");}
+                reply(id,result,true,self.local)
             },
             "tools/list"=>{
                 if !only_params(&params,&["_meta","cursor"]){return Some(err(id,-32602,"Unknown list parameter"));}
                 if params.get("cursor").is_some_and(|v|!v.is_null()){return Some(err(id,-32602,"No additional pages"));}
-                let mut result=json!({"tools":tools()});
-                if modern{result["ttlMs"]=json!(300000);result["cacheScope"]=json!("public");}
-                reply(id,result,modern)
+                let mut result=json!({"tools":tools(self.local)});
+                if modern&&!self.local{result["ttlMs"]=json!(300000);result["cacheScope"]=json!("public");}
+                reply(id,result,modern,self.local)
             }
-            "tools/call"=>tool_call(id,&params,modern),
+            "tools/call"=>tool_call(id,&params,modern,self.local),
             _=>err(id,-32601,"Method not supported"),
         };
         Some(result)
@@ -173,8 +183,10 @@ fn read_frame(r:&mut impl BufRead)->io::Result<Option<std::result::Result<Vec<u8
         if end.is_some(){return Ok(Some(if oversized{Err(())}else{Ok(frame)}));}
     }
 }
-pub(super) fn serve()->io::Result<()>{
-    let mut input=io::stdin().lock();let mut out=io::stdout().lock();let mut state=State::default();
+pub(super) fn serve()->io::Result<()>{serve_mode(false)}
+pub(super) fn serve_local()->io::Result<()>{serve_mode(true)}
+fn serve_mode(local:bool)->io::Result<()>{
+    let mut input=io::stdin().lock();let mut out=io::stdout().lock();let mut state=State{local,..Default::default()};
     while let Some(frame)=read_frame(&mut input)? {
         let response=match frame{
             Err(())=>Some(err(Value::Null,-32600,"Frame exceeds the maximum size")),
@@ -192,6 +204,37 @@ pub(super) fn serve()->io::Result<()>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn explicit_local_mode_separates_tool_registry_and_never_advertises_public_cache(){
+        let meta=json!({(VERSION_KEY):MODERN,(CAP_KEY):{}});
+        let mut local=State{local:true,..Default::default()};
+        let r=local.handle(json!({"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":meta}})).unwrap();
+        assert!(r["result"].get("cacheScope").is_none());
+        assert!(r["result"]["instructions"].as_str().unwrap().contains("may log or forward"));
+        assert_eq!(r["result"]["_meta"][INFO_KEY]["name"],"bibledesk-local-passage-context");
+        let list=local.handle(json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":meta}})).unwrap();
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(),1);
+        assert_eq!(list["result"]["tools"][0]["name"],"bibledesk_local_passage_context");
+        assert!(list["result"].get("cacheScope").is_none());
+        let args=json!({"edition":"ASV","reference":"Genesis 1:1"});
+        let unknown=local.handle(json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"_meta":meta,"name":"bibledesk_verse","arguments":args}})).unwrap();
+        assert_eq!(unknown["error"]["code"],-32602);
+        let mut public=State::default();
+        let refuse=public.handle(json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":meta,"name":"bibledesk_local_passage_context","arguments":args}})).unwrap();
+        assert_eq!(refuse["error"]["code"],-32602);
+        let bad=local.handle(json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"_meta":meta,"name":"bibledesk_local_passage_context","arguments":{"edition":"ASV","reference":"Genesis 1:1","path":"private"}}})).unwrap();
+        assert_eq!(bad["error"]["code"],-32602);
+        let r=local.handle(json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"_meta":meta,"name":"bibledesk_local_passage_context","arguments":args}})).unwrap();
+        assert_eq!(r["result"]["structuredContent"]["schema"],super::super::local_passage_context::SCHEMA);
+        assert_eq!(r["result"]["structuredContent"]["data"]["reference"]["verse"],1);
+        assert!(r["result"]["structuredContent"]["data"].get("reading").is_none());
+        let mut legacy=State{local:true,..Default::default()};
+        let r=legacy.handle(json!({"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":LEGACY,"capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}})).unwrap();
+        assert_eq!(r["result"]["serverInfo"]["name"],"bibledesk-local-passage-context");
+        assert!(legacy.handle(json!({"jsonrpc":"2.0","method":"notifications/initialized"})).is_none());
+        let r=legacy.handle(json!({"jsonrpc":"2.0","id":8,"method":"tools/list"})).unwrap();
+        assert_eq!(r["result"]["tools"].as_array().unwrap().len(),1);
+    }
     #[test]
     fn modern_discovery_and_public_tool_schema(){
         let mut s=State::default();
