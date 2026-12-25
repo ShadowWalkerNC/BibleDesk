@@ -17,6 +17,8 @@ mod named_sources;
 mod mcp_stdio;
 #[path = "query/local_daily_verse.rs"]
 mod local_daily_verse;
+#[path = "query/local_passage_context.rs"]
+mod local_passage_context;
 
 use bibledesk_native_reader::{catalog::Catalog, reference, Passage};
 use serde_json::{json, Value};
@@ -141,15 +143,22 @@ fn decode_args(raw:impl Iterator<Item=std::ffi::OsString>)->(bool,std::result::R
 }
 fn main() -> ExitCode {
     // Accept Unicode only, and never interpret arguments as paths or commands.
-    let (local,args)=decode_args(env::args_os().skip(1));
+    let raw:Vec<_>=env::args_os().skip(1).collect();
+    let context=raw.first().is_some_and(|a|a.as_os_str()==std::ffi::OsStr::new(local_passage_context::COMMAND));
+    let local_transport=raw.first().is_some_and(|a|a.as_os_str()==std::ffi::OsStr::new(local_passage_context::MCP_COMMAND));
+    let (local,args)=decode_args(raw.into_iter());
     if args.as_ref().is_ok_and(|a| a.as_slice() == ["mcp-stdio"]) {
         return if mcp_stdio::serve().is_ok() { ExitCode::SUCCESS } else { ExitCode::from(2) };
     }
-    // A separate local-only command deliberately does not enter the public v1 query
-    // operation table or MCP tool list. Existing six operations and schemas are unchanged.
-
-    let schema=if local{local_daily_verse::SCHEMA}else{SCHEMA};
-    let result=args.map_err(|_| ("invalid_input","Use Unicode command text.")).and_then(|a|if local{local_daily_verse::query(&a)}else{query(&a)});
+    if args.as_ref().is_ok_and(|a|a.as_slice()==[local_passage_context::MCP_COMMAND,local_passage_context::MCP_ACK]){
+        return if mcp_stdio::serve_local().is_ok(){ExitCode::SUCCESS}else{ExitCode::from(2)};
+    }
+    // Local-only commands never enter the existing public v1 operation table.
+    let schema=if context||local_transport{local_passage_context::SCHEMA}else if local{local_daily_verse::SCHEMA}else{SCHEMA};
+    let result=args.map_err(|_| ("invalid_input","Use Unicode command text.")).and_then(|a|
+        if context{local_passage_context::query(&a)}
+        else if local_transport{Err(("host_acknowledgement_required","Use local-mcp-stdio --acknowledge-host-may-forward-results; use only an approved local/trusted host."))}
+        else if local{local_daily_verse::query(&a)}else{query(&a)});
     match result {
         Ok(data)=>{println!("{}",json!({"schema":schema,"ok":true,"data":data}));ExitCode::SUCCESS}
         Err((code,message))=>{println!("{}",json!({"schema":schema,"ok":false,"error":{"code":code,"message":message}}));ExitCode::from(2)}
