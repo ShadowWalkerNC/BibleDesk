@@ -231,7 +231,22 @@ impl Church{
         self.send(ctx,action,body);
     }
     fn poll(&mut self,ctx:&egui::Context){
-        if self.expiry!=0 && now()>=self.expiry && self.pending.is_none(){self.clear_auth();self.say("Session expired. Sign in again.",true);}
+        if self.expiry!=0 {
+            let current=now();
+            if current>=self.expiry {
+                // The worker may already have committed a mutation; dropping the
+                // receiver discards stale response data, not the request itself.
+                let unconfirmed=self.pending.take().is_some();
+                self.clear_auth();
+                self.say(if unconfirmed{"Session expired while a Church request was pending. Server result unconfirmed. Sign in again and refresh before retrying."}else{"Session expired. Sign in again."},true);
+                return;
+            }
+            // Wake an otherwise idle reader before session expiry; a bounded delay
+            // also notices clock changes without forcing continuous rendering.
+            let elapsed=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+            let until=Duration::from_secs(self.expiry).saturating_sub(elapsed);
+            ctx.request_repaint_after(until.min(Duration::from_secs(60)));
+        }
         let Some((action,rx))=self.pending.take() else{return;};
         let r=match rx.try_recv(){Ok(r)=>r,Err(mpsc::TryRecvError::Empty)=>{self.pending=Some((action,rx));ctx.request_repaint_after(Duration::from_millis(100));return;},Err(_)=>Err("Local request interrupted.".into())};
         let v=match r{Ok(v)=>v,Err(e)=>{
@@ -958,6 +973,44 @@ fn church_auth_retry_response_hints(){
     let message=|code:u16|parse_response(format!("HTTP/1.1 {code} Error\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}","{}").as_bytes()).unwrap_err();
     assert!(message(429).contains("sign out on another device"));
     assert!(message(503).contains("busy"));
+}
+
+#[test]
+fn church_expiry_drops_pending_replies_and_schedules_idle_clear(){
+    use std::sync::{Arc,Mutex};
+    let id="11111111111111111111111111111111";
+    let publication="22222222222222222222222222222222";
+    let article=json!({"church":id,"id":publication,"kind":"Sermon","status":"Published","scheduled_at":null});
+    let candidate=|expiry:u64|{
+        let mut c=Church::default();c.token="fictional bearer".into();c.expiry=expiry;
+        c.user="Fictional reader".into();c.church=id.into();c.role="Member".into();c
+    };
+    let ctx=egui::Context::default();
+    // A valid response arriving after expiry must not revive private article or role.
+    let mut expired=candidate(now().saturating_sub(1));
+    let(tx,rx)=mpsc::channel();tx.send(Ok(article.clone())).unwrap();expired.pending=Some(("read".into(),rx));
+    expired.poll(&ctx);
+    assert!(expired.token.is_empty()&&expired.church.is_empty()&&expired.role.is_empty()&&expired.article.is_none()&&expired.pending.is_none());
+    assert!(expired.notice.contains("expired")&&expired.notice.contains("unconfirmed"));
+    assert!(!expired.notice.contains("canceled")&&!expired.notice.contains("failed"));
+    // Dropping a receiver is not a claim that an already-sent mutation was canceled.
+    let mut pending=candidate(now().saturating_sub(1));let(tx,rx)=mpsc::channel();pending.pending=Some(("edit".into(),rx));
+    pending.poll(&ctx);assert!(pending.token.is_empty()&&pending.pending.is_none()&&pending.notice.contains("unconfirmed"));
+    assert!(tx.send(Ok(json!({"revision":2}))).is_err());
+    // A still-valid authenticated response continues to work.
+    let mut valid=candidate(now()+30);let(tx,rx)=mpsc::channel();tx.send(Ok(article)).unwrap();valid.pending=Some(("read".into(),rx));
+    valid.poll(&ctx);assert!(!valid.token.is_empty()&&valid.article.is_some()&&valid.role=="Member");
+    // The repaint observer sees every requested delay: idle w/expiry is not dependent on mouse motion.
+    let idle_ctx=egui::Context::default();let observed=Arc::new(Mutex::new(Vec::new()));let sink=observed.clone();
+    idle_ctx.set_repaint_observer(move|info|sink.lock().unwrap().push(info.delay));
+    let mut idle=candidate(now()+5);idle.poll(&idle_ctx);
+    assert!(observed.lock().unwrap().iter().any(|d|*d>Duration::ZERO&&*d<=Duration::from_secs(5)));
+    observed.lock().unwrap().clear();
+    let mut long=candidate(now()+7200);long.poll(&idle_ctx);
+    assert!(observed.lock().unwrap().iter().any(|d|*d>Duration::ZERO&&*d<=Duration::from_secs(60)));
+    observed.lock().unwrap().clear();
+    let mut guest=Church::default();guest.poll(&idle_ctx);
+    assert!(observed.lock().unwrap().is_empty());
 }
 
 #[test]
