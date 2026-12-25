@@ -287,4 +287,5 @@ jobs:
             throw 'Local MCP acknowledgment gate changed'
           }
           Write-Host 'Five actual no-pack process checks passed; no GUI or packed-corpus claim.'
+          exit 0
 
