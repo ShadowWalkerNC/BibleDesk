@@ -30,6 +30,10 @@ pub(super) struct Study {
     margin_return_focus: bool,
 }
 
+fn notebook_draft_id(p: &Passage) -> egui::Id {
+    egui::Id::unique(("notebook-note-draft", p.book.clone(), p.chapter, p.verse, p.edition.clone()))
+}
+
 fn draft_path(journal: &Path) -> PathBuf {
     journal.with_extension("state.draft.json")
 }
@@ -326,6 +330,7 @@ impl Reader {
             .show(ui, |ui| {
                 ui.add_enabled(editable,
                     egui::TextEdit::multiline(&mut self.study.draft)
+                        .id(notebook_draft_id(p))
                         .font(self.preferences.active.note_font())
                         .desired_width(f32::INFINITY)
                         .desired_rows(if compact { 3 } else { 5 })
@@ -674,4 +679,26 @@ fn notebook_current_note_saved_list_and_short_view_preserve_draft(){
     let ctx=egui::Context::default();let render=|r:&mut Reader,w,h|ctx.run_ui(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w,h))),..Default::default()},|ui|r.render(ui));
     let large=render(&mut r,1280.,900.);let labels=large.shapes.iter().filter_map(|s|match &s.shape{egui::Shape::Text(t)=>Some(t.galley.text().to_owned()),_=>None}).collect::<Vec<_>>().join(" ");assert!(labels.contains("Current note")&&labels.contains("Saved passages")&&labels.contains("Notebook"));large.drop_without_applying_deltas();
     let compact=render(&mut r,800.,480.);compact.drop_without_applying_deltas();assert_eq!(r.current,anchor);assert_eq!(r.study.draft,"Fictional unsaved notebook text");assert!(r.study.nav_dirty(&anchor));assert!(r.study.entry(&anchor).note.is_empty());
+}
+
+#[test]
+fn notebook_editor_keeps_stable_focus_across_first_keystroke(){
+    let dir=env::temp_dir().join(format!("bd-notebook-focus-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));std::fs::create_dir(&dir).unwrap();
+    let journal=dir.join("fixture.state");let mut r=Reader::load(journal.clone(),"ASV".into()).unwrap();let p=r.current.clone();
+    r.show_study();
+    let ctx=egui::Context::default();
+    let screen=egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1280.,720.));
+    let expected=notebook_draft_id(&p);
+    let render=|r:&mut Reader,events:Vec<egui::Event>| ctx.run_ui(egui::RawInput{screen_rect:Some(screen),events,..Default::default()},|ui|{ r.notebook_content(ui); });
+    render(&mut r,vec![]).drop_without_applying_deltas();
+    ctx.memory_mut(|m| m.request_focus(expected));
+    render(&mut r,vec![]).drop_without_applying_deltas();
+    assert_eq!(ctx.memory(|m| m.focused()),Some(expected));
+    // Simulate first keystroke flipping clean -> dirty -> autosave_draft -> Unsaved changes
+    render(&mut r,vec![egui::Event::Text("A".into())]).drop_without_applying_deltas();
+    assert_eq!(r.study.draft,"A");
+    assert!(r.study.nav_dirty(&p));
+    render(&mut r,vec![]).drop_without_applying_deltas();
+    assert_eq!(ctx.memory(|m| m.focused()),Some(expected),"Notebook editor must keep focus across first keystroke");
+    let _ = std::fs::remove_dir_all(&dir);
 }

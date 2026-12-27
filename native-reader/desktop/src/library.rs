@@ -526,6 +526,9 @@ impl Reader {
                     ui.set_min_width((ui.available_width()-32.).max(0.));
                 ui.label(egui::RichText::new("Import a local translation").strong());
                 ui.label("Choose a TSV on a local drive, or enter its full file path. Then select Import.");
+                ui.small("Format: UTF-8 .tsv (max 16 MiB, max 100,000 rows), 5 tab-separated columns with exact header:");
+                ui.monospace("edition\tbook\tchapter\tverse\ttext");
+                ui.small("Example: MYTR\tJohn\t3\t16\tFor God so loved the world... (Edition ID must not be ASV, WEB, or demo.)");
                 if ui.add(egui::TextEdit::singleline(&mut self.library.import_path)
                     .hint_text("Full local translation .tsv path").desired_width(ui.available_width()).char_limit(32767)).changed(){self.library.import_notice=None;}
                 ui.horizontal_wrapped(|ui|{
