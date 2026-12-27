@@ -21,6 +21,7 @@ mod words;
 mod workspace;
 mod input_policy;
 mod controller;
+mod narrator;
 use bibledesk_native_reader::{Passage, catalog::Catalog, remember};
 use eframe::egui::{self, Button, RichText};
 use std::{env, io, path::PathBuf};
@@ -47,6 +48,7 @@ struct Reader {
     source: String,
     query: String,
     results: Option<Vec<Passage>>,
+    narrator: narrator::Narrator,
 }
 
 impl Reader {
@@ -100,6 +102,7 @@ impl Reader {
             source,
             query: String::new(),
             results: None,
+            narrator: narrator::Narrator::default(),
         };
         reader.font_size = reader.preferences.active.size;
         let choice = reader.preferences.active.compare.clone();
@@ -155,6 +158,8 @@ impl Reader {
                 self.modules.reset();
                 if destination!=self.current {self.study.close_margin_if_clean();}
                 let changed = destination != self.current;
+                let chapter_changed = destination.book != self.current.book || destination.chapter != self.current.chapter || destination.edition != self.current.edition;
+                if chapter_changed { self.narrator.stop(); }
                 self.current = destination;
                 if changed&&!from_words {self.workspace.clear_word_context();}
                 self.workspace.reveal();
@@ -213,7 +218,7 @@ impl Reader {
                     .id(egui::Id::unique("reader-query"))
                     .hint_text(if narrow { "Word or John 3:16" } else { "Words or John 3:16" })
                     .char_limit(160)
-                    .desired_width(if narrow { 115. } else if !self.workspace.nav_rail { 150. } else if compact { 165. } else { 210. }),
+                    .desired_width(if narrow { 115. } else if !self.workspace.nav_rail { 140. } else if compact || ui.available_rect_before_wrap().width() < 920. { 135. } else { 195. }),
             )
             .labelled_by(label.id);
         if focus_find || ui.input_mut(|i| {
@@ -373,34 +378,100 @@ impl Reader {
         let active=self.destination();
         let locked=self.nav_locked();
         let mut next=None;
+        let mut toggle_expand=false;
         let rect = ui.ctx().content_rect();
-        let rail_w = if rect.width() < 1040. { 156. } else { 180. };
+        let expanded = self.preferences.active.nav_expanded;
+        let rail_w = if expanded {
+            if rect.width() < 1040. { 156. } else { 180. }
+        } else {
+            66.
+        };
         let short = rect.height() < 560.;
         egui::Panel::left("main-navigation").resizable(false).exact_size(rail_w)
-            .frame(egui::Frame::new().fill(navy).inner_margin(if short { 9. } else { 12. }))
+            .frame(egui::Frame::new().fill(navy).inner_margin(if !expanded { 6. } else if short { 9. } else { 12. }))
             .show(ui, |ui| {
                 ui.style_mut().visuals=egui::Visuals::dark();
-                ui.spacing_mut().item_spacing.y = if short { 4. } else { 9. };
-                ui.add_space(if short { 3. } else { 9. });
-                ui.label(RichText::new("BibleDesk").size(if short { 21. } else { 24. }).strong().color(light));
-                ui.label(RichText::new("LOCAL STUDY").size(if short { 11. } else { 12. }).strong().color(gold));
-                ui.add_space(if short { 8. } else { 18. });
-                let btn_h = if short { 29. } else { controller::layout(ui).control_height.max(38.) };
-                for name in ["Read","Notebook","Prayer Atlas","Church","Library","Settings","Documents"] {
-                    let selected = active == name;
-                    let button=Button::new(RichText::new(name).size(if short { 14. } else { 15. }).color(if selected {gold} else {light}))
-                        .fill(if selected {egui::Color32::from_rgb(46,67,89)} else {navy})
-                        .min_size(egui::vec2(ui.available_width(),btn_h));
-                    let response=ui.add_enabled(!locked || selected,button);
-                    if locked && !selected { response.clone().on_hover_text("Save or discard changes before switching pages."); }
-                    if controller::clicked(ui,&response,!locked){next=Some(name);}
+                ui.spacing_mut().item_spacing.y = if short { 4. } else { 8. };
+                if expanded {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("BibleDesk").size(if short { 20. } else { 22. }).strong().color(light));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let btn = Button::new(RichText::new("«").size(14.).strong().color(gold))
+                                .fill(egui::Color32::from_rgb(31, 49, 71))
+                                .min_size(egui::vec2(26., 24.));
+                            if ui.add(btn).on_hover_text("Collapse navigation to slim icon rail").clicked() {
+                                toggle_expand = true;
+                            }
+                        });
+                    });
+                    ui.label(RichText::new("LOCAL STUDY").size(if short { 11. } else { 12. }).strong().color(gold));
+                    ui.add_space(if short { 6. } else { 14. });
+                    let btn_h = if short { 29. } else { controller::layout(ui).control_height.max(36.) };
+                    for name in ["Read","Notebook","Prayer Atlas","Church","Library","Settings","Documents"] {
+                        let selected = active == name;
+                        let button=Button::new(RichText::new(name).size(if short { 14. } else { 15. }).color(if selected {gold} else {light}))
+                            .fill(if selected {egui::Color32::from_rgb(46,67,89)} else {navy})
+                            .min_size(egui::vec2(ui.available_width(),btn_h));
+                        let response=ui.add_enabled(!locked || selected,button);
+                        if locked && !selected { response.clone().on_hover_text("Save or discard changes before switching pages."); }
+                        if controller::clicked(ui,&response,!locked){next=Some(name);}
+                    }
+                    ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT),|ui| {
+                        ui.label(RichText::new("Your study stays local").size(if short { 11. } else { 12. }).color(light));
+                        ui.label(RichText::new("PRIVATE WORKSPACE").size(if short { 10. } else { 11. }).color(gold));
+                    });
+                } else {
+                    // Slim readable icon rail by default (expandable via accessible button, persisted).
+                    let expand_btn = Button::new(RichText::new("»").size(15.).strong().color(gold))
+                        .fill(egui::Color32::from_rgb(31, 49, 71))
+                        .min_size(egui::vec2(ui.available_width(), 26.));
+                    if ui.add(expand_btn).on_hover_text("Expand navigation sidebar").clicked() {
+                        toggle_expand = true;
+                    }
+                    ui.vertical_centered(|ui| {
+                        ui.label(RichText::new("BD").size(13.).strong().color(gold))
+                            .on_hover_text("BibleDesk — Local Study");
+                    });
+                    ui.add_space(if short { 2. } else { 6. });
+                    let btn_h = if short { 32. } else { 38. };
+                    const ITEMS: [(&str, &str, &str); 7] = [
+                        ("Read", "Read", "Read Scripture"),
+                        ("Notebook", "Notes", "Notebook (Private notes & highlights)"),
+                        ("Prayer Atlas", "Atlas", "Prayer Atlas (Private journal)"),
+                        ("Church", "Church", "Church (Optional local service)"),
+                        ("Library", "Lib", "Library (Bundled & imported editions)"),
+                        ("Settings", "Prefs", "Settings (Reading & display)"),
+                        ("Documents", "Docs", "Study documents"),
+                    ];
+                    for (name, short_label, tip) in ITEMS {
+                        let selected = active == name;
+                        let button = Button::new(
+                            RichText::new(short_label)
+                                .size(11.5)
+                                .strong()
+                                .color(if selected { gold } else { light }),
+                        )
+                        .fill(if selected { egui::Color32::from_rgb(46, 67, 89) } else { navy })
+                        .min_size(egui::vec2(ui.available_width(), btn_h));
+                        let response = ui.add_enabled(!locked || selected, button).on_hover_text(
+                            if locked && !selected { "Save or discard changes before switching pages." } else { tip },
+                        );
+                        if controller::clicked(ui, &response, !locked) {
+                            next = Some(name);
+                        }
+                    }
                 }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT),|ui| {
-                    ui.label(RichText::new("Your study stays local").size(if short { 11. } else { 12. }).color(light));
-                    ui.label(RichText::new("PRIVATE WORKSPACE").size(if short { 10. } else { 11. }).color(gold));
-                });
             });
-        if let Some(name)=next {self.change_destination(name);}
+        if toggle_expand {
+            self.preferences.active.nav_expanded = !self.preferences.active.nav_expanded;
+            if let Err(e) = self.preferences.persist_active(&self.journal) {
+                self.error = Some(format!("Could not save navigation setting: {e}"));
+            }
+        }
+        if let Some(name)=next {
+            if name != "Read" { self.narrator.stop(); }
+            self.change_destination(name);
+        }
     }
     fn content_page(&mut self, ui: &mut egui::Ui) {
         self.apply_surface(ui);
@@ -479,7 +550,9 @@ impl Reader {
                     });
                     ui.menu_button("Study",|ui|{
                         if ui.add_enabled(self.destination()=="Read"&&!self.nav_locked(),Button::new("Toggle study panel")).clicked(){self.workspace.drawer=!self.workspace.drawer;ui.close();}
+                        if ui.add_enabled(self.destination()=="Read"&&!self.nav_locked(),Button::new("Study guide (right pane)")).clicked(){self.workspace.open_study_guide();ui.close();}
                         if ui.add_enabled(self.destination()=="Read"&&!self.nav_locked(),Button::new("Guided learning / reading plan")).clicked(){self.workspace.open_learning();ui.close();}
+                        if ui.add_enabled(self.destination()=="Read",Button::new(if self.narrator.panel_open {"Hide Read aloud"} else {"Read aloud (Kokoro ONNX)"})).clicked(){self.narrator.panel_open=!self.narrator.panel_open;ui.close();}
                         for (name,dest) in [("Open Notebook","Notebook"),("Open Prayer Atlas","Prayer Atlas"),("Study documents","Documents"),("Open Church","Church")]{
                             if ui.add_enabled(!self.nav_locked(),Button::new(name)).clicked(){destination=Some(dest);ui.close();}
                         }
@@ -570,6 +643,23 @@ impl Reader {
                         if controller::clicked(ui, &study_btn, allowed) {
                             self.workspace.drawer = !self.workspace.drawer;
                         }
+                        let guide_open = self.workspace.drawer && self.workspace.is_study_guide_tab();
+                        let guide_btn = ui.add_enabled(allowed, Button::new("Study guide").selected(guide_open))
+                            .on_hover_text("Open Study guide in right-hand drawer");
+                        if controller::clicked(ui, &guide_btn, allowed) {
+                            if guide_open {
+                                self.workspace.drawer = false;
+                            } else {
+                                self.workspace.open_study_guide();
+                            }
+                        }
+                        let listen_btn = ui.add(
+                            Button::new(if self.narrator.is_busy() { "Listen ●" } else { "Listen" })
+                                .selected(self.narrator.panel_open || self.narrator.is_busy()),
+                        ).on_hover_text("Local Kokoro ONNX verse/chapter read-aloud");
+                        if listen_btn.clicked() {
+                            self.narrator.panel_open = !self.narrator.panel_open;
+                        }
                     } else {
                         ui.label("Edition");ui.strong(&self.current.edition);
                         asv=ui.add_enabled(!locked,Button::new("Read ASV")).clicked();web=ui.add_enabled(!locked,Button::new("Read WEB")).clicked();
@@ -622,6 +712,9 @@ impl Reader {
                     }
                 });
             });
+            if self.narrator.panel_open {
+                self.narrator_bar(ui);
+            }
             if let Some(message) = &self.error {
                 ui.colored_label(ui.visuals().error_fg_color, message);
             }
@@ -633,6 +726,81 @@ impl Reader {
             self.inspect(ui);
             self.chapter_view(ui);
         });
+    }
+    fn narrator_bar(&mut self, ui: &mut egui::Ui) {
+        let night = self.preferences.active.night;
+        let fill = if night { egui::Color32::from_rgb(36, 46, 59) } else { egui::Color32::from_rgb(252, 249, 241) };
+        let stroke = egui::Stroke::new(1., ui.visuals().widgets.noninteractive.bg_stroke.color);
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(stroke)
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(7., 4.);
+                ui.spacing_mut().button_padding = egui::vec2(8., 4.);
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("Read aloud · Local Kokoro ONNX");
+                    if !self.narrator.available() {
+                        ui.small(self.narrator.runtime_note());
+                        if ui.button("Close").clicked() {
+                            self.narrator.panel_open = false;
+                        }
+                        return;
+                    }
+                    ui.menu_button(self.narrator.voice_label(), |ui| {
+                        for (idx, (_, label)) in narrator::KOKORO_VOICES.iter().enumerate() {
+                            if ui.selectable_label(self.narrator.voice_idx == idx, *label).clicked() {
+                                self.narrator.voice_idx = idx;
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.menu_button(format!("Rate: {:.2}×", self.narrator.speed), |ui| {
+                        for rate in narrator::RATE_PRESETS {
+                            if ui.selectable_label((self.narrator.speed - rate).abs() < 0.01, format!("{rate:.2}×")).clicked() {
+                                self.narrator.speed = rate;
+                                ui.close();
+                            }
+                        }
+                    });
+                    let busy = self.narrator.is_busy();
+                    if ui.add_enabled(!busy, Button::new("Read verse")).clicked() {
+                        if let Some(row) = self.catalog.readings().iter().find(|r| r.address == self.current) {
+                            self.narrator.start_verses(vec![(row.address.clone(), row.text.clone())], ui.ctx().clone());
+                        }
+                    }
+                    if ui.add_enabled(!busy, Button::new("Read chapter")).clicked() {
+                        let queue: Vec<(Passage, String)> = self
+                            .catalog
+                            .readings()
+                            .iter()
+                            .filter(|r| {
+                                r.address.book == self.current.book
+                                    && r.address.chapter == self.current.chapter
+                                    && r.address.verse >= self.current.verse
+                            })
+                            .map(|r| (r.address.clone(), r.text.clone()))
+                            .collect();
+                        self.narrator.start_verses(queue, ui.ctx().clone());
+                    }
+                    let state = self.narrator.playback_state();
+                    if matches!(state, narrator::PlaybackState::Playing | narrator::PlaybackState::Paused) {
+                        let label = if state == narrator::PlaybackState::Paused { "Resume" } else { "Pause" };
+                        if ui.button(label).clicked() {
+                            self.narrator.toggle_pause();
+                        }
+                    }
+                    if ui.add_enabled(busy, Button::new("Stop")).clicked() {
+                        self.narrator.stop();
+                    }
+                    if ui.button("Hide").clicked() {
+                        self.narrator.panel_open = false;
+                    }
+                });
+                let status = self.narrator.status_text();
+                let note = if status.is_empty() { self.narrator.runtime_note().to_string() } else { status };
+                ui.small(note);
+            });
     }
 }
 
@@ -1914,5 +2082,80 @@ fn expanded_menus_and_toolbar_guard_unsaved_notes() {
     }
 
     let _ = std::fs::remove_file(&journal);
+}
+
+#[test]
+fn v26_slim_rail_persistence_and_right_study_guide_drawer() {
+    let journal = env::temp_dir().join(format!(
+        "bd-v26-rail-guide-{}-{}.state",
+        std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+    ));
+    let mut r = Reader::load(journal.clone(), "ASV".into()).expect("ASV load");
+    // Slim icon rail by default
+    assert!(!r.preferences.active.nav_expanded, "left navy rail must default to slim icon rail");
+
+    // Persist expanded setting and verify reload remembers it
+    r.preferences.active.nav_expanded = true;
+    r.preferences.persist_active(&journal).expect("persist nav_expanded");
+    let reloaded = preferences::Options::read(&journal).expect("reload options");
+    assert!(reloaded.nav_expanded, "nav_expanded must persist across restarts");
+
+    // Reset to default slim rail and verify Study guide opens as a RIGHT-hand pane at 853x480 logical (1280x720 @ 150% DPI)
+    r.preferences.active.nav_expanded = false;
+    r.workspace.open_study_guide();
+    let ctx = egui::Context::default();
+    let run_size = |r: &mut Reader, w: f32, h: f32| {
+        for _ in 0..2 {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))),
+                    ..Default::default()
+                },
+                |ui| r.render(ui),
+            )
+            .drop_without_applying_deltas();
+        }
+        let out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))),
+                ..Default::default()
+            },
+            |ui| r.render(ui),
+        );
+        fn collect(s: &egui::Shape, out: &mut Vec<(String, egui::Pos2)>) {
+            match s {
+                egui::Shape::Text(t) => out.push((t.galley.text().to_owned(), t.pos)),
+                egui::Shape::Vec(v) => for inner in v { collect(inner, out); },
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for s in &out.shapes {
+            collect(&s.shape, &mut texts);
+        }
+        out.drop_without_applying_deltas();
+        texts
+    };
+
+    let texts_wide = run_size(&mut r, 853., 480.);
+    let guide_x = texts_wide
+        .iter()
+        .find(|(s, _)| s.contains("Open guided practice"))
+        .map(|(_, p)| p.x)
+        .unwrap_or_else(|| panic!("Study guide body visible at 853x480; got {:?}", texts_wide));
+    assert!(guide_x > 440., "Study guide must dock on the right at 1280x720 @ 150% DPI (got x={guide_x})");
+
+    // At compact 600x400 logical (900x600 @ 150% DPI), Study guide falls back to adaptive bottom sheet
+    let texts_compact = run_size(&mut r, 600., 400.);
+    let guide_y = texts_compact
+        .iter()
+        .find(|(s, _)| s == "Dismiss")
+        .map(|(_, p)| p.y)
+        .expect("Study guide bottom sheet visible at compact 600x400");
+    assert!(guide_y > 160., "Study guide must use adaptive bottom sheet at compact 600x400 (got y={guide_y})");
+
+    let _ = std::fs::remove_file(&journal);
+    let _ = std::fs::remove_file(journal.with_extension("state.preferences.json"));
 }
 

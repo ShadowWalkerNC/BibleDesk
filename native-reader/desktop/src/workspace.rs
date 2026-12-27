@@ -87,6 +87,8 @@ impl Workspace {
     }
     pub(super) fn keep_margin_editor_visible(&mut self){self.drawer=true;self.tab=0;self.focus=false;}
     pub(super) fn open_learning(&mut self){self.drawer=true;self.tab=9;self.focus=false;self.guided_picker=true;}
+    pub(super) fn open_study_guide(&mut self){self.drawer=true;self.tab=4;self.focus=false;}
+    pub(super) fn is_study_guide_tab(&self)->bool{matches!(self.tab,4|9)}
 }
 
 impl Reader {
@@ -97,9 +99,24 @@ impl Reader {
         // consumes most of the reading column. Separate panel IDs retain sizes.
         let controls=controller::layout(ui);
         let large=controls.control_height>32.;
-        // Dock as a right-hand side drawer at >= 900px logical so the selected verse stays visible
-        // beside the study panel. For logical width < 900, use a compact bottom sheet <= 50% height.
-        let bottom = controls.bottom_study || width < 900. || available.height() < 460.;
+        // Study guide opens on demand as a dedicated RIGHT-hand pane/drawer whenever usable
+        // (>= 720px central width and >= 360px height), falling back to an adaptive bottom sheet
+        // only on narrow/short screens. General study tools keep the >= 900px right-drawer threshold.
+        let guide_mode = self.workspace.is_study_guide_tab();
+        let bottom = if guide_mode {
+            controller::active(ui) || width < 720. || available.height() < 320.
+        } else {
+            controls.bottom_study || width < 900. || available.height() < 460.
+        };
+        if ui.input(|i| i.key_pressed(egui::Key::Escape))
+            && !self.study.margin_dirty()
+            && !self.nav_locked()
+            && !self.workspace.desk
+        {
+            self.study.close_margin_if_clean();
+            self.workspace.drawer = false;
+            return;
+        }
         let dock = if bottom {
             let max_height = (available.height() * 0.50).max(140.);
             let min_height = (available.height() * 0.32).max(120.).min(max_height);
@@ -163,6 +180,25 @@ impl Reader {
                             if let Some((_,name))=EXTRA.iter().find(|(id,_)|*id==self.workspace.tab){ui.strong(*name);}
                         });
                     }
+                } else if guide_mode {
+                    let anchor = {
+                        let p = &self.current;
+                        format!("{} · {} {}:{}", p.edition, p.book, p.chapter, p.verse)
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Study guide").size(18.).strong());
+                        let allowed = !self.study.margin_dirty() && !self.nav_locked();
+                        let close = ui.add_enabled(allowed, Button::new("Close")).on_hover_text("Close Study guide (Esc)");
+                        if controller::clicked(ui, &close, allowed) {
+                            self.study.close_margin_if_clean();
+                            self.workspace.drawer = false;
+                        }
+                        let tools = ui.add_enabled(allowed, Button::new("Study tools")).on_hover_text("Switch to Word, References, Sources, and Notes");
+                        if controller::clicked(ui, &tools, allowed) {
+                            self.workspace.tab = 6;
+                        }
+                    });
+                    ui.small(&anchor);
                 }else{
                 let anchor = {
                     let p = &self.current;
@@ -923,7 +959,23 @@ impl Reader {
                             }
                         });
                         // Subtle left-margin hairline keeps active verse scannable without boxing Scripture.
-                        if active && r.address.verse > 1 {
+                        // Verified Kokoro playback highlights the actively playing verse only.
+                        let speaking_this = self.narrator.active_verse().as_ref() == Some(&r.address);
+                        if speaking_this {
+                            let rr = row_ui.response.rect;
+                            let gold = egui::Color32::from_rgb(198, 146, 52);
+                            ui.painter().rect_filled(
+                                rr.expand2(egui::vec2(6., 2.)),
+                                4.,
+                                if self.preferences.active.night {
+                                    egui::Color32::from_rgba_unmultiplied(198, 146, 52, 42)
+                                } else {
+                                    egui::Color32::from_rgba_unmultiplied(231, 210, 166, 85)
+                                },
+                            );
+                            ui.painter().vline(rr.left() - 8., rr.y_range(), egui::Stroke::new(3., gold));
+                            ui.small(RichText::new("Speaking (Kokoro ONNX)").color(gold));
+                        } else if active && r.address.verse > 1 {
                             let rr = row_ui.response.rect;
                             let x = rr.left() - 8.;
                             ui.painter().vline(x, rr.y_range(), egui::Stroke::new(2., accent));
