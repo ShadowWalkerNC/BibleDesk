@@ -87,6 +87,8 @@ impl Workspace {
     }
     pub(super) fn keep_margin_editor_visible(&mut self){self.drawer=true;self.tab=0;self.focus=false;}
     pub(super) fn open_learning(&mut self){self.drawer=true;self.tab=9;self.focus=false;self.guided_picker=true;}
+    pub(super) fn open_study_guide(&mut self){self.drawer=true;self.tab=4;self.focus=false;}
+    pub(super) fn is_study_guide_tab(&self)->bool{matches!(self.tab,4|9)}
 }
 
 impl Reader {
@@ -97,22 +99,40 @@ impl Reader {
         // consumes most of the reading column. Separate panel IDs retain sizes.
         let controls=controller::layout(ui);
         let large=controls.control_height>32.;
-        let bottom=controls.bottom_study || available.height() < 650. || width < 740. || (!self.workspace.nav_rail && !self.workspace.desk);
+        // Study guide opens on demand as a dedicated RIGHT-hand pane/drawer whenever usable
+        // (>= 720px central width and >= 360px height), falling back to an adaptive bottom sheet
+        // only on narrow/short screens. General study tools keep the >= 900px right-drawer threshold.
+        let guide_mode = self.workspace.is_study_guide_tab();
+        let bottom = if guide_mode {
+            controller::active(ui) || width < 720. || available.height() < 320.
+        } else {
+            controls.bottom_study || width < 900. || available.height() < 460.
+        };
+        if ui.input(|i| i.key_pressed(egui::Key::Escape))
+            && !self.study.margin_dirty()
+            && !self.nav_locked()
+            && !self.workspace.desk
+        {
+            self.study.close_margin_if_clean();
+            self.workspace.drawer = false;
+            return;
+        }
         let dock = if bottom {
-            // Reserve reading space, but do not let an old tiny saved panel size starve the tool body.
-            let max_height = (available.height() * 0.80).max(120.);
-            let min_height = (available.height() * 0.52).max(120.).min(max_height);
+            let max_height = (available.height() * 0.50).max(140.);
+            let min_height = (available.height() * 0.32).max(120.).min(max_height);
             egui::Panel::bottom("margin-bottom").resizable(true)
-                .default_size((available.height() * 0.67).clamp(min_height,max_height))
-                .size_range(min_height ..=max_height)
+                .default_size((available.height() * 0.48).clamp(min_height, max_height))
+                .size_range(min_height..=max_height)
         } else {
             egui::Panel::right("margin").resizable(true)
-                .default_size(305.).size_range(220. ..=(width * 0.37).max(245.))
+                .default_size((width * 0.34).clamp(295., 380.))
+                .size_range(260. ..=(width * 0.38).clamp(280., 400.))
         };
         dock
             .frame(egui::Frame::new().fill(if self.preferences.active.night {egui::Color32::from_rgb(30,39,51)}else{egui::Color32::from_rgb(255,253,247)}).inner_margin(16.))
             .show(ui, |ui| {
                 surface_style(ui,self.preferences.active.night);
+                if !bottom { ui.set_max_width(ui.available_width()); }
                 ui.spacing_mut().item_spacing.y=5.;
                 ui.spacing_mut().button_padding=egui::vec2(8.,4.);
                 ui.spacing_mut().interact_size.y=if large{controls.control_height}else{25.};
@@ -138,7 +158,7 @@ impl Reader {
                     });
                     if self.study.margin_dirty(){ui.small("Save or cancel the margin note before switching study tools.");}
                     else {
-                        const PRIMARY:&[(usize,&str)]=&[(6,"Word study"),(1,"References"),(12,"Sources"),(0,"Notes")];
+                        const PRIMARY:&[(usize,&str)]=&[(6,"Word"),(1,"References"),(12,"Sources"),(0,"Notes")];
                         const EXTRA:&[(usize,&str)]=&[(9,"Reading plan"),(11,"Study context"),(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")];
                         let allowed=!self.nav_locked();
                         ui.horizontal_wrapped(|ui|{
@@ -148,40 +168,76 @@ impl Reader {
                             }
                             // Popup scrolls in its own bounded viewport; it never grows the inline header.
                             ui.add_enabled_ui(allowed,|ui|{
-                                egui::ComboBox::from_id_salt("compact-study-tools")
-                                    .selected_text("More study tools").width(148.).height(220.)
-                                    .show_ui(ui,|ui|{
+                                ui.menu_button("More study tools", |ui| {
+                                    egui::ScrollArea::vertical().max_height(220.).show(ui, |ui| {
                                         for &(id,name) in EXTRA{
                                             let choice=ui.selectable_label(self.workspace.tab==id,name);
-                                            if controller::clicked(ui,&choice,allowed){self.workspace.tab=id;}
+                                            if controller::clicked(ui,&choice,allowed){self.workspace.tab=id;ui.close();}
                                         }
                                     });
+                                });
                             });
                             if let Some((_,name))=EXTRA.iter().find(|(id,_)|*id==self.workspace.tab){ui.strong(*name);}
                         });
                     }
+                } else if guide_mode {
+                    let anchor = {
+                        let p = &self.current;
+                        format!("{} · {} {}:{}", p.edition, p.book, p.chapter, p.verse)
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Study guide").size(18.).strong());
+                        let allowed = !self.study.margin_dirty() && !self.nav_locked();
+                        let close = ui.add_enabled(allowed, Button::new("Close")).on_hover_text("Close Study guide (Esc)");
+                        if controller::clicked(ui, &close, allowed) {
+                            self.study.close_margin_if_clean();
+                            self.workspace.drawer = false;
+                        }
+                        let tools = ui.add_enabled(allowed, Button::new("Study tools")).on_hover_text("Switch to Word, References, Sources, and Notes");
+                        if controller::clicked(ui, &tools, allowed) {
+                            self.workspace.tab = 6;
+                        }
+                    });
+                    ui.small(&anchor);
                 }else{
+                let anchor = {
+                    let p = &self.current;
+                    format!("{} · {} {}:{}", p.edition, p.book, p.chapter, p.verse)
+                };
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Study panel").size(18.).strong());
-                    if !self.workspace.desk || self.workspace.drawer {let allowed=!self.study.margin_dirty();let dismiss=ui.add_enabled(allowed,Button::new("Dismiss")).on_hover_text("Close study panel");if controller::clicked(ui,&dismiss,allowed&&!self.nav_locked()){self.study.close_margin_if_clean();self.workspace.drawer=false;}}
+                    if !self.workspace.desk || self.workspace.drawer {let allowed=!self.study.margin_dirty()&&!self.nav_locked();let dismiss=ui.add_enabled(allowed,Button::new("Dismiss")).on_hover_text("Close study panel");if controller::clicked(ui,&dismiss,allowed){self.study.close_margin_if_clean();self.workspace.drawer=false;}}
                 });
                 if (self.workspace.guided.is_some()||self.workspace.guided_picker)&&self.workspace.tab!=9{let allowed=!self.nav_locked();let response=ui.add_enabled(allowed,Button::new("Return to guided learning"));if controller::clicked(ui,&response,allowed)&&self.guided_return_to_learning().is_err(){self.error=Some("Save or cancel your private note before returning to practice.".into());}}
                 if let Some(prev) = self.refs.history.last().cloned() {
-                    if ui.button("Back one passage").clicked() { self.visit(prev,false); }
+                    let allowed = !self.nav_locked();
+                    let back = ui.add_enabled(allowed, Button::new("Back one passage"));
+                    if controller::clicked(ui, &back, allowed) { self.visit(prev,false); }
                 }
-                let p = &self.current;
-                let anchor = format!("{} {}:{}", p.book, p.chapter, p.verse);
-                ui.label(RichText::new(format!("{} · {anchor}",p.edition)).size(15.).strong());
+                ui.label(RichText::new(&anchor).size(15.).strong());
                 if self.study.margin_dirty(){ui.small("Save or cancel the margin note before switching study tools.");}
-                else if self.workspace.nav_rail && !self.workspace.desk {
+                else if !self.workspace.desk {
+                    const PRIMARY:&[(usize,&str)]=&[(6,"Word"),(1,"References"),(12,"Sources"),(0,"Notes")];
+                    const EXTRA:&[(usize,&str)]=&[(9,"Reading plan"),(11,"Study context"),(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")];
+                    let allowed=!self.nav_locked();
                     ui.horizontal_wrapped(|ui| {
-                        for (i,name) in [(6,"Word"),(1,"References"),(12,"Sources"),(0,"Notes")] {
-                            if controller::active(ui){let tab=ui.selectable_label(self.workspace.tab==i,name);if controller::clicked(ui,&tab,!self.nav_locked()){self.workspace.tab=i;}}
-                            else{ui.selectable_value(&mut self.workspace.tab,i,name);}
+                        for &(id,name) in PRIMARY {
+                            let choice=ui.add_enabled(allowed,egui::Button::selectable(self.workspace.tab==id,name));
+                            if controller::clicked(ui,&choice,allowed){self.workspace.tab=id;}
                         }
                     });
-                    ui.collapsing("More study tools", |ui| {
-                        for (i,name) in [(9,"Reading plan"),(11,"Study context"),(2,"Glossary"),(3,"Commentary"),(4,"Study guide"),(5,"History"),(7,"Lexicons"),(8,"Linked Scripture"),(10,"Evidence context")] { ui.selectable_value(&mut self.workspace.tab,i,name); }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_enabled_ui(allowed,|ui|{
+                            ui.menu_button("More study tools", |ui| {
+                                egui::ScrollArea::vertical().max_height(220.).show(ui, |ui| {
+                                    for &(id,name) in EXTRA {
+                                        let choice=ui.selectable_label(self.workspace.tab==id,name);
+                                        if controller::clicked(ui,&choice,allowed){self.workspace.tab=id;ui.close();}
+                                    }
+                                });
+                            });
+                        });
+                        if let Some((_,name))=EXTRA.iter().find(|(id,_)|*id==self.workspace.tab){ui.strong(*name);}
                     });
                 } else {
                 ui.horizontal_wrapped(|ui| {
@@ -338,15 +394,13 @@ impl Reader {
     fn study_guide_entry_panel(&mut self,ui:&mut egui::Ui){
         ui.heading("Study guide");
         ui.small("Read, Notice, Explore, Reflect. Follow your own observations and the cited sources, not generated answers.");
-        ui.add_space(6.);
+        ui.add_space(3.);
         let unlocked=!self.nav_locked();
         ui.strong("Guided practice");
-        ui.label("Choose an optional lesson or practice the current verse. Chapter completion and private notes are separate.");
         let guided=ui.add_enabled(unlocked,Button::new("Open guided practice"));
         if controller::clicked(ui,&guided,unlocked){self.workspace.open_learning();return;}
         ui.separator();
         ui.strong("Study context and private guide document");
-        ui.label("Review exact source links and your own notes. Start a private study guide document from the selected verse there.");
         let context=ui.add_enabled(unlocked,Button::new("Open Study context"));
         if controller::clicked(ui,&context,unlocked){self.workspace.tab=11;self.workspace.drawer=true;self.workspace.focus=false;return;}
         if !unlocked{ui.small("Save or cancel unsaved changes before switching study tools.");}
@@ -466,6 +520,7 @@ impl Reader {
         self.chapter_view_in_layout(ui, false);
     }
     fn chapter_view_in_layout(&mut self, ui: &mut egui::Ui, in_desk: bool) {
+        let nav_unlocked = !self.nav_locked();
         let rows = self.catalog.readings();
         let starts = &self.workspace.starts;
         let p = &self.current;
@@ -479,17 +534,19 @@ impl Reader {
         let mut margin_click=false;
         let mut desk = false;
         let key = |k| ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, k));
-        if key(egui::Key::ArrowLeft) {
-            jump = self.catalog.previous(p).map(|r| r.address.clone());
-        }
-        if key(egui::Key::ArrowRight) {
-            jump = self.catalog.next(p).map(|r| r.address.clone());
-        }
-        if key(egui::Key::PageUp) && index > 0 {
-            jump = Some(first(index - 1).clone());
-        }
-        if key(egui::Key::PageDown) && index + 1 < starts.len() {
-            jump = Some(first(index + 1).clone());
+        if nav_unlocked {
+            if key(egui::Key::ArrowLeft) {
+                jump = self.catalog.previous(p).map(|r| r.address.clone());
+            }
+            if key(egui::Key::ArrowRight) {
+                jump = self.catalog.next(p).map(|r| r.address.clone());
+            }
+            if key(egui::Key::PageUp) && index > 0 {
+                jump = Some(first(index - 1).clone());
+            }
+            if key(egui::Key::PageDown) && index + 1 < starts.len() {
+                jump = Some(first(index + 1).clone());
+            }
         }
         let simple_page = !in_desk && !self.workspace.controls && (self.workspace.nav_rail || (!self.workspace.desk && !self.files && matches!(p.edition.as_str(), "ASV" | "WEB")));
         if !self.workspace.focus && !simple_page {
@@ -693,6 +750,35 @@ impl Reader {
                 c.first().unwrap().address.edition
             ));
         }
+        // On deep verse jumps (verse > 4), show a quiet borderless breadcrumb on the paper canvas
+        // so book/chapter context remains clear without a heavy shaded sticky banner.
+        if !in_desk && !parallel && p.verse > 4 {
+            let night = self.preferences.active.night;
+            let paper = if night { egui::Color32::from_rgb(32, 36, 41) } else { egui::Color32::from_rgb(250, 247, 237) };
+            let ink = if night { egui::Color32::from_rgb(239, 235, 226) } else { egui::Color32::from_rgb(49, 44, 38) };
+            let accent = if night { egui::Color32::from_rgb(225, 190, 126) } else { egui::Color32::from_rgb(125, 83, 40) };
+            let edition_name = match p.edition.as_str() {
+                "ASV" => "American Standard Version",
+                "WEB" => "World English Bible",
+                _ => p.edition.as_str(),
+            };
+            let reading_font = self.preferences.active.reading(ui.ctx());
+            let bounds = ui.available_rect_before_wrap().intersect(ui.clip_rect());
+            ui.scope(|ui| {
+                ui.set_clip_rect(ui.clip_rect().intersect(bounds));
+                egui::Frame::new()
+                    .fill(paper)
+                    .inner_margin(egui::Margin::symmetric(12, 3))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.;
+                            ui.label(RichText::new(format!("{} {}", p.book, p.chapter)).size(14.).family(reading_font).color(ink).strong());
+                            ui.label(RichText::new(format!("· {edition_name}")).size(12.).color(accent));
+                        });
+                    });
+            });
+        }
         let end = starts.get(index + 1).copied().unwrap_or(rows.len());
         // The right inspector has already reserved its panel width; the
         // central UI clip may still span it. Bound every reader paint to
@@ -735,22 +821,38 @@ impl Reader {
                 let mut render_body = |ui: &mut egui::Ui| {
                 let reading_font = self.preferences.active.reading(ui.ctx());
                 if !in_desk && !parallel {
-                    let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49,44,38) };
-                    let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
+                    let night = self.preferences.active.night;
+                    let ink = if night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49, 44, 38) };
+                    let muted_ink = if night { egui::Color32::from_rgb(162, 174, 188) } else { egui::Color32::from_rgb(112, 102, 88) };
+                    let accent = if night { egui::Color32::from_rgb(225, 190, 126) } else { egui::Color32::from_rgb(125, 83, 40) };
+                    let edition_name = match p.edition.as_str() {
+                        "ASV" => "American Standard Version",
+                        "WEB" => "World English Bible",
+                        _ => p.edition.as_str(),
+                    };
                     ui.add_space(8.);
-                    ui.horizontal_wrapped(|ui| {ui.spacing_mut().item_spacing.x=8.;ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));ui.label(RichText::new(format!("CHAPTER {}",p.chapter)).size(12.).strong().color(accent));});
-                    ui.label(RichText::new(match p.edition.as_str(){"ASV"=>"American Standard Version","WEB"=>"World English Bible",_=>p.edition.as_str()}).size(15.).color(ink));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.;
+                        ui.label(RichText::new(&p.book).size(32.).family(reading_font.clone()).color(ink));
+                        ui.label(RichText::new(format!("CHAPTER {}", p.chapter)).size(12.).strong().color(accent));
+                    });
+                    ui.label(RichText::new(edition_name).size(15.).color(ink));
                     ui.add_space(3.);
                     if simple_page {
+                        let unlocked = nav_unlocked;
+                        let prev_ch_on = unlocked && index > 0;
+                        let next_ch_on = unlocked && index + 1 < starts.len();
+                        let prev_v_on = unlocked && self.catalog.previous(p).is_some();
+                        let next_v_on = unlocked && self.catalog.next(p).is_some();
                         ui.separator();
                         ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x=8.;
-                            ui.spacing_mut().button_padding.x=5.;
-                            if ui.add_enabled(index>0,Button::new(RichText::new("Earlier chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index-1).clone());}
-                            ui.label(RichText::new(format!("{} {}:{}",p.book,p.chapter,p.verse)).size(15.).strong().color(ink));
-                            if ui.add_enabled(index+1<starts.len(),Button::new(RichText::new("Later chapter").color(ink)).frame(false)).clicked(){jump=Some(first(index+1).clone());}
-                            if ui.add_enabled(self.catalog.previous(p).is_some(),Button::new(RichText::new("Previous verse").color(ink)).frame(false)).clicked(){jump= self.catalog.previous(p).map(|r|r.address.clone());}
-                            if ui.add_enabled(self.catalog.next(p).is_some(),Button::new(RichText::new("Next verse").color(ink)).frame(false)).clicked(){jump=self.catalog.next(p).map(|r|r.address.clone());}
+                            ui.spacing_mut().item_spacing.x = 8.;
+                            ui.spacing_mut().button_padding.x = 5.;
+                            if ui.add_enabled(prev_ch_on, Button::new(RichText::new("Earlier chapter").color(if prev_ch_on { ink } else { muted_ink })).frame(false)).clicked() { jump = Some(first(index - 1).clone()); }
+                            ui.label(RichText::new(format!("{} {}:{}", p.book, p.chapter, p.verse)).size(15.).strong().color(ink));
+                            if ui.add_enabled(next_ch_on, Button::new(RichText::new("Later chapter").color(if next_ch_on { ink } else { muted_ink })).frame(false)).clicked() { jump = Some(first(index + 1).clone()); }
+                            if ui.add_enabled(prev_v_on, Button::new(RichText::new("Previous verse").color(if prev_v_on { ink } else { muted_ink })).frame(false)).clicked() { jump = self.catalog.previous(p).map(|r| r.address.clone()); }
+                            if ui.add_enabled(next_v_on, Button::new(RichText::new("Next verse").color(if next_v_on { ink } else { muted_ink })).frame(false)).clicked() { jump = self.catalog.next(p).map(|r| r.address.clone()); }
                         });
                         ui.separator();
                     }
@@ -827,12 +929,13 @@ impl Reader {
                     };
                     let active = r.address == *p;
                     if !in_desk && !parallel && matches!(p.edition.as_str(), "ASV" | "WEB") {
-                        let ink = if self.preferences.active.night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49, 44, 38) };
+                        let night = self.preferences.active.night;
+                        let ink = if night { egui::Color32::WHITE } else { egui::Color32::from_rgb(49, 44, 38) };
+                        let accent = if night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
                         let row_ui = ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = egui::vec2(3., 2.);
                             ui.spacing_mut().button_padding = egui::vec2(1., 0.);
                             ui.spacing_mut().interact_size.y = self.font_size + 3.;
-                            let accent = if self.preferences.active.night { egui::Color32::from_rgb(225,190,126) } else { egui::Color32::from_rgb(125,83,40) };
                             let number = ui.add(Button::new(RichText::new(format!("{}", r.address.verse)).size(13.).color(accent).strong()).selected(active).frame_when_inactive(false));
                             if number.clicked() {
                                 self.workspace.drawer = self.preferences.active.inspect;
@@ -855,8 +958,30 @@ impl Reader {
                                 } else {ui.add(egui::Label::new(styled).selectable(false));}
                             }
                         });
+                        // Subtle left-margin hairline keeps active verse scannable without boxing Scripture.
+                        // Verified Kokoro playback highlights the actively playing verse only.
+                        let speaking_this = self.narrator.active_verse().as_ref() == Some(&r.address);
+                        if speaking_this {
+                            let rr = row_ui.response.rect;
+                            let gold = egui::Color32::from_rgb(198, 146, 52);
+                            ui.painter().rect_filled(
+                                rr.expand2(egui::vec2(6., 2.)),
+                                4.,
+                                if self.preferences.active.night {
+                                    egui::Color32::from_rgba_unmultiplied(198, 146, 52, 42)
+                                } else {
+                                    egui::Color32::from_rgba_unmultiplied(231, 210, 166, 85)
+                                },
+                            );
+                            ui.painter().vline(rr.left() - 8., rr.y_range(), egui::Stroke::new(3., gold));
+                            ui.small(RichText::new("Speaking (Kokoro ONNX)").color(gold));
+                        } else if active && r.address.verse > 1 {
+                            let rr = row_ui.response.rect;
+                            let x = rr.left() - 8.;
+                            ui.painter().vline(x, rr.y_range(), egui::Stroke::new(2., accent));
+                        }
                         if active && self.workspace.reveal && r.address.verse > 4 { row_ui.response.scroll_to_me(Some(egui::Align::Center)); }
-                        ui.add_space(self.preferences.active.space * 0.5);
+                        ui.add_space(self.preferences.active.space * 0.45);
                         if !self.workspace.focus && self.study.margin_marker(ui,&r.address,active){jump=Some(r.address.clone());margin_click=true;word_click=None;}
                         continue;
                     }
@@ -921,7 +1046,7 @@ impl Reader {
                 };
                 if !in_desk && !parallel {
                     let available = ui.available_width().min(reader_viewport.width()).max(1.);
-                    let width = (available - 28.).min(740.).max(1.);
+                    let width = (available - 24.).min(740.).max(1.);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x=0.;
                         ui.add_space(((available - width)/2.).max(0.));

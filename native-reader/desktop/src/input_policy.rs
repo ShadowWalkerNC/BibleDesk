@@ -11,14 +11,15 @@ pub(crate) struct Layout {
 
 pub(crate) fn layout(width: f32, height: f32, controller_mode: bool) -> Layout {
     let valid = width.is_finite() && height.is_finite() && width > 0. && height > 0.;
-    let short = !valid || height < 650.;
-    let compact = !valid || width < 1080. || short || (controller_mode && (width < 1440. || height < 800.));
-    let large = controller_mode || short;
+    let narrow = !valid || width < 900.;
+    let compact_rail = !valid || width < 820. || height < 420. || (controller_mode && (width < 1440. || height < 800.));
+    let bottom_study = narrow || (controller_mode && (width < 1440. || height < 800.));
+    let large = controller_mode;
     Layout {
-        rail: !compact,
-        bottom_study: compact,
+        rail: !compact_rail,
+        bottom_study,
         control_height: if large { 44. } else { 32. },
-        control_font: if large { 16. } else { 15. },
+        control_font: if large { 16. } else { 14. },
     }
 }
 
@@ -195,7 +196,12 @@ mod tests {
         assert!(layout(1280.,720.,true).bottom_study);
         assert!(layout(1280./1.25,720./1.25,true).bottom_study);
         assert_eq!(layout(1280./1.5,720./1.5,true).control_height,44.);
-        assert!(layout(1280.,600.,false).bottom_study);
+        // Desktop 1280x720 at 150% DPI (853x480 logical) keeps the navy rail while using compact bottom study (<900).
+        let scaled = layout(1280./1.5, 720./1.5, false);
+        assert!(scaled.rail);
+        assert!(scaled.bottom_study);
+        // Desktop 1280x600 docks the study panel on the right side so the verse stays visible.
+        assert!(!layout(1280.,600.,false).bottom_study);
         assert!(layout(800.,480.,false).bottom_study);
         assert!(layout(480.,360.,false).bottom_study);
         assert_eq!(layout(1920.,1080.,true).control_height,44.);

@@ -296,40 +296,82 @@ pub(super) fn panel(
         if let Some((dest, ordinal)) = state.related.panel(ui, p, i, &state.key, c) {
             return Some(PanelJump::Word(WordJump{destination:dest,ordinal,page:Some(0)}));
         }
-        // A useful next distinct passage lives directly below the source ID,
+        // Useful next-occurrence actions live directly below the source ID,
         // before the longer lexicon/source-row list.
-        if let Some(&span) = ix.keys.get(&state.key) {
-            let current_address = ix.address(i);
-            let mut next = None;
-            for n in 0..span[1] {
-                let j = ix.post(span, n);
-                let address = ix.address(j);
-                if address > current_address {
-                    if let Some(dest) = ix.passage(address, &p.edition).filter(|dest| c.lookup(dest).is_some()) { next = Some((j, dest)); break; }
-                }
-            }
-            if let Some((j, dest)) = next {
-                if ui.button(format!("Next passage {} {}:{}", dest.book, dest.chapter, dest.verse)).clicked() {
-                    return Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(0)}));
-                }
-            }
-        }
-        if state.book.is_none() {
-            let span=if state.key.contains(':'){ix.queries().get(&state.key)}else{ix.keys.get(&state.key)};
-            if let Some(&span)=span {
-                let next_book=(ix.address(i)>>24)+1;
-                let (mut lo,mut hi)=(0,span[1]);
-                while lo<hi {
-                    let m=(lo+hi)/2;
-                    if ix.address(ix.post(span,m))>>24 < next_book {lo=m+1;}else{hi=m;}
-                }
-                if lo<span[1] {
-                    let j=ix.post(span,lo);
-                    if let Some(dest)=ix.passage(ix.address(j),&p.edition).filter(|p|c.lookup(p).is_some()) {
-                        if ui.button(format!("Next book: {}",dest.book)).clicked(){return Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(lo/16)}));}
+        let mut nav_jump = None;
+        ui.horizontal_wrapped(|ui| {
+            if !state.key.is_empty() && state.book.is_none() {
+                let span = if state.key.contains(':') {
+                    ix.queries().get(&state.key)
+                } else {
+                    ix.keys.get(&state.key)
+                };
+                if let Some(&a) = span {
+                    let mut l = 0;
+                    let mut r = a[1];
+                    while l < r {
+                        let m = (l + r) / 2;
+                        if ix.post(a, m) <= i {
+                            l = m + 1
+                        } else {
+                            r = m
+                        }
+                    }
+                    if l < a[1] {
+                        let j = ix.post(a, l);
+                        if let Some(dest) = ix
+                            .passage(ix.address(j), &p.edition)
+                            .filter(|p| c.lookup(p).is_some())
+                        {
+                            if ui
+                                .button(format!(
+                                    "Next hit {}",
+                                    ix.line(j).split('\t').next().unwrap()
+                                ))
+                                .clicked()
+                            {
+                                nav_jump = Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(l/16)}));
+                            }
+                        }
                     }
                 }
             }
+            if let Some(&span) = ix.keys.get(&state.key) {
+                let current_address = ix.address(i);
+                let mut next = None;
+                for n in 0..span[1] {
+                    let j = ix.post(span, n);
+                    let address = ix.address(j);
+                    if address > current_address {
+                        if let Some(dest) = ix.passage(address, &p.edition).filter(|dest| c.lookup(dest).is_some()) { next = Some((j, dest)); break; }
+                    }
+                }
+                if let Some((j, dest)) = next {
+                    if ui.button(format!("Next passage {} {}:{}", dest.book, dest.chapter, dest.verse)).clicked() {
+                        nav_jump = Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(0)}));
+                    }
+                }
+            }
+            if state.book.is_none() {
+                let span=if state.key.contains(':'){ix.queries().get(&state.key)}else{ix.keys.get(&state.key)};
+                if let Some(&span)=span {
+                    let next_book=(ix.address(i)>>24)+1;
+                    let (mut lo,mut hi)=(0,span[1]);
+                    while lo<hi {
+                        let m=(lo+hi)/2;
+                        if ix.address(ix.post(span,m))>>24 < next_book {lo=m+1;}else{hi=m;}
+                    }
+                    if lo<span[1] {
+                        let j=ix.post(span,lo);
+                        if let Some(dest)=ix.passage(ix.address(j),&p.edition).filter(|p|c.lookup(p).is_some()) {
+                            if ui.button(format!("Next book: {}",dest.book)).clicked(){nav_jump = Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(lo/16)}));}
+                        }
+                    }
+                }
+            }
+        });
+        if let Some(j) = nav_jump {
+            return Some(j);
         }
         let lemma = if state.key.contains(':') {
             ids(tag).first().copied().unwrap_or("")
@@ -409,35 +451,6 @@ pub(super) fn panel(
             ix.keys.get(&state.key)
         };
         if let Some(&a) = span {
-            if let Some(current) = state.selected.filter(|i| range.contains(i)) {
-                let mut l = 0;
-                let mut r = a[1];
-                while l < r {
-                    let m = (l + r) / 2;
-                    if ix.post(a, m) <= current {
-                        l = m + 1
-                    } else {
-                        r = m
-                    }
-                }
-                if l < a[1] && state.book.is_none() {
-                    let j = ix.post(a, l);
-                    if let Some(dest) = ix
-                        .passage(ix.address(j), &p.edition)
-                        .filter(|p| c.lookup(p).is_some())
-                    {
-                        if ui
-                            .button(format!(
-                                "Next hit {}",
-                                ix.line(j).split('\t').next().unwrap()
-                            ))
-                            .clicked()
-                        {
-                            jump = Some(PanelJump::Word(WordJump{destination:dest,ordinal:j,page:Some(l/16)}));
-                        }
-                    }
-                }
-            }
             let mut start = 0;
             let mut end = a[1];
             let bound = |b| {

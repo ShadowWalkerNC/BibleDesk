@@ -19,6 +19,8 @@ pub(super) struct Options {
     pub color: usize,
     #[serde(default)]
     pub compare: String,
+    #[serde(default)]
+    pub nav_expanded: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -36,6 +38,7 @@ impl Default for Options {
             edition: "Last used".into(),
             color: 0,
             compare: String::new(),
+            nav_expanded: false,
         }
     }
 }

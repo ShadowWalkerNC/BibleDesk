@@ -96,9 +96,9 @@ function BibleReaderContent() {
   const [loadingStrongs, setLoadingStrongs] = useState(false);
   const [strongsError, setStrongsError] = useState<string | null>(null);
 
-  // Dynamic panel layout & expansion states
-  const [showLeftHub, setShowLeftHub] = useState(true);
-  const [showRightStudy, setShowRightStudy] = useState(true);
+  // Default to calm single-pane central reading: left Hub collapsed & right Study drawer on demand
+  const [showLeftHub, setShowLeftHub] = useState(false);
+  const [showRightStudy, setShowRightStudy] = useState(false);
   const [isStudyExpanded, setIsStudyExpanded] = useState(false);
   const [isReaderMaximized, setIsReaderMaximized] = useState(false);
 
@@ -146,8 +146,8 @@ function BibleReaderContent() {
         setShowLeftHub(false);
         setShowRightStudy(true);
       } else {
-        setShowLeftHub(true);
-        setShowRightStudy(true);
+        setShowLeftHub(false);
+        setShowRightStudy(false);
       }
     }
   }, []);

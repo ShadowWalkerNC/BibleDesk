@@ -2,7 +2,7 @@
 use super::*;
 const DRAFT_BYTES:usize=8000;
 fn margin_draft_id(p:&Passage)->egui::Id {
-    egui::Id::new(("margin-note-draft",p.book.clone(),p.chapter,p.verse,p.edition.clone()))
+    egui::Id::unique(("margin-note-draft",p.book.clone(),p.chapter,p.verse,p.edition.clone()))
 }
 fn preview(text:&str)->String {
     let line=text.lines().find(|line|!line.trim().is_empty()).unwrap_or("");
@@ -57,7 +57,7 @@ impl Reader {
             if ui.button(if self.study.highlighted(&p){"Remove verse highlight"}else{"Highlight verse"}).clicked(){self.study.notice=Some(match self.study.toggle_mark(&self.journal,&p,self.preferences.active.color){Ok(())=>if self.study.highlighted(&p){"Verse highlight saved.".into()}else{"Verse highlight removed.".into()},Err(e)=>e.to_string()});}
             if ui.button("Open Notebook").clicked(){self.modules.reset();self.show_study();}
         }else{
-            let edit=ui.add(egui::TextEdit::multiline(&mut self.study.draft).id(margin_draft_id(&p)).font(self.preferences.active.note_font()).desired_width(ui.available_width().max(1.)).desired_rows(4).char_limit(DRAFT_BYTES).hint_text("Type your private note"));
+            let edit=ui.add(egui::TextEdit::multiline(&mut self.study.draft).id(margin_draft_id(&p)).font(self.preferences.active.note_font()).margin(egui::Margin::symmetric(8,6)).desired_width((ui.available_width()-4.).max(1.)).desired_rows(4).char_limit(DRAFT_BYTES).hint_text("Type your private note"));
             if self.study.margin_focus{edit.request_focus();self.study.margin_focus=false;}
             let dirty=self.study.margin_dirty();
             let access=self.study.draft_access(&self.journal,&p);let editable=access.is_ok();if let Err(e)=access{ui.label(e.to_string());}
