@@ -152,6 +152,82 @@ function BibleReaderContent() {
   const [isStudyExpanded, setIsStudyExpanded] = useState(false);
   const [isReaderMaximized, setIsReaderMaximized] = useState(false);
 
+  // Focus management refs for mobile/on-demand Study & Hub drawers
+  const hubTriggerRef = useRef<HTMLButtonElement>(null);
+  const studyTriggerRef = useRef<HTMLButtonElement>(null);
+  const lastHubTriggerRef = useRef<HTMLElement | null>(null);
+  const lastStudyTriggerRef = useRef<HTMLElement | null>(null);
+  const hubCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const studyCloseBtnRef = useRef<HTMLButtonElement>(null);
+
+  function isCompactViewport() {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth <= 767 || (window.innerHeight <= 520 && window.innerWidth <= 932);
+  }
+
+  function openHubPanel(triggerEl?: HTMLElement | null) {
+    lastHubTriggerRef.current = triggerEl ?? hubTriggerRef.current;
+    if (isCompactViewport()) setShowRightStudy(false);
+    setShowLeftHub(true);
+    setIsReaderMaximized(false);
+  }
+
+  function closeHubPanel(restoreFocus = true) {
+    setShowLeftHub(false);
+    if (restoreFocus) {
+      const target = lastHubTriggerRef.current ?? hubTriggerRef.current;
+      requestAnimationFrame(() => target?.focus());
+    }
+  }
+
+  function openStudyPanel(
+    tab?: 'study' | 'compare' | 'references' | 'notes' | 'search' | 'connected' | 'research',
+    triggerEl?: HTMLElement | null,
+  ) {
+    lastStudyTriggerRef.current = triggerEl ?? studyTriggerRef.current;
+    if (tab) setActiveTab(tab);
+    if (isCompactViewport()) setShowLeftHub(false);
+    setShowRightStudy(true);
+    setIsReaderMaximized(false);
+  }
+
+  function closeStudyPanel(restoreFocus = true) {
+    setShowRightStudy(false);
+    if (restoreFocus) {
+      const target = lastStudyTriggerRef.current ?? studyTriggerRef.current;
+      requestAnimationFrame(() => target?.focus());
+    }
+  }
+
+  // Move focus into mobile sheet close control on open and allow Escape to dismiss with focus return
+  useEffect(() => {
+    if (showRightStudy && isCompactViewport()) {
+      requestAnimationFrame(() => studyCloseBtnRef.current?.focus());
+    }
+  }, [showRightStudy]);
+
+  useEffect(() => {
+    if (showLeftHub && isCompactViewport()) {
+      requestAnimationFrame(() => hubCloseBtnRef.current?.focus());
+    }
+  }, [showLeftHub]);
+
+  useEffect(() => {
+    if (!showRightStudy && !showLeftHub) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showRightStudy && isCompactViewport()) {
+        e.preventDefault();
+        closeStudyPanel(true);
+      } else if (showLeftHub && isCompactViewport()) {
+        e.preventDefault();
+        closeHubPanel(true);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [showRightStudy, showLeftHub]);
+
   function handleToggleReaderMaximized() {
     if (isReaderMaximized) {
       setIsReaderMaximized(false);
@@ -1108,10 +1184,13 @@ function BibleReaderContent() {
             {/* Panel Layout / Expand Controls */}
             <div className={styles.panelControlGroup} role="toolbar" aria-label="Panel layout controls">
               <button
-                onClick={() => setShowLeftHub(!showLeftHub)}
+                ref={hubTriggerRef}
+                onClick={(e) => (showLeftHub ? closeHubPanel(true) : openHubPanel(e.currentTarget))}
                 className={`${styles.panelToggleBtn} ${showLeftHub ? styles.panelToggleBtnActive : ''}`}
                 title={showLeftHub ? "Collapse Left Hub" : "Show Left Hub (Daily, Plans, Bookmarks)"}
                 aria-label="Toggle Left Panel"
+                aria-expanded={showLeftHub}
+                aria-controls="bibledesk-hub-panel"
               >
                 {showLeftHub ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
                 <span style={{ fontSize: '0.75rem' }}>Hub</span>
@@ -1128,10 +1207,13 @@ function BibleReaderContent() {
               </button>
 
               <button
-                onClick={() => setShowRightStudy(!showRightStudy)}
+                ref={studyTriggerRef}
+                onClick={(e) => (showRightStudy ? closeStudyPanel(true) : openStudyPanel(undefined, e.currentTarget))}
                 className={`${styles.panelToggleBtn} ${showRightStudy ? styles.panelToggleBtnActive : ''}`}
                 title={showRightStudy ? "Collapse Study Panel" : "Show Study Panel (AI, Strong's, Search)"}
                 aria-label="Toggle Study Panel"
+                aria-expanded={showRightStudy}
+                aria-controls="bibledesk-study-panel"
               >
                 {showRightStudy ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
                 <span style={{ fontSize: '0.75rem' }}>Study</span>
@@ -1159,10 +1241,33 @@ function BibleReaderContent() {
 
         {/* 3-Column Centralized Study Desk */}
         <div className={getDeskGridClass()}>
+          {(showLeftHub || showRightStudy) && (
+            <div
+              className={styles.mobileSheetBackdrop}
+              aria-hidden="true"
+              onClick={() => {
+                if (showRightStudy) closeStudyPanel(true);
+                else if (showLeftHub) closeHubPanel(true);
+              }}
+            />
+          )}
           
           {/* Left Column: Study Hub (Daily, Reading Plans, Bookmarks) */}
           {showLeftHub && (
-          <div className={styles.leftHubPanel}>
+          <div id="bibledesk-hub-panel" className={styles.leftHubPanel} role="region" aria-label="Study Hub">
+            <div className={styles.mobileSheetHeader}>
+              <span className={styles.mobileSheetHandle} aria-hidden="true" />
+              <span className={styles.mobileSheetTitle}>Study Hub</span>
+              <button
+                ref={hubCloseBtnRef}
+                type="button"
+                className={styles.mobileSheetCloseBtn}
+                onClick={() => closeHubPanel(true)}
+                aria-label="Close Study Hub"
+              >
+                Close
+              </button>
+            </div>
             <div className={styles.hubNavHeader}>
               <button
                 className={`${styles.hubTabBtn} ${hubTab === 'daily' ? styles.hubTabBtnActive : ''}`}
@@ -1194,7 +1299,7 @@ function BibleReaderContent() {
               </button>
               <button
                 className={styles.panelCloseBtn}
-                onClick={() => setShowLeftHub(false)}
+                onClick={() => closeHubPanel(true)}
                 title="Collapse Left Hub"
                 aria-label="Collapse Left Hub"
               >
@@ -1466,7 +1571,7 @@ function BibleReaderContent() {
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedVerse(v);
-                              setActiveTab('study');
+                              openStudyPanel('study', e.currentTarget);
                             }}
                             className={styles.actionBtn}
                           >
@@ -1478,7 +1583,7 @@ function BibleReaderContent() {
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedVerse(v);
-                              setActiveTab('compare');
+                              openStudyPanel('compare', e.currentTarget);
                             }}
                             className={styles.actionBtn}
                           >
@@ -1507,7 +1612,20 @@ function BibleReaderContent() {
 
           {/* Right Column: AI Study & Tools Panel */}
           {showRightStudy && (
-          <div className={`${styles.studyPanel} glass-card`}>
+          <div id="bibledesk-study-panel" className={`${styles.studyPanel} glass-card`} role="region" aria-label="Study Tools">
+            <div className={styles.mobileSheetHeader}>
+              <span className={styles.mobileSheetHandle} aria-hidden="true" />
+              <span className={styles.mobileSheetTitle}>Study Tools</span>
+              <button
+                ref={studyCloseBtnRef}
+                type="button"
+                className={styles.mobileSheetCloseBtn}
+                onClick={() => closeStudyPanel(true)}
+                aria-label="Close Study Sheet"
+              >
+                Close
+              </button>
+            </div>
             <div className={styles.toolboxWrapper}>
               
               {/* Tabs bar */}
@@ -1587,7 +1705,7 @@ function BibleReaderContent() {
                   </button>
                   <button
                     className={styles.panelCloseBtn}
-                    onClick={() => setShowRightStudy(false)}
+                    onClick={() => closeStudyPanel(true)}
                     title="Collapse Study Panel"
                     aria-label="Collapse Study Panel"
                   >

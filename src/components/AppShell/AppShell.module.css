@@ -61,10 +61,10 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-height: 520px) and (max-width: 932px) {
   .main {
     margin-left: 0;
-    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
   .mainCollapsed {
     margin-left: 0;
