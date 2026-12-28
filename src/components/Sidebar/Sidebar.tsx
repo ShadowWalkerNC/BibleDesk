@@ -25,12 +25,10 @@ import {
 } from 'lucide-react';
 import { getAuthUser, isLocalStudyProfileEnabled, signOutLocal, subscribeAuth } from '@/lib/client-auth';
 import QuickJumpModal from '@/components/QuickJumpModal/QuickJumpModal';
-import ApiKeyModal from '@/components/ApiKeyModal/ApiKeyModal';
 import styles from './Sidebar.module.css';
 
 const STUDY_LINKS = [
   { href: '/bible',            label: 'Study Desk',     icon: BookOpen },
-  { href: '/research',         label: 'Research Assistant', icon: Sparkles },
   { href: '/study-resources',  label: 'Study Resources', icon: Layers },
 ];
 
@@ -40,7 +38,7 @@ const CHURCH_LINKS = [
 
 const TOOL_LINKS = [
   { href: '/system',    label: 'System Health & Recovery', icon: Activity },
-  { href: '/pricing',   label: 'Free Access & AI', icon: Crown },
+  { href: '/pricing',   label: 'Free Access', icon: Crown },
   { href: '/developers',label: 'Developers & SDK', icon: Code },
   { href: '/download',  label: 'Install App',   icon: Download },
 ];
@@ -63,15 +61,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [isJumpOpen, setIsJumpOpen] = useState(false);
-  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
-  const [hasApiKey, setHasApiKey] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setHasApiKey(!!localStorage.getItem('bibledesk_gemini_key'));
-    }
-  }, [isKeyModalOpen]);
 
   // Auth state
   useEffect(() => {
@@ -213,20 +204,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           </button>
         </nav>
 
-        {/* Footer: Gemini API Key & Auth */}
+        {/* Footer: Account */}
         <div className={styles.sidebarFooter}>
-          <button
-            className={`${styles.apiKeyBtn} ${(user || hasApiKey) ? styles.apiKeyConfigured : ''}`}
-            onClick={() => setIsKeyModalOpen(true)}
-            title={user ? 'Gemini AI: Active (Included with your account)' : hasApiKey ? 'Gemini API Key: Configured' : 'Configure Gemini API Key / Sign In'}
-          >
-            <Sparkles size={14} className={styles.keyIcon} />
-            {!collapsed && (
-              <span className={styles.apiKeyLabel}>
-                {user ? 'Gemini AI: Included' : hasApiKey ? 'AI Key: Active' : 'Sign in for AI'}
-              </span>
-            )}
-          </button>
 
           {user ? (
             <div className={styles.userRow}>
@@ -241,9 +220,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                   <Link
                     href="/pricing"
                     className={styles.tierBadgeFree}
-                    title="BibleDesk is 100% free with optional BYOK"
+                    title="Free Scripture reading"
                   >
-                    Free · BYOK
+                    Free
                   </Link>
                 </div>
               )}
@@ -282,14 +261,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         >
           <Globe size={20} />
           <span>Prayer</span>
-        </Link>
-        <Link
-          href="/research"
-          className={`${styles.mobileNavItem} ${isActive('/research') ? styles.mobileNavItemActive : ''}`}
-          aria-current={isActive('/research') ? 'page' : undefined}
-        >
-          <Sparkles size={20} />
-          <span>Research</span>
         </Link>
         <button
           className={`${styles.mobileNavItem} ${isMobileMenuOpen ? styles.mobileNavItemActive : ''}`}
@@ -411,16 +382,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
             {/* Mobile Footer Actions (API Key, Integrations, Auth) */}
             <div className={styles.mobileDrawerFooter}>
-              <button
-                className={`${styles.mobileActionBtn} ${(user || hasApiKey) ? styles.apiKeyConfigured : ''}`}
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  setIsKeyModalOpen(true);
-                }}
-              >
-                <Sparkles size={16} />
-                <span>{user ? 'Gemini AI: Included' : hasApiKey ? 'AI Key: Active' : 'Sign in for AI Assistant'}</span>
-              </button>
 
               {user ? (
                 <div className={styles.mobileUserRow}>
@@ -431,9 +392,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                       href="/pricing"
                       className={styles.tierBadgeFree}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      title="BibleDesk is 100% free with optional BYOK"
+                      title="Free Scripture reading"
                     >
-                      Free · BYOK
+                      Free
                     </Link>
                   </div>
                   <button onClick={handleSignOut} className={styles.signOutBtn} title="Sign Out">
@@ -456,7 +417,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
       )}
 
       <QuickJumpModal isOpen={isJumpOpen} onClose={() => setIsJumpOpen(false)} />
-      <ApiKeyModal isOpen={isKeyModalOpen} onClose={() => setIsKeyModalOpen(false)} />
     </>
   );
 }

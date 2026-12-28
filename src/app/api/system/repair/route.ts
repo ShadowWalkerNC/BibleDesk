@@ -4,7 +4,6 @@ import { seedDatabase } from '@/db/seed';
 import { sql } from 'drizzle-orm';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
-import { formatGeminiErrorMessage, isValidByokGeminiKey } from '@/lib/gemini';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,70 +94,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === 'test_ai') {
-      const headerKey = req.headers.get('x-gemini-api-key')?.trim();
-      const bodyKey = typeof body.geminiKey === 'string' ? body.geminiKey.trim() : '';
-      const userKey = headerKey || bodyKey || undefined;
-      const geminiKey = userKey || (user || localOrSelfHosted ? process.env.GEMINI_API_KEY : undefined);
-
-      if (!geminiKey) {
-        return NextResponse.json({
-          success: true,
-          status: 'offline_ready',
-          message: 'Local study foundation is active. Full Scripture reading and search are ready without an API key.',
-        });
-      }
-
-      if (userKey && !isValidByokGeminiKey(userKey)) {
-        return NextResponse.json(
-          {
-            success: false,
-            status: 'invalid_key',
-            error: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
-            message: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
-          },
-          { status: 400 }
-        );
-      }
-
-      try {
-        const testRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models`,
-          {
-            headers: { 'x-goog-api-key': geminiKey },
-            signal: AbortSignal.timeout(8000),
-          }
-        );
-        if (testRes.ok) {
-          return NextResponse.json({
-            success: true,
-            status: 'connected',
-            message: 'Connected to Google Gemini AI successfully! Your 5-Dimension study assistant is active.',
-          });
-        }
-        const msg = formatGeminiErrorMessage({ status: testRes.status });
-        return NextResponse.json(
-          {
-            success: false,
-            status: 'invalid_key',
-            error: msg,
-            message: msg,
-          },
-          { status: 400 }
-        );
-      } catch {
-        return NextResponse.json(
-          {
-            success: false,
-            status: 'network_error',
-            error: 'Network timeout while reaching Google Gemini. Please verify your internet connection.',
-            message: 'Network timeout while reaching Google Gemini. Please verify your internet connection.',
-          },
-          { status: 502 }
-        );
-      }
-    }
-
+    if (action === 'test_ai') return NextResponse.json({ success: false, error: 'This legacy service is no longer available.' }, { status: 410 });
     return NextResponse.json(
       { success: false, error: `Unrecognized repair action "${action}".` },
       { status: 400 }

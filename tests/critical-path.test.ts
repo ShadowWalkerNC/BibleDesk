@@ -101,26 +101,10 @@ describe('Critical Path End-to-End Workflow: Search -> Cross-Refs -> Research ->
     assert.ok(data.commentary.confidenceDerivation.factorScores, 'Confidence factor breakdown must be present');
   });
 
-  test('Step 4: Run research assistant with 5D evidence model and traceable citations', async () => {
-    const req = new NextRequest('http://localhost:3000/api/research', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: 'Examine the theological meaning and original Greek usage of Logos in John 1:1',
-        verseRef: 'John 1:1',
-      }),
-    });
-
-    const res = await postResearch(req);
-    assert.strictEqual(res.status, 200);
-
-    const data = await res.json();
-    assert.strictEqual(data.success, true);
-    assert.ok(data.finding.summary.length > 0, 'Research summary must be generated');
-    assert.ok(data.finding.dimensions, '5 Dimensions must be structured in finding');
-    assert.ok(data.finding.confidence, 'Confidence score must be evaluated');
-    assert.ok(data.finding.sources.length > 0, 'Traceable sources with URLs must be provided');
-    assert.ok(data.finding.sources[0].url.startsWith('http'), 'Source URL must be valid link');
+  test('Step 4: legacy research endpoint is retired; conventional reading remains available', async () => {
+    const res = await postResearch(new NextRequest('http://localhost:3000/api/research', { method: 'POST', body: JSON.stringify({ query: 'synthetic' }) }));
+    assert.strictEqual(res.status, 410);
+    assert.strictEqual((await res.json()).success, false);
   });
 
   test('Step 5: Save personal study note and organize in collection', async () => {

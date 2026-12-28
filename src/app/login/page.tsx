@@ -171,12 +171,12 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Free AI Study Assistant Guarantee */}
+        {/* Free Scripture reading */}
         <div className={styles.includedAiNotice}>
           <Sparkles size={18} className={styles.includedAiIcon} />
           <div className={styles.includedAiText}>
-            <strong>5-Dimension AI Study Assistant Included</strong>
-            <span>A verified account can use 5 server AI answers per day when authentication and the server AI key are configured. You can also use your own Gemini key.</span>
+            <strong>Free guest reading</strong>
+            <span>Reading does not require an account. Optional connected study features are under review.</span>
           </div>
         </div>
 
@@ -263,7 +263,7 @@ export default function LoginPage() {
           </div>
 
           <button type="submit" disabled={loading} className={styles.submitBtn}>
-            {loading ? 'Processing...' : isSignUp ? 'Create Account & Unlock AI' : 'Sign In'}
+            {loading ? 'Processing...' : isSignUp ? 'Create Account' : 'Sign In'}
           </button>
         </form>
 

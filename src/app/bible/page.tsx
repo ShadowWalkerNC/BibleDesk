@@ -30,9 +30,7 @@ import QuickJumpModal from '@/components/QuickJumpModal/QuickJumpModal';
 import OnboardingModal from '@/components/OnboardingModal/OnboardingModal';
 import StudyGuideModal from '@/components/StudyGuideModal/StudyGuideModal';
 import ConnectedKnowledgeDrawer from '@/components/ConnectedKnowledgeDrawer';
-import DimensionPanel from '@/components/DimensionPanel/DimensionPanel';
 import ProvenanceBadge from '@/components/ProvenanceBadge/ProvenanceBadge';
-import ResearchAssistant from '@/components/ResearchAssistant/ResearchAssistant';
 import { resolveConnectionsForVerse } from '@/lib/universalIndexer';
 import { BIBLE_BOOKS, getBookChapters, getNextChapter, getPrevChapter, parseReference } from '@/lib/books';
 import { READING_PLANS } from '@/lib/plansData';
@@ -42,8 +40,6 @@ import styles from './page.module.css';
 
 const STUDY_TABS = [
   ['search', 'Search'],
-  ['study', 'AI Study'],
-  ['research', 'Research'],
   ['compare', 'Compare'],
   ['references', 'Cross-Refs'],
   ['notes', 'Notes'],
@@ -51,7 +47,7 @@ const STUDY_TABS = [
 ] as const;
 type StudyTab = typeof STUDY_TABS[number][0];
 
-// Moving focus must not activate a tool (particularly AI Study) until Enter or Space.
+// Moving focus does not activate a tool until Enter or Space.
 function navigateStudyTabs(event: React.KeyboardEvent<HTMLDivElement>) {
   const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
   const index = Array.from(tabs).findIndex(tab => tab === event.target);
@@ -136,16 +132,10 @@ function BibleReaderContent() {
   const [loadingChapter, setLoadingChapter] = useState(true);
   const [chapterError, setChapterError] = useState<string | null>(null);
 
-  // AI Study states
+  // Reader selection and study tools
   const [selectedVerse, setSelectedVerse] = useState<BibleVerse | null>(null);
   const [activeTab, setActiveTab] = useState<StudyTab>('search');
   const [isKnowledgeDrawerOpen, setIsKnowledgeDrawerOpen] = useState(false);
-  // AI Study states (B02: served by the gated /api/ask pipeline; rendered as a real BibleAnswer)
-  const [studyAnswer, setStudyAnswer] = useState<BibleAnswer | null>(null);
-  const [studyShareSlug, setStudyShareSlug] = useState<string | null>(null);
-  const [loadingStudy, setLoadingStudy] = useState(false);
-  const [studyError, setStudyError] = useState<string | null>(null);
-
   // e-Sword parity states
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -643,75 +633,6 @@ function BibleReaderContent() {
     };
   }, [selectedBook, selectedChapter, selectedTranslation, translationB, parallelMode, verseJump]);
 
-  // 2. Fetch AI Study Data for the selected verse — B02:
-  // only fire while the Study tab is visible, and use the gated /api/ask
-  // pipeline. Clicking verses with any other tab open makes ZERO AI calls.
-  useEffect(() => {
-    if (!selectedVerse || activeTab !== 'study') return;
-    const verse = selectedVerse;
-
-    let active = true;
-    async function fetchStudy() {
-      setLoadingStudy(true);
-      setStudyError(null);
-      setStudyAnswer(null);
-      setStudyShareSlug(null);
-      try {
-        const userGeminiKey = typeof window !== 'undefined' ? localStorage.getItem('bibledesk_gemini_key') : null;
-        const userMuseKey = typeof window !== 'undefined' ? localStorage.getItem('bibledesk_muse_key') : null;
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        const token = getAuthToken();
-        if (token) {
-          headers.Authorization = `Bearer ${token}`;
-        }
-        if (userGeminiKey) {
-          headers['x-gemini-api-key'] = userGeminiKey;
-        }
-        if (userMuseKey) {
-          headers['x-muse-api-key'] = userMuseKey;
-        }
-
-        const reference = `${verse.book_name || selectedBook} ${verse.chapter || selectedChapter}:${verse.verse}`;
-        const question = `Study guide for ${reference} (${selectedTranslation.toUpperCase()}): explain its meaning, historical context, key original-language insights, theological significance, and practical application. Do not assign a Greek or Hebrew lemma unless it is supported by cited source data.`;
-
-        const res = await fetch('/api/ask', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            question,
-            translation: selectedTranslation,
-          }),
-        });
-        const data = await res.json();
-
-        if (!active) return;
-
-        if (!res.ok || !data.success || !data.answer) {
-          setStudyError(data.error || 'Study content unavailable right now.');
-          setStudyAnswer(null);
-          setStudyShareSlug(null);
-        } else {
-          setStudyAnswer(data.answer);
-          setStudyShareSlug(data.shareSlug ?? null);
-        }
-      } catch (err) {
-        console.error('[bible] study fetch error:', err);
-        if (active) {
-          setStudyError('Study content unavailable right now.');
-          setStudyAnswer(null);
-          setStudyShareSlug(null);
-        }
-      } finally {
-        if (active) setLoadingStudy(false);
-      }
-    }
-
-    fetchStudy();
-    return () => {
-      active = false;
-    };
-  }, [selectedVerse, selectedBook, selectedChapter, selectedTranslation, activeTab]);
-
   // 2b. Fetch TSK cross-references for the References tab (B03). Only fires
   // while the References tab is visible; uses the real local lexicon route.
   useEffect(() => {
@@ -1023,7 +944,7 @@ function BibleReaderContent() {
       setSelectedBook(canonicalBook);
       setSelectedChapter(res.chapter);
       // Auto switch to study tab when navigating to target verse
-      setActiveTab('study');
+      setActiveTab('references');
     });
   };
 
@@ -1042,7 +963,7 @@ function BibleReaderContent() {
           setVerseJump({ verse: verseNum });
           setSelectedBook(canonicalBook);
           setSelectedChapter(chapterNum);
-          setActiveTab('study');
+          setActiveTab('references');
         });
       } else {
         showToast(`Could not navigate to "${refStr}"`, 'error');
@@ -1252,7 +1173,7 @@ function BibleReaderContent() {
                 ref={studyTriggerRef}
                 onClick={(e) => (showRightStudy ? closeStudyPanel(true) : openStudyPanel(undefined, e.currentTarget))}
                 className={`${styles.panelToggleBtn} ${showRightStudy ? styles.panelToggleBtnActive : ''}`}
-                title={showRightStudy ? "Collapse Study Panel" : "Show Study Panel (AI, Strong's, Search)"}
+                title={showRightStudy ? "Collapse Study Panel" : "Show Study Panel (Strong's, Search)"}
                 aria-label="Toggle Study Panel"
                 aria-expanded={showRightStudy}
                 aria-controls="bibledesk-study-panel"
@@ -1614,11 +1535,11 @@ function BibleReaderContent() {
                             Listen
                           </button>
                           <button
-                            title="Perform AI Study on this verse"
+                            title="Explore source cross-references"
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedVerse(v);
-                              openStudyPanel('study', e.currentTarget);
+                              openStudyPanel('references', e.currentTarget);
                             }}
                             className={styles.actionBtn}
                           >
@@ -1657,7 +1578,7 @@ function BibleReaderContent() {
             )}
           </div>
 
-          {/* Right Column: AI Study & Tools Panel */}
+          {/* Right Column: Study Tools Panel */}
           {showRightStudy && (
           <div id="bibledesk-study-panel" className={`${styles.studyPanel} glass-card`} role="region" aria-label="Study Tools">
             <div className={styles.mobileSheetHeader}>
@@ -1776,25 +1697,10 @@ function BibleReaderContent() {
                 )}
 
                 {/* Other study tabs require a selected verse */}
-                {activeTab !== 'search' && activeTab !== 'research' && activeTab !== 'connected' && !selectedVerse && (
+                {activeTab !== 'search' && activeTab !== 'connected' && !selectedVerse && (
                   <div className={styles.noSelection}>
                     <BookOpen size={24} style={{ color: 'var(--gold-400)', marginBottom: '8px' }} />
                     <p>Select a verse in the reader to view original language study, comparisons, cross-references, and write notes.</p>
-                  </div>
-                )}
-
-                {/* Research Assistant without verse selection */}
-                {activeTab === 'research' && !selectedVerse && (
-                  <div id="research-tab" className={styles.tabPanel}>
-                    <ResearchAssistant
-                      initialVerseRef={`${selectedBook} ${selectedChapter}`}
-                      onSaveToNotes={(finding) => {
-                        const newContent = notes ? `${notes}\n\n${finding.summary}` : finding.summary;
-                        handleSaveNote(newContent);
-                        setActiveTab('notes');
-                        showToast('Saved research findings to notes!');
-                      }}
-                    />
                   </div>
                 )}
 
@@ -1804,59 +1710,6 @@ function BibleReaderContent() {
                     <div className={styles.verseInfoBanner}>
                       <strong>Study Target:</strong> {selectedVerse.book_name || selectedBook} {selectedVerse.chapter || selectedChapter}:{selectedVerse.verse}
                     </div>
-
-                    {/* TAB: Research Assistant (targeted verse) */}
-                    {activeTab === 'research' && (
-                      <div id="research-tab" className={styles.tabPanel}>
-                        <ResearchAssistant
-                          initialVerseRef={`${selectedVerse.book_name || selectedBook} ${selectedVerse.chapter || selectedChapter}:${selectedVerse.verse}`}
-                          onSaveToNotes={(finding) => {
-                            const newContent = notes ? `${notes}\n\n${finding.summary}` : finding.summary;
-                            handleSaveNote(newContent);
-                            setActiveTab('notes');
-                            showToast('Saved research findings to notes!');
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {/* TAB 1: AI Study */}
-                    {activeTab === 'study' && (
-                    <div id="study-tab" className={styles.tabPanel}>
-                      {loadingStudy ? (
-                        <div className={styles.tabLoading}>
-                          <span className={styles.pulseGlow} />
-                          <p>AI analyzing scripture & context…</p>
-                        </div>
-                      ) : studyError ? (
-                        <div className={styles.errorBox}>
-                          <p>⚠️ {studyError}</p>
-                          <button
-                            onClick={() => {
-                              const v = selectedVerse;
-                              setSelectedVerse(null);
-                              setTimeout(() => setSelectedVerse(v), 50);
-                            }}
-                            className={styles.retryBtn}
-                          >
-                            Retry Study Analysis
-                          </button>
-                        </div>
-                      ) : studyAnswer ? (
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
-                            <ProvenanceBadge variant="ai" />
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                              AI-generated study guide — verify against Scripture.
-                            </span>
-                          </div>
-                          <DimensionPanel answer={studyAnswer} shareSlug={studyShareSlug ?? undefined} />
-                        </div>
-                      ) : (
-                        <p className={styles.emptyState}>No study guide generated for this verse yet. Select a verse in the reader to explore 5-dimension insights.</p>
-                      )}
-                    </div>
-                  )}
 
                   {/* TAB 2: Compare translations */}
                   {activeTab === 'compare' && (

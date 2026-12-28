@@ -96,28 +96,10 @@ describe('BibleDesk Core Backend API Routes', () => {
     assert.ok(comm.confidenceDerivation.factorScores);
   });
 
-  test('POST /api/research processes research query, evaluates confidence, and cites real sources', async () => {
-    const req = new NextRequest('http://localhost:3000/api/research', {
-      method: 'POST',
-      body: JSON.stringify({
-        query: 'What is the historical background and meaning of Logos in John 1:1?',
-        verseRef: 'John 1:1',
-        userId: 'user_demo_01',
-      }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-
-    const res = await postResearch(req);
-    assert.strictEqual(res.status, 200);
-
-    const body = await res.json();
-    assert.strictEqual(body.success, true);
-    const { finding } = body;
-    assert.ok(finding.id);
-    assert.strictEqual(finding.verseRef, 'John 1:1');
-    assert.ok(finding.sources.length >= 2, 'Expected real sources');
-    assert.ok(finding.sources[0].url.startsWith('https://'), 'Sources must be real URLs');
-    assert.ok(finding.confidenceDerivation.rationale);
+  test('POST /api/research retired: 410 without generating research findings', async () => {
+    const res = await postResearch(new NextRequest('http://localhost:3000/api/research', { method: 'POST', body: JSON.stringify({ query: 'synthetic' }) }));
+    assert.strictEqual(res.status, 410);
+    assert.strictEqual((await res.json()).success, false);
   });
 
   test('CRUD /api/notes persists and deletes notes per user', async () => {
@@ -497,30 +479,11 @@ describe('BibleDesk Core Backend API Routes', () => {
     }
   });
 
-  test('POST /api/byok/validate verifies API key format and rejecting invalid input', async () => {
-    // 1. Rejects short/empty key
-    const resBad = await postValidateByok(
-      new NextRequest('http://localhost:3000/api/byok/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: 'short', provider: 'gemini' }),
-      })
-    );
-    assert.strictEqual(resBad.status, 400);
-    const dataBad = await resBad.json();
-    assert.strictEqual(dataBad.valid, false);
-
-    // 2. Accepts Muse token format
-    const resMuse = await postValidateByok(
-      new NextRequest('http://localhost:3000/api/byok/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: 'muse_test_token_valid_1234567890', provider: 'muse' }),
-      })
-    );
-    assert.strictEqual(resMuse.status, 200);
-    const dataMuse = await resMuse.json();
-    assert.strictEqual(dataMuse.valid, true);
-    assert.strictEqual(dataMuse.provider, 'muse');
+  test('POST /api/byok/validate retired: rejects all provider setup', async () => {
+    for (const provider of ['gemini', 'muse']) {
+      const res = await postValidateByok(new NextRequest('http://localhost:3000/api/byok/validate', { method: 'POST', body: JSON.stringify({ apiKey: 'synthetic-test-token', provider }) }));
+      assert.strictEqual(res.status, 410);
+      assert.strictEqual((await res.json()).success, false);
+    }
   });
 });

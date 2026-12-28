@@ -400,7 +400,7 @@ export default function SystemHealthPage() {
       <section>
         <h2 className={styles.sectionTitle}>Subsystem Integrity Status</h2>
         <p className={styles.sectionSubtitle}>
-          Real-time status across bundled Scripture files, relational database, lexicons, and AI services.
+          Real-time status across bundled Scripture files, relational database, and lexicons.
         </p>
 
         <div className={styles.cardsGrid}>
@@ -484,25 +484,6 @@ export default function SystemHealthPage() {
             </p>
             <div className={styles.statusCardMeta}>
               <span>Greek (5.5k), Hebrew (8.6k), TSK Cross-References</span>
-            </div>
-          </div>
-
-          {/* 5D AI Study Assistant */}
-          <div className={styles.statusCard}>
-            <div className={styles.statusCardHeader}>
-              <div className={styles.statusCardTitle}>
-                <Sparkles size={18} color="var(--gold-500)" />
-                <span>AI Study Assistant</span>
-              </div>
-              <span className={`${styles.statusPill} ${!report ? styles.statusPillNeutral : styles.statusPillGreen}`}>
-                {!report ? 'Verifying...' : 'Ready'}
-              </span>
-            </div>
-            <p className={styles.statusCardDesc}>
-              {report?.checks.ai?.description || 'Evaluating AI study assistant configuration...'}
-            </p>
-            <div className={styles.statusCardMeta}>
-              <span>5-Dimension hermeneutical synthesis</span>
             </div>
           </div>
 

@@ -165,86 +165,14 @@ test('GET /api/graph?ref= returns consistent 200 empty scoped subgraph for unkno
   }
 });
 
-test('POST /api/mcp sanitizes unhandled internal errors and never leaks raw error strings', async () => {
-  const origSecret = process.env.MCP_SECRET;
-  const origGeminiKey = process.env.GEMINI_API_KEY;
-  const origFetch = globalThis.fetch;
-
-  process.env.MCP_SECRET = 'test-mcp-secret-regression';
-  delete process.env.GEMINI_API_KEY;
-  globalThis.fetch = async () => {
-    throw new Error('SENSITIVE_INTERNAL_DB_ERROR: relation "secret_table" does not exist');
-  };
-
+test('Retired MCP refuses all requests without external fetch or exposing errors', async () => {
+  const original = globalThis.fetch;
+  let attempted = 0;
+  globalThis.fetch = async () => { attempted++; throw new Error('Unexpected external fetch'); };
   try {
-    const req = new NextRequest('http://localhost:3000/api/mcp', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer test-mcp-secret-regression',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 42,
-        method: 'tools/call',
-        params: {
-          name: 'ask_bible_question',
-          arguments: { question: 'What does Scripture teach about grace?' },
-        },
-      }),
-    });
-
-    const res = await mcpPost(req);
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.id, 42);
-    assert.equal(body.error?.code, -32603);
-    assert.equal(body.error?.message, 'Internal server error');
-    const serialized = JSON.stringify(body);
-    assert.equal(serialized.includes('SENSITIVE_INTERNAL_DB_ERROR'), false);
-    assert.equal(serialized.includes('Gemini API key is required'), false);
-
-    // Also verify upstream API key error is mapped cleanly without raw JSON blob leakage
-    process.env.GEMINI_API_KEY = 'AIzaSyFakeKeyForRegressionTest0000000';
-    globalThis.fetch = async () => {
-      throw Object.assign(
-        new Error('{"error":{"code":400,"message":"API_KEY_INVALID_RAW_BLOB","status":"INVALID_ARGUMENT"}}'),
-        { status: 400 }
-      );
-    };
-
-    const apiKeyReq = new NextRequest('http://localhost:3000/api/mcp', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer test-mcp-secret-regression',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 43,
-        method: 'tools/call',
-        params: {
-          name: 'ask_bible_question',
-          arguments: { question: 'What does Scripture teach about peace?' },
-        },
-      }),
-    });
-
-    const apiKeyRes = await mcpPost(apiKeyReq);
-    assert.equal(apiKeyRes.status, 200);
-    const apiKeyBody = await apiKeyRes.json();
-    assert.equal(apiKeyBody.id, 43);
-    assert.equal(apiKeyBody.error?.code, -32603);
-    assert.equal(
-      apiKeyBody.error?.message,
-      'Invalid Gemini API key. Check that the key is active in Google AI Studio.'
-    );
-    assert.equal(JSON.stringify(apiKeyBody).includes('API_KEY_INVALID_RAW_BLOB'), false);
-  } finally {
-    globalThis.fetch = origFetch;
-    if (origSecret === undefined) delete process.env.MCP_SECRET;
-    else process.env.MCP_SECRET = origSecret;
-    if (origGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = origGeminiKey;
-  }
+    const res = await mcpPost(new NextRequest('http://localhost:3000/api/mcp', { method: 'POST', headers: { authorization: 'Bearer synthetic' }, body: '{"jsonrpc":"2.0","method":"tools/call"}' }));
+    assert.equal(res.status, 410);
+    assert.equal((await res.json()).success, false);
+    assert.equal(attempted, 0);
+  } finally { globalThis.fetch = original; }
 });

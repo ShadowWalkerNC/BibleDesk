@@ -120,19 +120,6 @@ export async function GET(req: NextRequest) {
     };
   }
 
-  // 4. AI Assistant Readiness Check
-  const hasGeminiKey = !!process.env.GEMINI_API_KEY;
-  const hasAnthropicKey = !!process.env.ANTHROPIC_API_KEY;
-
-  checks.ai = {
-    status: 'healthy',
-    label: '5-Dimension AI Study Assistant',
-    description: hasGeminiKey || hasAnthropicKey
-      ? 'Server-managed AI assistant is configured and available.'
-      : 'Local-first study mode is active. You can read, search, and study 100% free without an API key, or provide a free personal key anytime in settings.',
-    serverConfigured: hasGeminiKey || hasAnthropicKey,
-  };
-
   // 5. Cloud Sync & Security Check
   const dbConfigured = isDatabaseConfigured();
   checks.cloudSync = {

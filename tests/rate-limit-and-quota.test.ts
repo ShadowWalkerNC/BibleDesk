@@ -115,45 +115,20 @@ test('POST /api/commentary returns JSON 405 with Allow: GET', async () => {
   assert.match(body.error, /Method not allowed/i);
 });
 
-test('POST /api/ask rejects arbitrary x-muse-api-key and invalid x-gemini-api-key with 401', async () => {
-  const reqMuse = new NextRequest('http://localhost:3000/api/ask', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-muse-api-key': 'bypass',
-    },
-    body: JSON.stringify({ question: 'What does John 3:16 mean?' }),
-  });
-  const resMuse = await askPost(reqMuse);
-  assert.equal(resMuse.status, 401);
-  const bodyMuse = await resMuse.json();
-  assert.equal(bodyMuse.code, 'INVALID_API_KEY');
-
-  const reqGem = new NextRequest('http://localhost:3000/api/ask', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-gemini-api-key': 'INVALID-KEY-12345',
-    },
-    body: JSON.stringify({ question: 'What does John 3:16 mean?' }),
-  });
-  const resGem = await askPost(reqGem);
-  assert.equal(resGem.status, 401);
-  const bodyGem = await resGem.json();
-  assert.equal(bodyGem.code, 'INVALID_API_KEY');
+test('Retired ask: denies synthetic provider credentials (arbitrary)', async () => {
+  for (const header of ["x-muse-api-key", "x-gemini-api-key"]) {
+    const res = await askPost(new NextRequest('http://localhost:3000/api/ask', { method: 'POST', headers: { [header]: 'synthetic-test-value' }, body: '{"query":"synthetic"}' }));
+    assert.equal(res.status, 410);
+    assert.equal((await res.json()).success, false);
+  }
 });
 
-test('POST /api/byok/validate accepts { key } alias and rejects invalid format cleanly', async () => {
-  const req = new NextRequest('http://localhost:3000/api/byok/validate', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-real-ip': '10.0.0.99' },
-    body: JSON.stringify({ key: 'INVALID-KEY-12345' }),
-  });
-  const res = await validatePost(req);
-  assert.equal(res.status, 400);
-  const body = await res.json();
-  assert.equal(body.valid, false);
-  assert.match(body.error, /AIza/i);
+test('Retired byok/validate: denies synthetic provider credentials (accepts)', async () => {
+  for (const header of ["x-gemini-api-key"]) {
+    const res = await validatePost(new NextRequest('http://localhost:3000/api/byok/validate', { method: 'POST', headers: { [header]: 'synthetic-test-value' }, body: '{"query":"synthetic"}' }));
+    assert.equal(res.status, 410);
+    assert.equal((await res.json()).success, false);
+  }
 });
 
 test('checkRateLimit enforces concurrent burst atomicity (10 concurrent calls, limit 5)', async () => {
@@ -243,50 +218,23 @@ test('checkRateLimit fails closed without throwing when backing store is unreach
   }
 });
 
-test('POST /api/research rejects invalid x-gemini-api-key and x-muse-api-key with 401 INVALID_API_KEY', async () => {
-  const reqGem = new NextRequest('http://localhost:3000/api/research', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-gemini-api-key': 'INVALID-KEY-12345',
-    },
-    body: JSON.stringify({ query: 'What does John 3:16 mean?' }),
-  });
-  const resGem = await researchPost(reqGem);
-  assert.equal(resGem.status, 401);
-  const bodyGem = await resGem.json();
-  assert.equal(bodyGem.code, 'INVALID_API_KEY');
-
-  const reqMuse = new NextRequest('http://localhost:3000/api/research', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-muse-api-key': 'bypass',
-    },
-    body: JSON.stringify({ query: 'What does John 3:16 mean?' }),
-  });
-  const resMuse = await researchPost(reqMuse);
-  assert.equal(resMuse.status, 401);
-  const bodyMuse = await resMuse.json();
-  assert.equal(bodyMuse.code, 'INVALID_API_KEY');
+test('Retired research: denies synthetic provider credentials (invalid)', async () => {
+  for (const header of ["x-gemini-api-key", "x-muse-api-key"]) {
+    const res = await researchPost(new NextRequest('http://localhost:3000/api/research', { method: 'POST', headers: { [header]: 'synthetic-test-value' }, body: '{"query":"synthetic"}' }));
+    assert.equal(res.status, 410);
+    assert.equal((await res.json()).success, false);
+  }
 });
 
-test('POST /api/research rejects unsupported muse_ prefix x-muse-api-key with 401 INVALID_API_KEY', async () => {
-  const reqMuse = new NextRequest('http://localhost:3000/api/research', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-muse-api-key': 'muse_invalid_test_key_12345',
-    },
-    body: JSON.stringify({ query: 'What does John 3:16 mean?' }),
-  });
-  const resMuse = await researchPost(reqMuse);
-  assert.equal(resMuse.status, 401);
-  const bodyMuse = await resMuse.json();
-  assert.equal(bodyMuse.code, 'INVALID_API_KEY');
+test('Retired research: denies synthetic provider credentials (unsupported)', async () => {
+  for (const header of ["x-muse-api-key"]) {
+    const res = await researchPost(new NextRequest('http://localhost:3000/api/research', { method: 'POST', headers: { [header]: 'synthetic-test-value' }, body: '{"query":"synthetic"}' }));
+    assert.equal(res.status, 410);
+    assert.equal((await res.json()).success, false);
+  }
 });
 
-test('POST /api/notes, /api/collections, and /api/research return 400 on malformed JSON', async () => {
+test('POST notes/collections deny malformed JSON and retired research returns 410', async () => {
   const makeBadReq = (url: string) =>
     new NextRequest(url, {
       method: 'POST',
@@ -305,7 +253,7 @@ test('POST /api/notes, /api/collections, and /api/research return 400 on malform
   assert.match(collBody.error, /Invalid JSON/i);
 
   const researchRes = await researchPost(makeBadReq('http://localhost:3000/api/research'));
-  assert.equal(researchRes.status, 400);
+  assert.equal(researchRes.status, 410);
   const researchBody = await researchRes.json();
-  assert.match(researchBody.error, /Invalid JSON/i);
+  assert.equal(researchBody.success, false);
 });

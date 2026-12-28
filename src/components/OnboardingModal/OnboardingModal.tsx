@@ -26,7 +26,6 @@ interface OnboardingModalProps {
 export interface UserOnboardingPreferences {
   translation: TranslationId;
   studyPersona: 'devotional' | 'theological' | 'pastoral' | 'group';
-  geminiKey?: string;
   themePreference: 'parchment' | 'light' | 'dark';
   loadSampleWorkspace?: boolean;
 }
@@ -63,10 +62,7 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
   const [step, setStep] = useState(1);
   const [translation, setTranslation] = useState<TranslationId>('web');
   const [studyPersona, setStudyPersona] = useState<'devotional' | 'theological' | 'pastoral' | 'group'>('devotional');
-  const [geminiKey, setGeminiKey] = useState('');
   const [loadSampleWorkspace, setLoadSampleWorkspace] = useState(true);
-  const [testingKey, setTestingKey] = useState(false);
-  const [keyFeedback, setKeyFeedback] = useState<{ status: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -75,45 +71,14 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
       setIsOpen(true);
       const savedTrans = localStorage.getItem('bibledesk_default_translation');
       setTranslation(isPublicTranslation(savedTrans) ? savedTrans : 'web');
-      const savedKey = localStorage.getItem('bibledesk_gemini_key');
-      if (savedKey) setGeminiKey(savedKey);
     }
   }, [forceOpen]);
-
-  async function handleTestKey() {
-    if (!geminiKey.trim()) {
-      setKeyFeedback({ status: 'error', text: 'Please paste your Google Gemini API key first.' });
-      return;
-    }
-    setTestingKey(true);
-    setKeyFeedback(null);
-    try {
-      const res = await fetch('/api/system/repair', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'test_ai', geminiKey: geminiKey.trim() }),
-      });
-      const data = await res.json();
-      if (data.success && data.status === 'connected') {
-        setKeyFeedback({ status: 'success', text: '✓ Connected to Google Gemini successfully! 5D Study Assistant is ready.' });
-      } else {
-        setKeyFeedback({ status: 'error', text: data.message || 'Could not validate key. Please check for missing characters.' });
-      }
-    } catch {
-      setKeyFeedback({ status: 'error', text: 'Network timeout testing key. You can still save it for later.' });
-    } finally {
-      setTestingKey(false);
-    }
-  }
 
   async function handleFinish() {
     if (typeof window !== 'undefined') {
       localStorage.setItem('bibledesk_onboarding_completed', 'true');
       localStorage.setItem('bibledesk_default_translation', translation);
       localStorage.setItem('bibledesk_study_persona', studyPersona);
-      if (geminiKey.trim()) {
-        localStorage.setItem('bibledesk_gemini_key', geminiKey.trim());
-      }
     }
 
     // If user requested sample workspace, seed it
@@ -132,7 +97,6 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
     const prefs: UserOnboardingPreferences = {
       translation,
       studyPersona,
-      geminiKey: geminiKey.trim() || undefined,
       themePreference: 'parchment',
       loadSampleWorkspace,
     };
@@ -216,8 +180,8 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
                   <Sparkles size={18} />
                 </div>
                 <div>
-                  <strong>5-Dimension Theological Assistant</strong>
-                  <p>AI that illuminates biblical, historical, linguistic, and practical evidence without dogmatic bias.</p>
+                  <strong>Source-backed study tools</strong>
+                  <p>Explore source references, dictionaries and translation comparisons.</p>
                 </div>
               </div>
             </div>
@@ -293,74 +257,22 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
                 Back
               </button>
               <button type="button" onClick={() => setStep(3)} className={styles.primaryBtn}>
-                <span>Next: AI Setup &amp; Workspace</span>
+                <span>Next: Workspace</span>
                 <ArrowRight size={16} />
               </button>
             </div>
           </div>
         )}
 
-        {/* ── STEP 3: AI Assistant Mode & Workspace Starter ── */}
+        {/* ── STEP 3: Workspace Starter ── */}
         {step === 3 && (
           <div className={styles.stepContent}>
             <div className={styles.stepBadge}>
               <Sparkles size={14} />
-              <span>Step 3 of 4 · Assistant &amp; Workspace</span>
+              <span>Step 3 of 4 · Workspace</span>
             </div>
-            <h2 className={`${styles.stepTitle} text-serif`}>5-Dimension AI Study Assistant</h2>
-            <p className={styles.stepDescription}>
-              BibleDesk includes server AI answers, or you can supply your own free Google Gemini API key for unlimited personal study.
-            </p>
-
-            <div className={styles.byokBox}>
-              <div className={styles.byokHeader}>
-                <Key size={16} color="#b58414" />
-                <strong>Optional: Connect Free Gemini Key (BYOK)</strong>
-              </div>
-              <p className={styles.byokDesc}>
-                Get a free key from Google AI Studio (takes 30 seconds, no credit card required) for unlimited personal study:
-              </p>
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '6px' }}>
-                <input
-                  type="password"
-                  placeholder="AIzaSy... (Paste Gemini API key)"
-                  value={geminiKey}
-                  onChange={(e) => {
-                    setGeminiKey(e.target.value);
-                    setKeyFeedback(null);
-                  }}
-                  className={styles.keyInput}
-                  style={{ marginBottom: 0 }}
-                />
-                <button
-                  type="button"
-                  onClick={handleTestKey}
-                  disabled={testingKey || !geminiKey.trim()}
-                  className={styles.secondaryBtn}
-                  style={{ padding: '0.4rem 0.85rem', whiteSpace: 'nowrap' }}
-                >
-                  {testingKey ? 'Testing...' : 'Test Key'}
-                </button>
-              </div>
-
-              {keyFeedback && (
-                <div
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    color: keyFeedback.status === 'success' ? '#065f46' : '#b91c1c',
-                    marginTop: '4px',
-                  }}
-                >
-                  {keyFeedback.text}
-                </div>
-              )}
-
-              <span className={styles.keyHelp}>
-                Your key stays strictly in your browser and is only sent with your direct questions.
-              </span>
-            </div>
-
+            <h2 className={`${styles.stepTitle} text-serif`}>Prepare your study workspace</h2>
+            <p className={styles.stepDescription}>Choose whether to load sample study material. Reading does not require an account.</p>
             {/* Starter Study Workspace Toggle */}
             <div
               style={{
@@ -394,7 +306,7 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
 
             <div className={styles.guaranteePill}>
               <Check size={15} color="#059669" />
-              <span>Scripture reading, concordance search, Strong’s lexicons, and cross-references never require an API key.</span>
+              <span>Scripture reading, concordance search, Strong’s lexicons, and cross-references are available without an account.</span>
             </div>
 
             <div className={styles.actionRow}>
