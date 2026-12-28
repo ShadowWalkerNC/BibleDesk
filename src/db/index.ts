@@ -9,15 +9,27 @@ export type BibleDeskDb = NodePgDatabase<typeof schema> | PgliteDatabase<typeof 
 
 let dbInstance: BibleDeskDb | null = null;
 
-export type DbSslConfig = false | { rejectUnauthorized: boolean; ca?: string };
+export type DbSslConfig = false | { rejectUnauthorized: true; ca?: string };
 
 const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const STRICT_SSL_MODES = new Set(['require', 'verify-ca', 'verify-full']);
+
+function validateCaPem(pem: string, source: string): string {
+  const normalized = pem.replace(/\\n/g, '\n').trim();
+  if (!normalized.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error(`[DB] Invalid CA certificate PEM in ${source}.`);
+  }
+  return normalized;
+}
 
 /**
  * Resolves TLS settings for a PostgreSQL connection URL.
- * - Disables SSL only for local loopback hosts or explicit `sslmode=disable`.
- * - Enforces certificate verification (`rejectUnauthorized: true`) for all remote hosts.
- * - Optionally loads a custom CA bundle via `DB_SSL_CA_PEM` or `DB_SSL_CA_FILE`.
+ * - Never disables certificate verification globally.
+ * - Validates and enforces `DB_SSL_CA_PEM` / `DB_SSL_CA_FILE` when provided.
+ * - Uses Railway's authenticated private WireGuard mesh transport for `*.railway.internal`
+ *   only when running inside Railway without an explicit SSL mode or custom CA.
+ * - Enforces strict certificate verification (`rejectUnauthorized: true`) for ALL public
+ *   endpoints (including `*.rlwy.net`) and all non-Railway remote hosts.
  */
 export function resolveDbSslConfig(
   databaseUrl: string,
@@ -41,17 +53,19 @@ export function resolveDbSslConfig(
   const caFile = env.DB_SSL_CA_FILE?.trim();
 
   if (caPem) {
-    return { rejectUnauthorized: true, ca: caPem.replace(/\\n/g, '\n') };
+    return { rejectUnauthorized: true, ca: validateCaPem(caPem, 'DB_SSL_CA_PEM') };
   }
   if (caFile) {
-    return { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+    return {
+      rejectUnauthorized: true,
+      ca: validateCaPem(fs.readFileSync(caFile, 'utf8'), 'DB_SSL_CA_FILE'),
+    };
   }
 
   const inRailway = Boolean(env.RAILWAY_ENVIRONMENT || env.RAILWAY_PROJECT_ID);
-  const isRailwayManagedHost =
-    hostname.endsWith('.railway.internal') || hostname.endsWith('.rlwy.net');
-  if (inRailway && isRailwayManagedHost) {
-    return { rejectUnauthorized: false };
+  const isPrivateRailwayMesh = hostname.endsWith('.railway.internal');
+  if (inRailway && isPrivateRailwayMesh && !STRICT_SSL_MODES.has(sslMode ?? '')) {
+    return false;
   }
 
   return { rejectUnauthorized: true };

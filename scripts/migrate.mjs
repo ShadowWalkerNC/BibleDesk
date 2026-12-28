@@ -9,6 +9,15 @@ import path from 'node:path';
 import pg from 'pg';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const STRICT_SSL_MODES = new Set(['require', 'verify-ca', 'verify-full']);
+
+function validateCaPem(pem, source) {
+  const normalized = pem.replace(/\\n/g, '\n').trim();
+  if (!normalized.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error(`[migrate] Invalid CA certificate PEM in ${source}.`);
+  }
+  return normalized;
+}
 
 function resolveSsl(databaseUrl) {
   const parsed = new URL(databaseUrl);
@@ -17,13 +26,17 @@ function resolveSsl(databaseUrl) {
   if (LOCAL_HOSTS.has(host) || sslMode === 'disable') return false;
   const caPem = process.env.DB_SSL_CA_PEM?.trim();
   const caFile = process.env.DB_SSL_CA_FILE?.trim();
-  if (caPem) return { rejectUnauthorized: true, ca: caPem.replace(/\\n/g, '\n') };
-  if (caFile) return { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+  if (caPem) return { rejectUnauthorized: true, ca: validateCaPem(caPem, 'DB_SSL_CA_PEM') };
+  if (caFile) {
+    return {
+      rejectUnauthorized: true,
+      ca: validateCaPem(fs.readFileSync(caFile, 'utf8'), 'DB_SSL_CA_FILE'),
+    };
+  }
   const inRailway = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID);
-  const isRailwayManagedHost =
-    host.endsWith('.railway.internal') || host.endsWith('.rlwy.net');
-  if (inRailway && isRailwayManagedHost) {
-    return { rejectUnauthorized: false };
+  const isPrivateRailwayMesh = host.endsWith('.railway.internal');
+  if (inRailway && isPrivateRailwayMesh && !STRICT_SSL_MODES.has(sslMode ?? '')) {
+    return false;
   }
   return { rejectUnauthorized: true };
 }
