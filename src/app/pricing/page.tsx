@@ -49,7 +49,7 @@ export default function PricingPage() {
           </div>
 
           <div className={styles.featureList}>
-            <div className={styles.featureItem}><Check size={16} color="#059669" /><span>6 Offline Bible Translations (KJV, ASV, WEB, BBE, Darby, YLT)</span></div>
+            <div className={styles.featureItem}><Check size={16} color="#059669" /><span>Web reader translations (ASV, WEB, BBE, Darby, YLT)</span></div>
             <div className={styles.featureItem}><Check size={16} color="#059669" /><span>Strong’s Greek (5.5k) &amp; Hebrew (8.6k) Lexicons</span></div>
             <div className={styles.featureItem}><Check size={16} color="#059669" /><span>500,000+ TSK Cross-References</span></div>
             <div className={styles.featureItem}><Check size={16} color="#059669" /><span>5 Free Server AI Answers / Day per user</span></div>
@@ -146,7 +146,7 @@ export default function PricingPage() {
             </thead>
             <tbody>
               <tr>
-                <td>6 Public-Domain Bibles (Offline)</td>
+                <td>Web reader translations</td>
                 <td>✓ Included</td>
                 <td>✓ Included</td>
                 <td>✓ Included</td>

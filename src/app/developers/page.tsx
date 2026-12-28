@@ -32,7 +32,7 @@ const bibledesk = createBibleDeskClient({
   baseUrl: 'https://bibledesk.up.railway.app',
 });
 
-// 1. Read Chapter Text (KJV, ASV, WEB, BBE, Darby, YLT)
+// 1. Read Chapter Text (ASV, WEB, BBE, Darby, YLT)
 const passage = await bibledesk.bible.getChapter({
   book: 'John',
   chapter: 3,
@@ -222,7 +222,7 @@ console.log(graphData.nodes, graphData.edges);`;
                 <span className={styles.endpointPath}>/api/bible/chapter</span>
               </div>
               <p className={styles.endpointDesc}>
-                Fetch an entire chapter with verses, book metadata, and translation notes. Supported translations: <code>web</code>, <code>kjv</code>, <code>asv</code>, <code>bbe</code>, <code>darby</code>, <code>ylt</code>.
+                Fetch an entire chapter with verses, book metadata, and translation notes. Supported translations: <code>web</code>, <code>asv</code>, <code>bbe</code>, <code>darby</code>, <code>ylt</code>.
               </p>
               <div className={styles.codeBlock} style={{ margin: 0 }}>
                 <pre className={styles.codePre}>curl "https://bibledesk.up.railway.app/api/bible/chapter?book=John&amp;chapter=3&amp;translation=web"</pre>
@@ -238,7 +238,7 @@ console.log(graphData.nodes, graphData.edges);`;
                 High-performance full-text search across all 31,102 verses of the Bible.
               </p>
               <div className={styles.codeBlock} style={{ margin: 0 }}>
-                <pre className={styles.codePre}>curl "https://bibledesk.up.railway.app/api/bible/search?query=grace&amp;translation=kjv&amp;limit=10"</pre>
+                <pre className={styles.codePre}>curl "https://bibledesk.up.railway.app/api/bible/search?query=grace&amp;translation=asv&amp;limit=10"</pre>
               </div>
             </div>
 

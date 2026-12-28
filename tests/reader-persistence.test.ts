@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getUserTier } from '../src/lib/tiers';
 import { BIBLE_BOOKS, getBookChapters } from '../src/lib/books';
-import { TRANSLATIONS, type TranslationId } from '../src/types';
+import { isPublicTranslation, isStoredTranslation, type TranslationId } from '../src/types';
 import { POST as checkoutPost } from '../src/app/api/billing/checkout/route';
 import { POST as portalPost } from '../src/app/api/billing/portal/route';
 
@@ -101,8 +101,6 @@ test('ResearchAssistant biblenote target normalization aligns Psalm and lowercas
   assert.equal(normalizeNoteStorageTarget('1 corinthians 13:4'), '1 Corinthians:13:4');
 });
 
-const VALID_TRANSLATION_IDS = new Set<string>(TRANSLATIONS.map((t) => t.id));
-
 function parseLastReadPosition(raw: string | null): {
   book?: string;
   chapter?: number;
@@ -126,8 +124,8 @@ function parseLastReadPosition(raw: string | null): {
     }
     if (typeof parsed.translation === 'string') {
       const normalized = parsed.translation.trim().toLowerCase();
-      if (VALID_TRANSLATION_IDS.has(normalized)) {
-        result.translation = normalized as TranslationId;
+      if (isStoredTranslation(normalized)) {
+        result.translation = normalized;
       }
     }
     return result;
@@ -167,25 +165,23 @@ test('reader persistence uses React state gate (isPosHydrated) so initial mount/
     /useEffect\(\(\)\s*=>\s*\{\s*if\s*\(!isPosHydrated\)\s*return;[\s\S]*?bibledesk_last_read_position[\s\S]*?\},\s*\[isPosHydrated,\s*selectedBook,\s*selectedChapter,\s*selectedTranslation\]\)/,
   );
 
-  // Simulate React StrictMode mount commit sequence:
-  // Commit 1 (initial render): translation='web', isPosHydrated=false
-  // Hydration effect reads 'kjv' and queues state updates (translation='kjv', isPosHydrated=true).
-  // Persistence effect on Commit 1 sees isPosHydrated=false -> skips write.
-  // StrictMode re-runs effects on Commit 1 -> storage still holds 'kjv'.
-  // Commit 2: translation='kjv', isPosHydrated=true -> persistence effect writes 'kjv'.
-  let storageValue = JSON.stringify({ book: 'Romans', chapter: 8, translation: 'kjv' });
-  let committedState = { book: 'John', chapter: 3, translation: 'web' as TranslationId, isPosHydrated: false };
+  // The browser regression verifies this startup sequence against the rendered reader.
+  const original = JSON.stringify({ book: 'Romans', chapter: 8, translation: 'kjv', updatedAt: '2026-01-01' });
+  let storageValue = original;
+  let held = false;
+  let committedState = { book: 'John', chapter: 3, translation: 'asv' as TranslationId, isPosHydrated: false };
   const queuedState = { ...committedState };
 
   const runHydrationEffect = () => {
     const parsed = parseLastReadPosition(storageValue);
     if (parsed?.book) queuedState.book = parsed.book;
     if (parsed?.chapter) queuedState.chapter = parsed.chapter;
-    if (parsed?.translation) queuedState.translation = parsed.translation;
+    if (isPublicTranslation(parsed?.translation)) queuedState.translation = parsed.translation;
+    else if (parsed?.translation) held = true;
     queuedState.isPosHydrated = true;
   };
   const runPersistenceEffect = () => {
-    if (!committedState.isPosHydrated) return;
+    if (!committedState.isPosHydrated || held) return;
     storageValue = JSON.stringify({
       book: committedState.book,
       chapter: committedState.chapter,
@@ -203,11 +199,8 @@ test('reader persistence uses React state gate (isPosHydrated) so initial mount/
   // Second commit after batched state update
   committedState = { ...queuedState };
   runPersistenceEffect();
-  assert.deepEqual(JSON.parse(storageValue), {
-    book: 'Romans',
-    chapter: 8,
-    translation: 'kjv',
-  });
+  assert.equal(committedState.translation, 'asv');
+  assert.equal(storageValue, original);
 });
 
 test('verse hover .rowActions CSS stays constrained inside .verseRow and .textPanel in 3-column layout', () => {

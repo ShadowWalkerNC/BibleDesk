@@ -120,7 +120,8 @@ describe('tv position store: save/restore', () => {
     const store = memStore();
     assert.strictEqual(resolveTranslation('vulgate'), 'web');
     assert.strictEqual(resolveTranslation(undefined), 'web');
-    assert.strictEqual(resolveTranslation('kjv'), 'kjv');
+    assert.strictEqual(resolveTranslation('asv'), 'asv');
+    assert.strictEqual(resolveTranslation('kjv'), 'web');
     const saved = saveTvPosition({ book: 'John', chapter: 3, translation: 'vulgate' }, store);
     assert.ok(saved);
     assert.strictEqual(saved.translation, 'web');
@@ -173,7 +174,7 @@ describe('tv deep links: existing book/chapter/verse shape', () => {
   test('book matching is case-insensitive and translation-aware', () => {
     assert.deepStrictEqual(
       parseTvDeepLink({ book: 'psalms', chapter: '23', verse: '1', translation: 'kjv' }),
-      { book: 'Psalms', chapter: 23, verse: 1, translation: 'kjv' }
+      { book: 'Psalms', chapter: 23, verse: 1, translation: 'web' }
     );
     assert.deepStrictEqual(parseTvDeepLink({ book: '1 john', chapter: '1' }), {
       book: '1 John',
@@ -227,14 +228,14 @@ describe('tv deep links: existing book/chapter/verse shape', () => {
   });
 
   test('buildTvQuery round-trips through parseTvDeepLink', () => {
-    const query = buildTvQuery({ book: '1 Samuel', chapter: 17, verse: 4, translation: 'kjv' });
+    const query = buildTvQuery({ book: '1 Samuel', chapter: 17, verse: 4, translation: 'asv' });
     assert.ok(query.startsWith('/tv?'), query);
     const params = Object.fromEntries(new URLSearchParams(query.slice('/tv?'.length)));
     assert.deepStrictEqual(parseTvDeepLink(params), {
       book: '1 Samuel',
       chapter: 17,
       verse: 4,
-      translation: 'kjv',
+      translation: 'asv',
     });
   });
 });

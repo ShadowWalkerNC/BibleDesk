@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb, scriptureVerses, commentaries, studyNotes } from '@/db';
 import { and, eq, ilike, or } from 'drizzle-orm';
 import { getAuthenticatedUser } from '@/lib/auth';
+import { isPublicTranslation } from '@/types';
 import { getLocalPassage, parseReference, searchLocalBible } from '@/lib/bible-local';
 
 export const runtime = 'nodejs';
@@ -111,6 +112,7 @@ export async function GET(req: NextRequest) {
           .limit(limit);
 
         for (const v of verses) {
+          if (!isPublicTranslation(v.translation)) continue;
           if (combinedScripture.length >= limit) break;
           const reference = `${v.book} ${v.chapter}:${v.verse}`;
           if (seenRefs.has(reference)) continue;

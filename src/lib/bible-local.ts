@@ -7,7 +7,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { BiblePassage, BibleVerse, TranslationId } from '@/types';
+import { isPublicTranslation, type BiblePassage, type BibleVerse, type TranslationId } from '@/types';
 
 export interface LocalVerse {
   book_id: string;
@@ -45,6 +45,7 @@ const searchIndexCache = new Map<string, IndexedSearchVerse[]>();
  * Load a translation module from the local disk.
  */
 export function getLocalBibleModule(translation: TranslationId = 'web'): LocalBibleModule | null {
+  if (!isPublicTranslation(translation)) return null;
   if (moduleCache.has(translation)) {
     return moduleCache.get(translation)!;
   }
@@ -88,7 +89,7 @@ export function getLocalChapter(
   chapterNumber: number,
   translation: TranslationId = 'web'
 ): BiblePassage | null {
-  const mod = getLocalBibleModule(translation) || getLocalBibleModule('web') || getLocalBibleModule('kjv');
+  const mod = getLocalBibleModule(translation);
   if (!mod) return null;
 
   const book = matchBook(mod, bookName);
@@ -149,7 +150,7 @@ export function getLocalPassage(
   const parsed = parseReference(reference);
   if (!parsed) return null;
 
-  const mod = getLocalBibleModule(translation) || getLocalBibleModule('web') || getLocalBibleModule('kjv');
+  const mod = getLocalBibleModule(translation);
   if (!mod) return null;
 
   const book = matchBook(mod, parsed.book);
@@ -237,7 +238,7 @@ function getOrBuildSearchIndex(mod: LocalBibleModule): IndexedSearchVerse[] {
  * Pre-build and cache the flattened lowercase verse search index for a translation module.
  */
 export function warmLocalBibleIndex(translation: TranslationId = 'web'): number {
-  const mod = getLocalBibleModule(translation) || getLocalBibleModule('web') || getLocalBibleModule('kjv');
+  const mod = getLocalBibleModule(translation);
   if (!mod) return 0;
   return getOrBuildSearchIndex(mod).length;
 }
@@ -250,7 +251,7 @@ export function searchLocalBible(
   translation: TranslationId = 'web',
   limit: number = 30
 ): { results: SearchResultItem[]; total: number } {
-  const mod = getLocalBibleModule(translation) || getLocalBibleModule('web') || getLocalBibleModule('kjv');
+  const mod = getLocalBibleModule(translation);
   if (!mod) return { results: [], total: 0 };
 
   const q = query.trim().toLowerCase();

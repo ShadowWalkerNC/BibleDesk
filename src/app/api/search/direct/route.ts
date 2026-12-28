@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchPassage } from '@/lib/bible';
-import type { TranslationId, BibleAnswer } from '@/types';
+import { isPublicTranslation, type BibleAnswer } from '@/types';
 
 // Popular concordance topic keyword mappings for non-AI fallback
 const TOPIC_CONCORDANCE: Record<string, { summary: string; verses: string[] }> = {
@@ -44,7 +44,10 @@ export async function POST(req: NextRequest) {
 
     const cleanQuery = query.trim();
     const lowerQuery = cleanQuery.toLowerCase();
-    const transId = (translation || 'web') as TranslationId;
+    const transId = typeof translation === 'string' ? translation.trim().toLowerCase() : '';
+    if (!isPublicTranslation(transId)) {
+      return NextResponse.json({ error: 'Unsupported translation' }, { status: 400 });
+    }
 
     // Check if query is a topic keyword
     const matchedTopicKey = Object.keys(TOPIC_CONCORDANCE).find(k => lowerQuery.includes(k));

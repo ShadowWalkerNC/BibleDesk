@@ -5,7 +5,10 @@
 
 ## Verified in the current branch
 
-- [x] Six bundled public-domain translations read and search without a network connection.
+- [x] Reopen a saved highlight at its verse and show the matching local note without a second chapter fetch.
+- [x] Keep all seven Study tools visible and keyboard accessible in the mobile sheet and desktop drawer.
+- [x] Offer ASV, WEB, BBE, Darby and YLT on the web. Retain historical KJV IDs while withholding that selection.
+- [ ] Resolve the KJV digital source and territorial rights before restoring public selection. Verify publisher-edition fidelity for converted files separately from their repository hashes.
 - [x] Strong's Greek/Hebrew lexicons and TSK cross-references are bundled.
 - [x] Study Desk, Study Resources, Prayer, Developers, Download, Login, Moderation, Pricing and share surfaces compile.
 - [x] Five-dimension assistant, streaming, rate limiting, SDK, REST API, MCP and Sigil HMAC endpoint remain in scope.
@@ -39,7 +42,7 @@
 - [x] 14 automated test suites passing with zero failures across unit, database, API, security-boundary, cross-user ownership denial, BYOK crypto, DB TLS, rate-limit & quota, moderation & sharing, reader persistence, real PGlite & OAuth/Calendar/Gmail behavioral flows, TV/VOTD, SDK, and end-to-end critical path suites (`npm test`).
 - [x] Responsive Desktop, Tablet, and Mobile multi-device architecture with device-tailored UI/UX: Desktop admin workspace (dashboards, bulk actions, audit logs, 3-column desk), Tablet touch oversight (56px compact rail, 2-pane reader, 48px targets), and Mobile operational engine (bottom nav rail, distraction-free reading canvas, Rapid Triage moderation deck, Today's Prayers checklist).
 - [x] Turnkey Guided Onboarding Flow (`OnboardingModal.tsx`): 4-step progressive wizard with sensible defaults, optional starter workspace auto-load, and real-time Gemini API key validation with plain-language status feedback.
-- [x] System Health, Diagnostics & Recovery Hub (`/system` & `GET /api/system/diagnostics`): real-time diagnostic checks for 6 scripture modules, PostgreSQL/PGlite relational database, Strong's lexicons, TSK cross-references, AI service readiness, and cloud sync.
+- [x] System Health, Diagnostics & Recovery Hub (`/system` & `GET /api/system/diagnostics`): real-time diagnostic checks for public Scripture modules, PostgreSQL/PGlite relational database, Strong's lexicons, TSK cross-references, AI service readiness, and cloud sync.
 - [x] 1-Click Safe Maintenance & Repair Operations (`POST /api/system/repair`): single-click starter study data seeding, database index and table verification, and live AI connectivity diagnostics.
 - [x] Complete Data Portability & Disaster Recovery: export full workspace JSON backup (notes, collections, prayer commitments, highlights, reading plans) and safe restore with preview confirmation dialog.
 - [x] Commercial-Grade Plain Language & Purposeful Empty States: replaced vague labels and raw errors with action-oriented buttons ("Record Verification Vote", "Promote Answer to Canonical", "Investigate Question", "Save to Study Notes") and informative empty states with clear next actions across `/bible`, `/research`, `/prayer`, and `/mod`.

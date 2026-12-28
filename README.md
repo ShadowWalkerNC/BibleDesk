@@ -2,7 +2,7 @@
 
 **Open-source, local-first Bible study platform, Open REST API, and Model Context Protocol (MCP) engine.**
 
-BibleDesk provides a completely free, open-source foundation for Scripture study with 6 public-domain translations (KJV, ASV, WEB, BBE, Darby, YLT), Strong's Greek & Hebrew lexicons, Treasury of Scripture Knowledge (TSK) cross-references, and a bidirectional Biblical Knowledge Graph.
+BibleDesk provides a completely free, open-source foundation for Scripture study with five web reader translations (ASV, WEB, BBE, Darby, YLT), Strong's Greek & Hebrew lexicons, Treasury of Scripture Knowledge (TSK) cross-references, and a bidirectional Biblical Knowledge Graph.
 
 The bundled Strong's dictionaries are real source data and accept direct number lookups. The current Bible modules do not yet contain word-by-word Greek/Hebrew tagging, so BibleDesk does not claim that an English word click identifies its underlying lemma. A properly licensed, attributed, verse-level source corpus is required before that interaction returns.
 
@@ -15,7 +15,7 @@ Use BibleDesk as a web app or installed PWA, or consume its **Open REST API & MC
 | | |
 |---|---|
 | **Active phase** | **Phase 0 — Local-first Bible foundation** |
-| **What exists in code** | Centralized Study Desk workspace (`/bible`) with 6 public-domain translations (KJV, ASV, WEB, BBE, Darby, YLT) for offline reading/search; ten-foot Bible reader (`/tv` + Android TV shell in `apps/tv/`); Strong's Greek & Hebrew lexicons; TSK cross-references; optional 5-dimension AI study assistant & Research Assistant (`/research`) with Collections management; consent-based public Prayer Atlas; local private prayer commitments; authenticated Prayer Care with ICS, Google Calendar export, and reviewed Gmail draft creation; multi-tradition study resources; TypeScript SDK; REST API, MCP server, and Obsidian vault exporter. |
+| **What exists in code** | Centralized Study Desk workspace (`/bible`) with five web reader translations (ASV, WEB, BBE, Darby, YLT) for offline reading/search; ten-foot Bible reader (`/tv` + Android TV shell in `apps/tv/`); Strong's Greek & Hebrew lexicons; TSK cross-references; optional 5-dimension AI study assistant & Research Assistant (`/research`) with Collections management; consent-based public Prayer Atlas; local private prayer commitments; authenticated Prayer Care with ICS, Google Calendar export, and reviewed Gmail draft creation; multi-tradition study resources; TypeScript SDK; REST API, MCP server, and Obsidian vault exporter. |
 | **MVP scope (2026-09-12)** | Discord & WhatsApp bots deleted; worship radio dock, graph explorer UI, and download storefront cut; sermons, church suite, and creators hub archived under `archive/`; native shells (Android/Electron/Chrome extension) parked under `archive/` — build from source, not offered as downloads. |
 | **Bible data** | Fully local static public domain modules with zero network requirement for reading/search |
 | **Open APIs & MCP** | Exposes `/api/mcp`, `/api/bible/search`, `/api/bible/chapter`, `/api/bible/lexicon`, `/api/cross-references`, `/api/commentary`, `/api/research`, `/api/notes`, `/api/collections`, `/api/search`, `/api/graph`, `/api/prayer`, `/api/prayer-care/*`, `/api/daily`, `/api/export/obsidian`, `/api/system/diagnostics`, `/api/v1/bible/answer` |
@@ -55,7 +55,7 @@ When investigating difficult passages, claims, or interpretations, BibleDesk app
   - `GET|POST|DELETE /api/notes` (Personal study notes)
   - `GET|POST /api/collections` (Thematic study collections)
   - `GET /api/search?q=beginning&type=all` (Unified search)
-  - `GET /api/bible/search?query=light&translation=kjv`
+  - `GET /api/bible/search?query=light&translation=asv`
   - `GET /api/bible/lexicon?strongs=G2889`
   - `GET /api/graph?nodeKey=grace`
   - `GET /api/daily`
@@ -64,6 +64,8 @@ When investigating difficult passages, claims, or interpretations, BibleDesk app
 
 ### 3. Bidirectional Biblical Knowledge Graph
 The Concept Graph indexes verses, lexical roots (e.g. `G2889`, `H7225`), TSK cross-references, and theological topics into an open semantic network. Users and external AI agents can traverse this graph to discover linked passages and themes instantly without slow, expensive RAG recalculations.
+
+In the [web reader](https://bibledesk.up.railway.app/bible), open **Study** for all seven tools. Their labels wrap inside the phone sheet and the desktop drawer. Use Left/Right or Home/End to move focus, Enter or Space to choose a tool, and Escape to return to the reader. To revisit a highlight, choose **Hub → Saved**, select the verse, then open **Study → Notes**.
 
 ### 4. Structured 5-Dimension Study Framework
 When exploring complex theological questions, BibleDesk structures insights across 5 clear, complementary lenses:
@@ -94,7 +96,7 @@ BibleDesk is a web app first — install it as a PWA from your browser (see `/do
 | **WhatsApp Sharing** | wa.me links | 1-click formatted verse/encouragement forwarder for small groups (no server bot). |
 | **Obsidian Vault Exporter** | `/api/export/obsidian` | Generates structured Markdown vaults with `[[wikilinks]]` combining theological knowledge graph and personal verse notes into a downloadable `.zip`. |
 | **Printable Study Sheets** | `/bible` (Study Sheet) | Formatted chapter study guides with cross-references, Strong's lexical notes, and print-ready CSS layout. |
-| **System Diagnostics & Recovery** | `/system` | In-app health verification of 6 Bible translations, database, lexicons, AI engine, 1-click safe repairs, and complete JSON backup/restore. |
+| **System Diagnostics & Recovery** | `/system` | In-app health verification of the public reader editions, database, lexicons, AI engine, 1-click safe repairs, and complete JSON backup/restore. |
 
 ---
 
@@ -102,7 +104,7 @@ BibleDesk is a web app first — install it as a PWA from your browser (see `/do
 
 BibleDesk is engineered for non-technical users, pastors, and study leaders to operate with commercial confidence:
 - 🚀 **Guided First-Run Onboarding**: 4-step wizard with sensible defaults, optional starter workspace pre-loading, and real-time Gemini API key validation with plain-language feedback.
-- 🩺 **In-App Health & Diagnostics (`/system`)**: Real-time health cards verifying all 6 Scripture modules, PostgreSQL/PGlite connection and row counts, Strong's Greek/Hebrew lexicons, TSK cross-references, AI service readiness, and sync state.
+- 🩺 **In-App Health & Diagnostics (`/system`)**: Real-time health cards verifying the public Scripture modules, PostgreSQL/PGlite connection and row counts, Strong's Greek/Hebrew lexicons, TSK cross-references, AI service readiness, and sync state.
 - 🛠️ **1-Click Safe Repairs**: Single-click maintenance actions (`POST /api/system/repair`) to seed starter study notes and collections, verify database tables and indices, and ping AI connectivity.
 - 💾 **Universal JSON Backup & Restore**: Export full workspace state (`bibledesk-complete-backup-[date].json`) bundling database notes and collections with browser storage (local prayer commitments, highlights, reading plan progress). Restores safely via a preview confirmation modal.
 - 💬 **Commercial-Grade Plain Language**: Clear, action-oriented button copy ("Record Verification Vote", "Promote Answer to Canonical", "Investigate Question", "Save to Study Notes") and purposeful empty states that guide users on next steps.
@@ -155,7 +157,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for full instructions:
 BibleDesk has **no paid tiers, no paywalls, and no subscriptions**:
 
 1. **Free Core Foundation**:
-   - Bundled public-domain Bibles (KJV, ASV, WEB, BBE, Darby, YLT), Strong's Greek/Hebrew lexicons, TSK cross-references, prayer tracking, notes, and exports are completely free.
+   - Web reader editions (ASV, WEB, BBE, Darby, YLT), Strong's Greek/Hebrew lexicons, TSK cross-references, prayer tracking, notes, and exports are completely free.
 2. **5 Free AI Questions / Day**:
    - Every signed-in user receives 5 free AI answers daily powered by the server's Google Gemini engine.
 3. **Bring Your Own Key (BYOK Gemini)**:
@@ -167,4 +169,8 @@ BibleDesk has **no paid tiers, no paywalls, and no subscriptions**:
 
 ## License
 
-BibleDesk is free and open-source software licensed under the **MIT License**. All bundled Bible texts (KJV, ASV, WEB, BBE, Darby, YLT) and Strong's Lexicons are in the **Public Domain**.
+BibleDesk is free and open-source software licensed under the **MIT License**. Scripture editions have their own provenance and terms.
+
+The Windows reader bundles ASV and WEB. The hosted reader also offers Darby, BBE and YLT. The [ASV](https://ebible.org/eng-asv/copyright.htm), [WEB](https://ebible.org/eng-web/copyright.htm), [Darby](https://ebible.org/engDBY/copyright.htm), [BBE](https://ebible.org/engBBE/copyright.htm) and [YLT](https://ebible.org/engylt/copyright.htm) notices describe the translations. BBE’s notice addresses the United States. eBible.org reserves the World English Bible name for unchanged text. Exact publisher-edition matching of the converted files remains open.
+
+KJV stays out of the public reader pending review of the digital source and [UK rights](https://assets.cambridge.org/97805211/63347/copyright/9780521163347_copyright_info.pdf). A saved KJV position opens at the same reference in ASV on the desk or WEB on TV. Opening the desk alone leaves the original position intact.

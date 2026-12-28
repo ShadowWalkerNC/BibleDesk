@@ -162,7 +162,7 @@ const SECTIONS = [
       await navigateTo(page, '/bible');
       await showSubtitle(page, 'Section 3 — The Bible Study Desk', 1500);
       await page.waitForTimeout(3000);
-      await showSubtitle(page, '6 public-domain translations — local, offline-ready');
+      await showSubtitle(page, 'Five translations in the web reader');
       await page.waitForTimeout(2500);
       await showSubtitle(page, '3-column workspace: Library · Reader · Study Drawer');
       await page.evaluate(() => window.scrollTo({ top: 200, behavior: 'smooth' }));

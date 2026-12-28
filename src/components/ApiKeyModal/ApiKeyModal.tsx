@@ -235,7 +235,7 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
           <div className={styles.infoBannerText}>
             <strong>Bible Reader &amp; Concordance are 100% Free &amp; Open</strong>
             <p>
-              All 6 translations (KJV, ASV, WEB, BBE, Darby, YLT), Strong’s Greek/Hebrew lexicons,
+              All web reader translations, Strong’s Greek/Hebrew lexicons,
               and cross-references are bundled and work offline without any account or API key.
             </p>
           </div>

@@ -19,7 +19,7 @@
  */
 
 import { BIBLE_BOOKS, getBookChapters } from './books';
-import { TRANSLATIONS, type TranslationId } from '../types';
+import { isPublicTranslation, isStoredTranslation, type TranslationId } from '../types';
 
 export type { TranslationId } from '../types';
 
@@ -72,7 +72,7 @@ export function canonicalBookName(name: string): string | null {
 
 /** Forgiving translation resolution: unknown ids fall back to WEB. */
 export function resolveTranslation(value: unknown): TranslationId {
-  return TRANSLATIONS.some((t) => t.id === value) ? (value as TranslationId) : 'web';
+  return isPublicTranslation(value) ? value : 'web';
 }
 
 /** Strict positive int (no parseInt prefix tolerance: "3x" is not 3). */
@@ -120,7 +120,7 @@ export function loadTvPosition(storage?: TvStorage | null): TvPosition | null {
     book,
     chapter,
     verse,
-    translation: resolveTranslation(p.translation),
+    translation: isStoredTranslation(p.translation) ? p.translation : 'web',
     updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : '',
   };
 }
@@ -143,7 +143,7 @@ export function saveTvPosition(
     book,
     chapter,
     verse: positiveInt(pos.verse) ?? 1,
-    translation: resolveTranslation(pos.translation),
+    translation: isStoredTranslation(pos.translation) ? pos.translation : 'web',
     updatedAt: new Date().toISOString(),
   };
   try {

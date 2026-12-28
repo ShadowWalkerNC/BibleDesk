@@ -14,7 +14,7 @@ import {
   Layers,
   Heart,
 } from 'lucide-react';
-import type { TranslationId } from '@/types';
+import { TRANSLATIONS, isPublicTranslation, type TranslationId } from '@/types';
 import styles from './OnboardingModal.module.css';
 
 interface OnboardingModalProps {
@@ -30,15 +30,6 @@ export interface UserOnboardingPreferences {
   themePreference: 'parchment' | 'light' | 'dark';
   loadSampleWorkspace?: boolean;
 }
-
-const TRANSLATIONS: { id: TranslationId; name: string; desc: string }[] = [
-  { id: 'web', name: 'World English Bible (WEB)', desc: 'Modern, clear English · completely public domain' },
-  { id: 'kjv', name: 'King James Version (KJV)', desc: 'Historic 1611 literary majesty' },
-  { id: 'asv', name: 'American Standard Version (ASV)', desc: 'Literal, scholarly 1901 translation' },
-  { id: 'darby', name: 'Darby Translation', desc: 'Direct literal rendering by J.N. Darby' },
-  { id: 'bbe', name: 'Bible in Basic English (BBE)', desc: 'Simplified 1,000-word vocabulary' },
-  { id: 'ylt', name: "Young's Literal Translation (YLT)", desc: 'Strict word-for-word tense fidelity' },
-];
 
 const PERSONAS = [
   {
@@ -82,8 +73,8 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
     // Only open on explicit user action (Study Tour / ?tour=1); never block first-run reading.
     if (forceOpen) {
       setIsOpen(true);
-      const savedTrans = localStorage.getItem('bibledesk_default_translation') as TranslationId;
-      if (savedTrans) setTranslation(savedTrans);
+      const savedTrans = localStorage.getItem('bibledesk_default_translation');
+      setTranslation(isPublicTranslation(savedTrans) ? savedTrans : 'web');
       const savedKey = localStorage.getItem('bibledesk_gemini_key');
       if (savedKey) setGeminiKey(savedKey);
     }
@@ -267,8 +258,8 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
                     {translation === t.id && <Check size={14} />}
                   </div>
                   <div className={styles.selectCardBody}>
-                    <strong>{t.name}</strong>
-                    <span>{t.desc}</span>
+                    <strong>{t.name} ({t.id.toUpperCase()})</strong>
+                    <span>{t.description}</span>
                   </div>
                 </button>
               ))}

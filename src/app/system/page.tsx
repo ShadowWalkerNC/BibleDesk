@@ -431,7 +431,7 @@ export default function SystemHealthPage() {
               {report?.checks.scriptures?.description || 'Verifying offline translation modules...'}
             </p>
             <div className={styles.statusCardMeta}>
-              <span>6 Bundled Bibles: KJV, ASV, WEB, BBE, Darby, YLT</span>
+              <span>{report?.checks.scriptures?.detail || 'Public reader editions'}</span>
             </div>
           </div>
 

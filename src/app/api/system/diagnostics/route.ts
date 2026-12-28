@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { getDb } from '@/db';
+import { TRANSLATIONS } from '@/types';
 import { scriptureVerses, studyNotes, studyCollections } from '@/db/schema';
 import { sql } from 'drizzle-orm';
 import { isDatabaseConfigured } from '@/lib/answers';
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
   const privileged = isAuthorizedDiagnosticsCaller(user);
 
   // 1. Offline Scripture Modules Check
-  const bibleFiles = ['asv.json', 'bbe.json', 'darby.json', 'kjv.json', 'web.json', 'ylt.json'];
+  const bibleFiles = TRANSLATIONS.map(t => `${t.id}.json`);
   const biblesDir = path.join(process.cwd(), 'src', 'data', 'bibles');
   const missingBibles = bibleFiles.filter((f) => !fs.existsSync(path.join(biblesDir, f)));
 
@@ -42,8 +43,8 @@ export async function GET(req: NextRequest) {
     checks.scriptures = {
       status: 'healthy',
       label: 'Offline Scripture Library',
-      description: 'All 6 public-domain Bible translations are bundled and ready for offline reading.',
-      detail: 'KJV, ASV, WEB, BBE, Darby, YLT',
+      description: 'All public reader editions are present on this server.',
+      detail: TRANSLATIONS.map(t => t.id.toUpperCase()).join(', '),
     };
   } else {
     overallHealthy = false;

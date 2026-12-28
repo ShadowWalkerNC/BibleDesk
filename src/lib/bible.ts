@@ -2,27 +2,18 @@
  * bible.ts — Bible verse fetcher (SERVER ONLY)
  *
  * Local-first: Resolves scripture directly from bundled public domain modules
- * (KJV, ASV, WEB, BBE, Darby, YLT) without network dependency.
+ * (ASV, WEB, BBE, Darby, YLT) without network dependency.
  * Gracefully falls back to bible-api.com if an unbundled translation is requested.
  *
  * SERVER ONLY — never import from client components.
  */
 
-import type { BiblePassage, TranslationId } from '@/types';
+import { isPublicTranslation, type BiblePassage, type TranslationId } from '@/types';
 import { getLocalPassage } from './bible-local';
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
 const BASE_URL = 'https://bible-api.com';
-
-const TRANSLATION_SLUG: Record<TranslationId, string> = {
-  web: 'web',
-  kjv: 'kjv',
-  asv: 'asv',
-  darby: 'darby',
-  bbe: 'bbe',
-  ylt: 'ylt',
-};
 
 const FETCH_TIMEOUT_MS = 8_000;
 const MAX_CONCURRENT = 5;
@@ -69,8 +60,7 @@ async function fetchRemotePassage(
   translation: TranslationId
 ): Promise<FetchedPassage> {
   const normalized = normalizeReference(ref);
-  const slug = TRANSLATION_SLUG[translation] ?? 'web';
-  const url = `${BASE_URL}/${encodeReference(normalized)}?translation=${slug}`;
+  const url = `${BASE_URL}/${encodeReference(normalized)}?translation=${translation}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -156,6 +146,9 @@ export async function fetchPassage(
   reference: string,
   translation: TranslationId = 'web'
 ): Promise<FetchedPassage> {
+  if (!isPublicTranslation(translation)) {
+    return { reference, text: null, passage: null, error: 'Unsupported translation' };
+  }
   const normalized = normalizeReference(reference);
 
   // 1. Try local module first

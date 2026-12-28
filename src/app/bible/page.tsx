@@ -36,17 +36,43 @@ import ResearchAssistant from '@/components/ResearchAssistant/ResearchAssistant'
 import { resolveConnectionsForVerse } from '@/lib/universalIndexer';
 import { BIBLE_BOOKS, getBookChapters, getNextChapter, getPrevChapter, parseReference } from '@/lib/books';
 import { READING_PLANS } from '@/lib/plansData';
-import { TRANSLATIONS, type TranslationId, type BibleVerse, type BibleAnswer } from '@/types';
+import { TRANSLATIONS, isPublicTranslation, isStoredTranslation, type TranslationId, type BibleVerse, type BibleAnswer } from '@/types';
 import { authHeaders, getAuthToken, getAuthUser, subscribeAuth } from '@/lib/client-auth';
 import styles from './page.module.css';
+
+const STUDY_TABS = [
+  ['search', 'Search'],
+  ['study', 'AI Study'],
+  ['research', 'Research'],
+  ['compare', 'Compare'],
+  ['references', 'Cross-Refs'],
+  ['notes', 'Notes'],
+  ['connected', 'Connected'],
+] as const;
+type StudyTab = typeof STUDY_TABS[number][0];
+
+// Moving focus must not activate a tool (particularly AI Study) until Enter or Space.
+function navigateStudyTabs(event: React.KeyboardEvent<HTMLDivElement>) {
+  const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+  const index = Array.from(tabs).findIndex(tab => tab === event.target);
+  if (index < 0) return;
+  let next: number;
+  switch (event.key) {
+    case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+    case 'ArrowRight': next = (index + 1) % tabs.length; break;
+    case 'Home': next = 0; break;
+    case 'End': next = tabs.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  tabs[next].focus();
+}
 
 function normalizeCanonicalBook(rawBook: string): string | null {
   const trimmed = rawBook.trim().replace(/^psalm$/i, 'Psalms');
   const match = BIBLE_BOOKS.find((b) => b.name.toLowerCase() === trimmed.toLowerCase());
   return match ? match.name : null;
 }
-
-const VALID_TRANSLATION_IDS = new Set<string>(TRANSLATIONS.map((t) => t.id));
 
 interface LastReadPosition {
   book?: string;
@@ -79,8 +105,8 @@ function parseLastReadPosition(raw: string | null): LastReadPosition | null {
 
     if (typeof parsed.translation === 'string') {
       const normalizedTranslation = parsed.translation.trim().toLowerCase();
-      if (VALID_TRANSLATION_IDS.has(normalizedTranslation)) {
-        result.translation = normalizedTranslation as TranslationId;
+      if (isStoredTranslation(normalizedTranslation)) {
+        result.translation = normalizedTranslation;
       }
     }
 
@@ -93,9 +119,11 @@ function parseLastReadPosition(raw: string | null): LastReadPosition | null {
 function BibleReaderContent() {
   const searchParams = useSearchParams();
   const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
-  const [pendingVerseTarget, setPendingVerseTarget] = useState<number | null>(null);
+  // Each jump is distinct, even when the same saved verse is opened twice.
+  const [verseJump, setVerseJump] = useState<{ verse: number } | null>(null);
+  const appliedJump = useRef<typeof verseJump>(null);
 
-  // Navigation states (default to verified public-domain ASV & WEB)
+  // Navigation states (default to ASV with WEB in parallel view)
   const [selectedBook, setSelectedBook] = useState('John');
   const [selectedChapter, setSelectedChapter] = useState(3);
   const [selectedTranslation, setSelectedTranslation] = useState<TranslationId>('asv');
@@ -110,7 +138,7 @@ function BibleReaderContent() {
 
   // AI Study states
   const [selectedVerse, setSelectedVerse] = useState<BibleVerse | null>(null);
-  const [activeTab, setActiveTab] = useState<'study' | 'compare' | 'references' | 'notes' | 'search' | 'connected' | 'research'>('search');
+  const [activeTab, setActiveTab] = useState<StudyTab>('search');
   const [isKnowledgeDrawerOpen, setIsKnowledgeDrawerOpen] = useState(false);
   // AI Study states (B02: served by the gated /api/ask pipeline; rendered as a real BibleAnswer)
   const [studyAnswer, setStudyAnswer] = useState<BibleAnswer | null>(null);
@@ -159,6 +187,7 @@ function BibleReaderContent() {
   const lastStudyTriggerRef = useRef<HTMLElement | null>(null);
   const hubCloseBtnRef = useRef<HTMLButtonElement>(null);
   const studyCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const activeStudyTabRef = useRef<HTMLButtonElement>(null);
 
   function isCompactViewport() {
     if (typeof window === 'undefined') return false;
@@ -181,7 +210,7 @@ function BibleReaderContent() {
   }
 
   function openStudyPanel(
-    tab?: 'study' | 'compare' | 'references' | 'notes' | 'search' | 'connected' | 'research',
+    tab?: StudyTab,
     triggerEl?: HTMLElement | null,
   ) {
     lastStudyTriggerRef.current = triggerEl ?? studyTriggerRef.current;
@@ -199,11 +228,13 @@ function BibleReaderContent() {
     }
   }
 
-  // Move focus into mobile sheet close control on open and allow Escape to dismiss with focus return
   useEffect(() => {
-    if (showRightStudy && isCompactViewport()) {
-      requestAnimationFrame(() => studyCloseBtnRef.current?.focus());
-    }
+    if (!showRightStudy) return;
+    const frame = requestAnimationFrame(() => {
+      if (isCompactViewport()) studyCloseBtnRef.current?.focus();
+      else activeStudyTabRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [showRightStudy]);
 
   useEffect(() => {
@@ -216,7 +247,9 @@ function BibleReaderContent() {
     if (!showRightStudy && !showLeftHub) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (showRightStudy && isCompactViewport()) {
+      if (e.defaultPrevented) return;
+      const inStudy = e.target instanceof Element && e.target.closest('#bibledesk-study-panel');
+      if (showRightStudy && (isCompactViewport() || inStudy)) {
         e.preventDefault();
         closeStudyPanel(true);
       } else if (showLeftHub && isCompactViewport()) {
@@ -271,6 +304,7 @@ function BibleReaderContent() {
   // Track whether localStorage last-read position has committed into React state
   // so the persistence effect never overwrites saved translation/book/chapter on mount.
   const [isPosHydrated, setIsPosHydrated] = useState(false);
+  const heldPosition = useRef<LastReadPosition | null>(null);
 
   useEffect(() => {
     const bookParam = searchParams.get('book');
@@ -311,7 +345,7 @@ function BibleReaderContent() {
     }
     if (navValid && verseParam) {
       const v = parseInt(verseParam, 10);
-      if (!isNaN(v) && v > 0) setPendingVerseTarget(v);
+      if (!isNaN(v) && v > 0) setVerseJump({ verse: v });
     }
 
     // Auto-resume from localStorage if no URL query param was provided
@@ -321,7 +355,13 @@ function BibleReaderContent() {
         if (savedPos) {
           if (savedPos.book) setSelectedBook(savedPos.book);
           if (savedPos.chapter) setSelectedChapter(savedPos.chapter);
-          if (savedPos.translation) setSelectedTranslation(savedPos.translation);
+          if (isPublicTranslation(savedPos.translation)) {
+            setSelectedTranslation(savedPos.translation);
+          } else if (savedPos.translation) {
+            heldPosition.current = savedPos;
+            setSelectedTranslation('asv');
+            showToast('KJV is under review. Opening this passage in ASV.');
+          }
         }
       } catch (e) {
         console.error('Failed to load last read position:', e);
@@ -353,6 +393,11 @@ function BibleReaderContent() {
   // Persist last read position to localStorage on book/chapter/translation change
   useEffect(() => {
     if (!isPosHydrated) return;
+    // Keep a held edition's last position intact until the reader navigates or changes edition.
+    const held = heldPosition.current;
+    if (held && selectedBook === (held.book ?? 'John') &&
+        selectedChapter === (held.chapter ?? 3) && selectedTranslation === 'asv') return;
+    heldPosition.current = null;
     try {
       localStorage.setItem('bibledesk_last_read_position', JSON.stringify({
         book: selectedBook,
@@ -563,11 +608,13 @@ function BibleReaderContent() {
 
           // Auto select target or first verse
           if (dataA.passage.verses.length > 0) {
+            // Clearing a state dependency here would fetch again and select verse 1.
+            const pendingVerseTarget = verseJump !== appliedJump.current ? verseJump?.verse : undefined;
+            appliedJump.current = verseJump;
             const targetVerse = pendingVerseTarget
               ? dataA.passage.verses.find((x: BibleVerse) => x.verse === pendingVerseTarget) || dataA.passage.verses[0]
               : dataA.passage.verses[0];
             setSelectedVerse(targetVerse);
-            setPendingVerseTarget(null); // Reset after select
 
             // Scroll to the targeted verse if page loaded in dynamic search context
             if (pendingVerseTarget) {
@@ -594,7 +641,7 @@ function BibleReaderContent() {
     return () => {
       active = false;
     };
-  }, [selectedBook, selectedChapter, selectedTranslation, translationB, parallelMode, pendingVerseTarget]);
+  }, [selectedBook, selectedChapter, selectedTranslation, translationB, parallelMode, verseJump]);
 
   // 2. Fetch AI Study Data for the selected verse — B02:
   // only fire while the Study tab is visible, and use the gated /api/ask
@@ -971,8 +1018,8 @@ function BibleReaderContent() {
 
   const handleNavigateFromSearch = (res: any) => {
     const canonicalBook = normalizeCanonicalBook(String(res.book)) ?? res.book;
-    setPendingVerseTarget(res.verse);
     startTransition(() => {
+      setVerseJump({ verse: res.verse });
       setSelectedBook(canonicalBook);
       setSelectedChapter(res.chapter);
       // Auto switch to study tab when navigating to target verse
@@ -991,16 +1038,11 @@ function BibleReaderContent() {
 
       // Verify book exists
       if (canonicalBook) {
-        setPendingVerseTarget(verseNum);
         startTransition(() => {
+          setVerseJump({ verse: verseNum });
           setSelectedBook(canonicalBook);
           setSelectedChapter(chapterNum);
           setActiveTab('study');
-          // Temporary listener to highlight the target verse after it loads
-          const selectVerseAfterLoad = () => {
-            document.removeEventListener('bibledesk:chapter-loaded', selectVerseAfterLoad);
-          };
-          document.addEventListener('bibledesk:chapter-loaded', selectVerseAfterLoad);
         });
       } else {
         showToast(`Could not navigate to "${refStr}"`, 'error');
@@ -1323,7 +1365,7 @@ function BibleReaderContent() {
                             if (canonicalBook) {
                               setSelectedBook(canonicalBook);
                               setSelectedChapter(parsed.chapter);
-                              if (parsed.startVerse) setPendingVerseTarget(parsed.startVerse);
+                              if (parsed.startVerse) setVerseJump({ verse: parsed.startVerse });
                             }
                           }
                         }}
@@ -1357,7 +1399,7 @@ function BibleReaderContent() {
                               if (canonicalBook) {
                                 setSelectedBook(canonicalBook);
                                 setSelectedChapter(parsed.chapter);
-                                if (parsed.startVerse) setPendingVerseTarget(parsed.startVerse);
+                                if (parsed.startVerse) setVerseJump({ verse: parsed.startVerse });
                               }
                             }
                           }}
@@ -1390,7 +1432,7 @@ function BibleReaderContent() {
                             onClick={() => {
                               setSelectedBook(bookName);
                               setSelectedChapter(chapNum);
-                              setPendingVerseTarget(verseNum);
+                              setVerseJump({ verse: verseNum });
                             }}
                           >
                             <span>{refStr}</span>
@@ -1627,79 +1669,37 @@ function BibleReaderContent() {
               </button>
             </div>
             <div className={styles.toolboxWrapper}>
-              
-              {/* Tabs bar */}
-              <div className={styles.tabsHeader} role="tablist">
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'search'}
-                  aria-controls="search-tab"
-                  className={`${styles.tabLink} ${activeTab === 'search' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('search')}
+              <div className={styles.studyToolbar}>
+                <div
+                  className={styles.tabsHeader}
+                  role="tablist"
+                  aria-label="Study tools"
+                  onKeyDown={navigateStudyTabs}
                 >
-                  Search
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'study'}
-                  aria-controls="study-tab"
-                  className={`${styles.tabLink} ${activeTab === 'study' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('study')}
-                >
-                  AI Study
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'research'}
-                  aria-controls="research-tab"
-                  className={`${styles.tabLink} ${activeTab === 'research' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('research')}
-                >
-                  Research
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'compare'}
-                  aria-controls="compare-tab"
-                  className={`${styles.tabLink} ${activeTab === 'compare' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('compare')}
-                >
-                  Compare
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'references'}
-                  aria-controls="references-tab"
-                  className={`${styles.tabLink} ${activeTab === 'references' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('references')}
-                >
-                  Cross-Refs
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'notes'}
-                  aria-controls="notes-tab"
-                  className={`${styles.tabLink} ${activeTab === 'notes' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('notes')}
-                >
-                  Notes
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={activeTab === 'connected'}
-                  aria-controls="connected-tab"
-                  className={`${styles.tabLink} ${activeTab === 'connected' ? styles.activeTabLink : ''}`}
-                  onClick={() => setActiveTab('connected')}
-                >
-                  Connected
-                </button>
-
-                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '2px' }}>
+                  {STUDY_TABS.map(([id, label]) => (
+                    <button
+                      key={id}
+                      id={`study-tab-${id}`}
+                      ref={activeTab === id ? activeStudyTabRef : undefined}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === id}
+                      aria-controls="study-tabpanel"
+                      tabIndex={activeTab === id ? 0 : -1}
+                      className={`${styles.tabLink} ${activeTab === id ? styles.activeTabLink : ''}`}
+                      onClick={() => setActiveTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.studyActions}>
                   <button
                     className={`${styles.panelCloseBtn} ${isStudyExpanded ? styles.panelToggleBtnActive : ''}`}
                     onClick={() => setIsStudyExpanded(!isStudyExpanded)}
                     title={isStudyExpanded ? "Standard Width" : "Expand Study Panel Width"}
                     aria-label="Expand Study Width"
+                    aria-pressed={isStudyExpanded}
                   >
                     <Columns2 size={13} />
                   </button>
@@ -1714,11 +1714,17 @@ function BibleReaderContent() {
                 </div>
               </div>
 
-              <div className={styles.tabContent}>
+              <div
+                id="study-tabpanel"
+                role="tabpanel"
+                aria-labelledby={`study-tab-${activeTab}`}
+                tabIndex={0}
+                className={styles.tabContent}
+              >
                 
                 {/* TAB 0: Concordance Keyword / Strongs Search (Always Active) */}
                 {activeTab === 'search' && (
-                  <div id="search-tab" role="tabpanel" className={styles.tabPanel}>
+                  <div id="search-tab" className={styles.tabPanel}>
                     <div className={styles.searchContainer}>
                       <form onSubmit={handleSearchSubmit} className={styles.searchForm}>
                         <input
@@ -1765,7 +1771,7 @@ function BibleReaderContent() {
                 )}
 
                 {/* Other study tabs require a selected verse */}
-                {activeTab !== 'search' && activeTab !== 'research' && !selectedVerse && (
+                {activeTab !== 'search' && activeTab !== 'research' && activeTab !== 'connected' && !selectedVerse && (
                   <div className={styles.noSelection}>
                     <BookOpen size={24} style={{ color: 'var(--gold-400)', marginBottom: '8px' }} />
                     <p>Select a verse in the reader to view original language study, comparisons, cross-references, and write notes.</p>
@@ -1774,7 +1780,7 @@ function BibleReaderContent() {
 
                 {/* Research Assistant without verse selection */}
                 {activeTab === 'research' && !selectedVerse && (
-                  <div id="research-tab" role="tabpanel" className={styles.tabPanel}>
+                  <div id="research-tab" className={styles.tabPanel}>
                     <ResearchAssistant
                       initialVerseRef={`${selectedBook} ${selectedChapter}`}
                       onSaveToNotes={(finding) => {
@@ -1796,7 +1802,7 @@ function BibleReaderContent() {
 
                     {/* TAB: Research Assistant (targeted verse) */}
                     {activeTab === 'research' && (
-                      <div id="research-tab" role="tabpanel" className={styles.tabPanel}>
+                      <div id="research-tab" className={styles.tabPanel}>
                         <ResearchAssistant
                           initialVerseRef={`${selectedVerse.book_name || selectedBook} ${selectedVerse.chapter || selectedChapter}:${selectedVerse.verse}`}
                           onSaveToNotes={(finding) => {
@@ -1811,7 +1817,7 @@ function BibleReaderContent() {
 
                     {/* TAB 1: AI Study */}
                     {activeTab === 'study' && (
-                    <div id="study-tab" role="tabpanel" className={styles.tabPanel}>
+                    <div id="study-tab" className={styles.tabPanel}>
                       {loadingStudy ? (
                         <div className={styles.tabLoading}>
                           <span className={styles.pulseGlow} />
@@ -1849,7 +1855,7 @@ function BibleReaderContent() {
 
                   {/* TAB 2: Compare translations */}
                   {activeTab === 'compare' && (
-                    <div id="compare-tab" role="tabpanel" className={styles.tabPanel}>
+                    <div id="compare-tab" className={styles.tabPanel}>
                       {loadingCompare ? (
                         <div className={styles.tabLoading}>
                           <span className={styles.pulseGlow} />
@@ -1870,7 +1876,7 @@ function BibleReaderContent() {
 
                   {/* TAB 3: Cross-References */}
                   {activeTab === 'references' && (
-                    <div id="references-tab" role="tabpanel" className={styles.tabPanel}>
+                    <div id="references-tab" className={styles.tabPanel}>
                       {/* B03: real Treasury of Scripture Knowledge cross-references
                           from the local lexicon route. */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
@@ -1920,7 +1926,7 @@ function BibleReaderContent() {
 
                   {/* TAB 4: Notes */}
                   {activeTab === 'notes' && (
-                    <div id="notes-tab" role="tabpanel" className={styles.tabPanel}>
+                    <div id="notes-tab" className={styles.tabPanel}>
                       <div className={styles.notesContainer}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
                           <label htmlFor="notes-textarea" className={styles.notesLabel} style={{ margin: 0 }}>
@@ -1963,7 +1969,7 @@ function BibleReaderContent() {
                   const currentRef = `${selectedBook} ${selectedChapter}${selectedVerse ? `:${selectedVerse.verse}` : ''}`;
                   const conn = resolveConnectionsForVerse(currentRef);
                   return (
-                    <div id="connected-tab" role="tabpanel" className={styles.tabPanel}>
+                    <div id="connected-tab" className={styles.tabPanel}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.5rem 0', borderBottom: '1px solid rgba(181, 132, 20, 0.2)' }}>
                           <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Linked to {currentRef}</span>
@@ -2137,7 +2143,7 @@ function BibleReaderContent() {
           setSelectedBook(normalizeCanonicalBook(book) ?? book);
           setSelectedChapter(chapter);
           if (verse) {
-            setPendingVerseTarget(verse);
+            setVerseJump({ verse });
           }
         }}
       />

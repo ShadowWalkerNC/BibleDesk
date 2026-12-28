@@ -9,14 +9,22 @@ export interface Translation {
   description: string;
 }
 
+// Public reader and API choices. KJV stays readable as a historical ID pending rights review.
 export const TRANSLATIONS: Translation[] = [
-  { id: 'web', name: 'World English Bible', description: 'Modern, public domain' },
-  { id: 'kjv', name: 'King James Version', description: 'Classic, public domain' },
-  { id: 'asv', name: 'American Standard Version', description: 'Literal, public domain' },
-  { id: 'darby', name: 'Darby Bible', description: '9th Century Translation, public domain' },
-  { id: 'bbe', name: 'Bible in Basic English', description: 'Simple English vocabulary, public domain' },
-  { id: 'ylt', name: 'Young\'s Literal Translation', description: 'Strict word-for-word, public domain' },
+  { id: 'web', name: 'World English Bible', description: 'Modern English' },
+  { id: 'asv', name: 'American Standard Version', description: 'Literal translation, 1901' },
+  { id: 'darby', name: 'Darby Bible', description: '19th-century translation by J. N. Darby' },
+  { id: 'bbe', name: 'Bible in Basic English', description: 'Simple English vocabulary' },
+  { id: 'ylt', name: 'Young\'s Literal Translation', description: 'Word-for-word translation' },
 ];
+
+export function isPublicTranslation(value: unknown): value is TranslationId {
+  return TRANSLATIONS.some(t => t.id === value);
+}
+
+export function isStoredTranslation(value: unknown): value is TranslationId {
+  return value === 'kjv' || isPublicTranslation(value);
+}
 
 // ── Bible API ────────────────────────────────────────────────────────────────
 

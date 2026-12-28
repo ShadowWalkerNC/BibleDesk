@@ -7,6 +7,10 @@ import { NextRequest } from 'next/server';
 import { getDb } from '../src/db/index';
 import { GET as chapterGet, normalizeBookAlias } from '../src/app/api/bible/chapter/route';
 import { GET as bibleSearchGet } from '../src/app/api/bible/search/route';
+import { POST as directSearch } from '../src/app/api/search/direct/route';
+import { TRANSLATIONS } from '../src/types';
+import { fetchPassage } from '../src/lib/bible';
+import { getLocalChapter, searchLocalBible } from '../src/lib/bible-local';
 import { GET as repairGet } from '../src/app/api/system/repair/route';
 import { GET as graphGet } from '../src/app/api/graph/route';
 import { POST as mcpPost } from '../src/app/api/mcp/route';
@@ -49,13 +53,29 @@ test('normalizeBookAlias maps Psalm -> Psalms', () => {
   assert.equal(normalizeBookAlias('John'), 'John');
 });
 
-test('GET /api/bible/chapter accepts uppercase translation KJV and Psalm alias and includes book_name/chapter', async () => {
-  const req = new NextRequest('http://localhost:3000/api/bible/chapter?book=Psalm&chapter=23&translation=KJV');
+test('held KJV is absent from public choices and rejected before retrieving any text', async () => {
+  assert.deepEqual(TRANSLATIONS.map(t => t.id), ['web', 'asv', 'darby', 'bbe', 'ylt']);
+  assert.equal(getLocalChapter('John', 3, 'kjv'), null);
+  assert.deepEqual(searchLocalBible('love', 'kjv'), { results: [], total: 0 });
+  assert.equal((await fetchPassage('John 3:16', 'kjv')).error, 'Unsupported translation');
+  const chapter = await chapterGet(new NextRequest('http://localhost/api/bible/chapter?book=John&chapter=3&translation=KJV'));
+  const search = await bibleSearchGet(new NextRequest('http://localhost/api/bible/search?q=love&translation=kjv'));
+  const direct = await directSearch(new NextRequest('http://localhost/api/search/direct', {
+    method: 'POST', body: JSON.stringify({ query: 'John 3:16', translation: 'kjv' }),
+  }));
+  for (const response of [chapter, search, direct]) {
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /translation/i);
+  }
+});
+
+test('GET /api/bible/chapter accepts uppercase translation ASV and Psalm alias and includes book_name/chapter', async () => {
+  const req = new NextRequest('http://localhost:3000/api/bible/chapter?book=Psalm&chapter=23&translation=ASV');
   const res = await chapterGet(req);
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.success, true);
-  assert.equal(body.passage.translation_id, 'kjv');
+  assert.equal(body.passage.translation_id, 'asv');
   assert.ok(body.passage.verses.length >= 6);
   for (const v of body.passage.verses) {
     assert.equal(v.book_name, 'Psalms');

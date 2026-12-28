@@ -6,6 +6,7 @@ import {
   buildTvQuery,
   formatTvRef,
   loadTvPosition,
+  resolveTranslation,
   saveTvPosition,
   type TranslationId,
   type TvPosition,
@@ -87,7 +88,8 @@ export default function TvReader({
   useEffect(() => {
     const saved = loadTvPosition();
     if (!saved) return;
-    setContinued(saved);
+    // Display an available edition without migrating the saved position on startup.
+    setContinued({ ...saved, translation: resolveTranslation(saved.translation) });
     setTestament(testamentOf(saved.book));
     if (initialView === 'books') {
       setShowResume(true);

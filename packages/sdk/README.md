@@ -26,7 +26,7 @@ import { createBibleDeskClient } from '@bibledesk/sdk';
 // Initialize client (defaults to https://bibledesk.up.railway.app)
 const bibledesk = createBibleDeskClient();
 
-// 1. Read Chapter Text (KJV, ASV, WEB, BBE, Darby, YLT)
+// 1. Read Chapter Text (ASV, WEB, BBE, Darby, YLT)
 const chapter = await bibledesk.bible.getChapter({
   book: 'John',
   chapter: 3,
@@ -42,7 +42,7 @@ console.log(greekWord.lemma, greekWord.transliteration, greekWord.definition);
 // 3. Concordance Search
 const results = await bibledesk.bible.search({
   query: 'light',
-  translation: 'kjv',
+  translation: 'asv',
   limit: 10,
 });
 console.log(results.matches);

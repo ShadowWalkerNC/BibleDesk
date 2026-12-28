@@ -666,17 +666,41 @@
   height: 100%;
 }
 
-.tabsHeader {
+.studyToolbar {
   display: flex;
+  align-items: center;
   background: rgba(225, 225, 232, 0.45);
   border-bottom: 1px solid rgba(255, 255, 255, 0.4);
   padding: 4px;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
-.tabLink {
+.tabsHeader {
+  display: flex;
   flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.studyActions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.studyActions .panelCloseBtn {
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.tabLink {
+  /* Keep a balanced 4 + 3 layout, allowing extra rows for enlarged text. */
+  flex: 1 0 21%;
+  white-space: nowrap;
+  min-height: 34px;
   background: transparent;
   border: none;
   border-radius: var(--radius-md);
@@ -687,6 +711,12 @@
   cursor: pointer;
   transition: all 0.2s var(--ease-out);
   text-align: center;
+}
+
+.tabLink:focus-visible,
+.studyActions .panelCloseBtn:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -2px;
 }
 
 .tabLink:hover {
@@ -1568,26 +1598,19 @@
     overflow: hidden;
   }
 
-  .tabsHeader {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: 2px;
-    padding: 0.35rem 0.5rem;
-    flex-shrink: 0;
-  }
-
-  .tabsHeader::-webkit-scrollbar {
+  .studyActions {
     display: none;
   }
 
   .tabLink {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    min-height: 40px;
-    padding: 0.35rem 0.65rem;
+    min-height: 44px;
+    padding: 0.35rem 0.25rem;
+  }
+
+  @media (min-width: 600px) {
+    .tabLink {
+      flex-basis: auto;
+    }
   }
 
   .tabContent,

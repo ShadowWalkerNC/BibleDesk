@@ -18,7 +18,7 @@
  * SERVER ONLY — never import from client components.
  */
 
-import type { BibleAnswer, TranslationId } from '@/types';
+import { isPublicTranslation, type BibleAnswer, type TranslationId } from '@/types';
 import { fetchPassages } from '@/lib/bible';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -472,7 +472,8 @@ export async function runPipeline(
   question: string,
   options: PipelineOptions = {}
 ): Promise<PipelineResult> {
-  const { translation = 'web', ragContext = '', apiKey, onStageComplete } = options;
+  const { ragContext = '', apiKey, onStageComplete } = options;
+  const translation = isPublicTranslation(options.translation) ? options.translation : 'web';
 
   const pipelineStart = Date.now();
   const stages: PipelineStageResult[] = [];
