@@ -24,9 +24,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Rate-limit logins when a shared store exists (see signup route for the
-  // pure-PGlite local exception).
-  if (process.env.DATABASE_URL) {
+  // Fail-closed rate limiting across both PostgreSQL and PGlite modes.
+  try {
     const rl = await checkRateLimit(getClientIp(req), {
       namespace: 'auth:login',
       limit: 20,
@@ -38,6 +37,12 @@ export async function POST(req: NextRequest) {
         { status: 429 }
       );
     }
+  } catch (rlErr: unknown) {
+    console.error('[api/auth/login] Rate limiter unavailable:', rlErr instanceof Error ? rlErr.message : rlErr);
+    return NextResponse.json(
+      { success: false, error: 'Sign in temporarily unavailable. Please try again shortly.' },
+      { status: 503 }
+    );
   }
 
   let body: { email?: unknown; password?: unknown };

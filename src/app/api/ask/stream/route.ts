@@ -1,15 +1,5 @@
 /**
  * /api/ask/stream — SSE streaming endpoint
- *
- * Emits Server-Sent Events as the 6-stage pipeline progresses.
- * Each stage fires a `stage` event when it completes.
- * Final event is `answer` with the full BibleAnswer JSON + rateLimit info.
- * Error event is `error` with a message.
- *
- * Events:
- *   event: stage  — { stage, name, duration_ms }
- *   event: answer — BibleAnswer JSON + shareSlug + rateLimit: { remaining, limit }
- *   event: error  — { message }
  */
 
 import { NextRequest } from 'next/server';
@@ -25,6 +15,11 @@ import { checkAutoFlag, saveFlag } from '@/lib/moderation';
 import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { decryptByokKey } from '@/lib/byok-crypto';
+import {
+  formatGeminiErrorMessage,
+  isUpstreamApiKeyError,
+  isValidByokGeminiKey,
+} from '@/lib/gemini';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,13 +31,6 @@ function sse(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-// ── Auto-moderation ───────────────────────────────────────────────────────────
-// The pipeline's Stage-1 self-grading (answer.status) stays recorded as a
-// signal, but it is NO LONGER the moderation decision on its own: the
-// DB-backed checkAutoFlag result is authoritative for creating a persisted
-// flag. Runs on the completed answer, fire-and-forget, so the SSE contract
-// (stage → answer → close) is never delayed or altered. The answer row must
-// already exist because saveFlag flips that row's status to 'under_review'.
 async function runAutoModeration(question: string, answer: BibleAnswer): Promise<void> {
   const result = await checkAutoFlag(question, answer);
   console.log(
@@ -57,16 +45,15 @@ async function runAutoModeration(question: string, answer: BibleAnswer): Promise
   ].join('; ');
 
   const flagId = await saveFlag({
-    answerId:   answer.id,
+    answerId: answer.id,
     question,
-    flagType:   'auto',
+    flagType: 'auto',
     flagReason,
   });
 
   if (flagId) {
     console.log(`[stream] Auto-flag saved for answer ${answer.id} (flag ${flagId}): ${flagReason}`);
   } else {
-    // Loud failure: flagged content did NOT reach the moderation queue.
     console.error(`[stream] saveFlag FAILED for flagged answer ${answer.id}: ${flagReason}`);
   }
 }
@@ -95,13 +82,11 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Authenticate user & validate AI permissions.
-  // BYOK keys travel by header ONLY (x-gemini-api-key / x-muse-api-key) — never the request body.
   const user = await getAuthenticatedUser(req);
-  const userApiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
-  const userMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
+  const rawUserGeminiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
+  const rawUserMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
 
-  if (!user && !userApiKey && !userMuseKey) {
+  if (!user && !rawUserGeminiKey && !rawUserMuseKey) {
     return new Response(
       sse('error', {
         message: 'Please sign in or enter a free Gemini or Muse AI key to use the 5-Dimension AI Assistant.',
@@ -111,7 +96,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Resolve user subscription profile & custom keys
   let storedGeminiKey: string | null = null;
   let storedMuseKey: string | null = null;
   if (user) {
@@ -132,18 +116,41 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const effectiveGeminiKey = userApiKey || storedGeminiKey || undefined;
-  const effectiveMuseKey = userMuseKey || storedMuseKey || undefined;
-  const effectiveApiKey =
-    effectiveGeminiKey ||
-    (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined);
+  const candidateGeminiKey = rawUserGeminiKey || storedGeminiKey || undefined;
+  const candidateMuseKey = rawUserMuseKey || storedMuseKey || undefined;
 
-  // Unlimited quota when caller supplies their own Gemini or Muse AI key.
-  // Otherwise, users get 5 free server-managed AI answers per day.
-  const isUnlimited = Boolean(effectiveGeminiKey || effectiveMuseKey);
+  if (!user && rawUserGeminiKey && !isValidByokGeminiKey(rawUserGeminiKey)) {
+    return new Response(
+      sse('error', {
+        message: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
+        code: 'INVALID_API_KEY',
+      }),
+      { status: 401, headers: { 'Content-Type': 'text/event-stream' } }
+    );
+  }
+
+  if (
+    !user &&
+    !rawUserGeminiKey &&
+    rawUserMuseKey &&
+    !isValidByokGeminiKey(rawUserMuseKey)
+  ) {
+    return new Response(
+      sse('error', {
+        message: 'Invalid or unsupported BYOK API key for direct Gemini execution. Provide a valid Gemini API key starting with "AIza" or sign in.',
+        code: 'INVALID_API_KEY',
+      }),
+      { status: 401, headers: { 'Content-Type': 'text/event-stream' } }
+    );
+  }
+
+  const validGeminiByok =
+    (candidateGeminiKey && isValidByokGeminiKey(candidateGeminiKey) ? candidateGeminiKey : undefined) ||
+    (candidateMuseKey && isValidByokGeminiKey(candidateMuseKey) ? candidateMuseKey : undefined);
+
+  const isUnlimited = Boolean(validGeminiByok);
   const dailyLimit = isUnlimited ? 10000 : 5;
 
-  // Rate limit check before opening stream (keyed by user ID if authenticated, else IP)
   const rateLimitKey = user ? `user:${user.id}` : getClientIp(req);
   const rateLimit = await checkRateLimit(rateLimitKey, {
     namespace: RateLimitNamespace.ask,
@@ -153,7 +160,7 @@ export async function POST(req: NextRequest) {
   if (!rateLimit.allowed) {
     return new Response(
       sse('error', {
-        message: `You've reached your free daily limit of 5 AI answers. Add your own free Gemini API key or connect your Muse AI account in settings for unlimited answers! Resets at ${rateLimit.resetAt.toLocaleTimeString()}.`,
+        message: `You've reached your free daily limit of 5 AI answers. Add your own free Gemini API key in settings for unlimited answers! Resets at ${rateLimit.resetAt.toLocaleTimeString()}.`,
         code: 'RATE_LIMITED',
         rateLimit: { remaining: 0, limit: dailyLimit, resetAt: rateLimit.resetAt.toISOString() },
       }),
@@ -191,13 +198,13 @@ export async function POST(req: NextRequest) {
         }
         const ragContext = ragResult?.contextPrompt || '';
 
-        // Authenticated users automatically use the server's hidden GEMINI_API_KEY
         const options: PipelineOptions & {
           onStageComplete?: (stage: number, name: string, duration_ms: number) => void;
         } = {
           translation,
           ragContext,
-          apiKey: effectiveApiKey || undefined,
+          // Never fall back to server keys when in BYOK mode (validGeminiByok is set).
+          apiKey: validGeminiByok,
           onStageComplete(stage, name, duration_ms) {
             emit('stage', { stage, name, duration_ms });
           },
@@ -205,9 +212,6 @@ export async function POST(req: NextRequest) {
 
         const { answer } = await runPipeline(question, options);
 
-        // Persist, then run the authoritative auto-flag check — chained so the
-        // answer row exists before saveFlag can flip its status; still
-        // non-blocking, so the SSE stream closes without delay.
         saveAnswer(answer)
           .then(() => runAutoModeration(question, answer))
           .catch((e: unknown) =>
@@ -230,9 +234,18 @@ export async function POST(req: NextRequest) {
         });
         emit('done', {});
       } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : 'An unexpected error occurred';
-        emit('error', { message });
+        if (isUpstreamApiKeyError(err)) {
+          emit('error', {
+            message: formatGeminiErrorMessage(err),
+            code: 'INVALID_API_KEY',
+          });
+        } else {
+          console.error('[stream] Unhandled error:', err);
+          emit('error', {
+            message: 'An unexpected error occurred while generating your answer.',
+            code: 'AI_ERROR',
+          });
+        }
       } finally {
         controller.close();
       }

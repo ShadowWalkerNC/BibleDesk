@@ -4,23 +4,69 @@ import { useEffect, useState, useCallback, useMemo, FormEvent } from 'react';
 import styles from './page.module.css';
 import { getAuthToken } from '@/lib/client-auth';
 
+interface FlagVoteItem {
+  moderatorId: string;
+  moderatorName: string;
+  vote: 'accurate' | 'inaccurate';
+  correction: string | null;
+  scriptureRefs: string[] | null;
+}
+
 interface FlagItem {
   id: string;
-  created_at: string;
-  reason: string;
-  question_id: string;
-  answer: {
-    id: string;
-    body: string;
-    dimension: string;
-    source: string;
-    status: string;
+  answerId: string;
+  question: string;
+  flagType: 'auto' | 'user';
+  flagReason: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  answerJson: {
+    id?: string;
+    question?: string;
+    summary?: string;
+    translation_used?: string;
+    status?: string;
+    dimensions?: Record<string, { title?: string; content?: string; citations?: string[] }>;
+  } | null;
+  voteCount: number;
+  votes: FlagVoteItem[];
+}
+
+function getFlagVoteCounts(flag: FlagItem): { accurate: number; inaccurate: number; total: number } {
+  const votes = Array.isArray(flag.votes) ? flag.votes : [];
+  const accurate = votes.filter((v) => v.vote === 'accurate').length;
+  const inaccurate = votes.filter((v) => v.vote === 'inaccurate').length;
+  return {
+    accurate,
+    inaccurate,
+    total: Math.max(votes.length, flag.voteCount ?? 0),
   };
-  votes: {
-    accurate: number;
-    inaccurate: number;
-    total: number;
-  };
+}
+
+function getFlagBody(flag: FlagItem): string {
+  if (flag.answerJson?.summary) return flag.answerJson.summary;
+  const dims = flag.answerJson?.dimensions;
+  if (dims) {
+    const first = dims.scripture?.content || Object.values(dims)[0]?.content;
+    if (first) return first;
+  }
+  return flag.question || 'Flagged answer';
+}
+
+function getFlagDimension(flag: FlagItem): string {
+  if (flag.flagType === 'auto') return 'auto';
+  const dims = flag.answerJson?.dimensions;
+  if (dims) {
+    const key = Object.keys(dims)[0];
+    if (key) return key;
+  }
+  return 'scripture';
+}
+
+function getFlagSource(flag: FlagItem): string {
+  const cites = flag.answerJson?.dimensions?.scripture?.citations;
+  if (Array.isArray(cites) && cites.length > 0) return cites.slice(0, 3).join(', ');
+  return flag.answerJson?.translation_used ? flag.answerJson.translation_used.toUpperCase() : '';
 }
 
 type VoteValue = 'accurate' | 'inaccurate';
@@ -124,6 +170,12 @@ function FlagCard({ flag, onVoted, selectable, selected, onToggleSelect }: FlagC
     }
   }
 
+  const voteCounts = getFlagVoteCounts(flag);
+  const body = getFlagBody(flag);
+  const dim = getFlagDimension(flag);
+  const source = getFlagSource(flag);
+  const reason = flag.flagReason || (flag.flagType === 'auto' ? 'Auto-flagged for review' : 'User-flagged');
+
   return (
     <article className={`${styles.flagCard} ${selectable ? styles.flagCardSelectable : ''}`}>
       {selectable && (
@@ -132,28 +184,29 @@ function FlagCard({ flag, onVoted, selectable, selected, onToggleSelect }: FlagC
           className={styles.flagCheckbox}
           checked={selected}
           onChange={() => onToggleSelect?.(flag.id)}
-          aria-label={`Select flag for answer ${flag.answer.id}`}
+          aria-label={`Select flag for answer ${flag.answerId}`}
         />
       )}
       <div className={styles.flagCardContent}>
         <header className={styles.flagCardHeader}>
-          <span className={styles.dimBadge} style={{ color: dimColor(flag.answer.dimension) }}>
-            {flag.answer.dimension}
+          <span className={styles.dimBadge} style={{ color: dimColor(dim) }}>
+            {dim}
           </span>
-          <span className={styles.flagReason}>⚠️ {flag.reason}</span>
-          <time className={styles.flagTime}>{relativeTime(flag.created_at)}</time>
+          <span className={styles.flagReason}>{reason}</span>
+          <time className={styles.flagTime}>{relativeTime(flag.createdAt)}</time>
         </header>
 
         <div className={styles.answerBody}>
-          <p>{flag.answer.body}</p>
-          {flag.answer.source && <p className={styles.answerSource}>Source: {flag.answer.source}</p>}
+          {flag.question && <p><strong>{flag.question}</strong></p>}
+          <p>{body}</p>
+          {source && <p className={styles.answerSource}>Source: {source}</p>}
         </div>
 
-        {flag.votes.total > 0 && (
+        {voteCounts.total > 0 && (
           <div className={styles.voteTally}>
-            <span className={styles.voteAccurate}>✔ {flag.votes.accurate} accurate</span>
-            <span className={styles.voteInaccurate}>✘ {flag.votes.inaccurate} inaccurate</span>
-            <span className={styles.voteTotal}>of {flag.votes.total} vote{flag.votes.total !== 1 ? 's' : ''}</span>
+            <span className={styles.voteAccurate}>{voteCounts.accurate} accurate</span>
+            <span className={styles.voteInaccurate}>{voteCounts.inaccurate} inaccurate</span>
+            <span className={styles.voteTotal}>of {voteCounts.total} vote{voteCounts.total !== 1 ? 's' : ''}</span>
           </div>
         )}
 
@@ -429,11 +482,11 @@ export default function ModDashboard() {
     setLoading(false);
 
     if (error) {
-      if (error.toLowerCase().includes('unauthorized') || error.includes('401')) {
+      if (error.toLowerCase().includes('unauthorized') || error.includes('401') || error.includes('403')) {
         setAuthed(false);
       } else {
         setQueueError(error);
-        setAuthed(true);
+        setAuthed(false);
       }
     } else {
       setAuthed(true);
@@ -457,13 +510,19 @@ export default function ModDashboard() {
   // Filtered queue based on dimension and text query
   const filteredQueue = useMemo(() => {
     return queue.filter((item) => {
+      const dim = getFlagDimension(item);
+      const body = getFlagBody(item);
+      const reason = item.flagReason || '';
+      const qLower = searchQuery.toLowerCase();
       const matchDim =
         dimensionFilter === 'all' ||
-        item.answer.dimension.toLowerCase() === dimensionFilter.toLowerCase();
+        dim.toLowerCase() === dimensionFilter.toLowerCase() ||
+        Boolean(item.answerJson?.dimensions?.[dimensionFilter.toLowerCase()]);
       const matchSearch =
         !searchQuery.trim() ||
-        item.answer.body.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.reason.toLowerCase().includes(searchQuery.toLowerCase());
+        body.toLowerCase().includes(qLower) ||
+        reason.toLowerCase().includes(qLower) ||
+        (item.question || '').toLowerCase().includes(qLower);
       return matchDim && matchSearch;
     });
   }, [queue, dimensionFilter, searchQuery]);
@@ -516,21 +575,31 @@ export default function ModDashboard() {
     setSelectedFlags(new Set());
   }
 
+  if (authed === null) {
+    return (
+      <main className={styles.accessDenied}>
+        <div className={styles.accessDeniedCard}>
+          <h1>Checking Access</h1>
+          <p>Verifying moderator permissions…</p>
+        </div>
+      </main>
+    );
+  }
+
   if (authed === false) {
     return (
       <main className={styles.accessDenied}>
         <div className={styles.accessDeniedCard}>
-          <span className={styles.accessDeniedIcon}>🔒</span>
           <h1>Access Denied</h1>
-          <p>You must be an active moderator to view this page.</p>
+          <p>{queueError || 'You must be an active moderator to view this page.'}</p>
         </div>
       </main>
     );
   }
 
   // Metrics for Admin Dashboard
-  const accurateCount = queue.reduce((acc, f) => acc + f.votes.accurate, 0);
-  const totalVotes = queue.reduce((acc, f) => acc + f.votes.total, 0);
+  const accurateCount = queue.reduce((acc, f) => acc + getFlagVoteCounts(f).accurate, 0);
+  const totalVotes = queue.reduce((acc, f) => acc + getFlagVoteCounts(f).total, 0);
   const accuracyPct = totalVotes > 0 ? Math.round((accurateCount / totalVotes) * 100) : 100;
 
   return (
@@ -691,50 +760,58 @@ export default function ModDashboard() {
             )}
 
             {/* View Mode 1: Mobile/Touch Rapid Triage Deck */}
-            {!loading && !queueError && filteredQueue.length > 0 && viewMode === 'rapid' && (
-              <div className={styles.rapidDeck}>
-                <div className={styles.rapidDeckHeader}>
-                  <span>Item {rapidIndex + 1} of {filteredQueue.length}</span>
-                  <span className={styles.dimBadge} style={{ color: dimColor(filteredQueue[rapidIndex].answer.dimension) }}>
-                    {filteredQueue[rapidIndex].answer.dimension}
-                  </span>
-                </div>
-
-                <div className={styles.rapidCard}>
-                  <span className={styles.flagReason}>⚠️ {filteredQueue[rapidIndex].reason}</span>
-                  <div className={styles.answerBody}>
-                    <p>{filteredQueue[rapidIndex].answer.body}</p>
-                    {filteredQueue[rapidIndex].answer.source && (
-                      <p className={styles.answerSource}>Source: {filteredQueue[rapidIndex].answer.source}</p>
-                    )}
+            {!loading && !queueError && filteredQueue.length > 0 && viewMode === 'rapid' && (() => {
+              const current = filteredQueue[rapidIndex] ?? filteredQueue[0];
+              const currentDim = getFlagDimension(current);
+              const currentBody = getFlagBody(current);
+              const currentSource = getFlagSource(current);
+              const currentReason = current.flagReason || (current.flagType === 'auto' ? 'Auto-flagged for review' : 'User-flagged');
+              return (
+                <div className={styles.rapidDeck}>
+                  <div className={styles.rapidDeckHeader}>
+                    <span>Item {Math.min(rapidIndex, filteredQueue.length - 1) + 1} of {filteredQueue.length}</span>
+                    <span className={styles.dimBadge} style={{ color: dimColor(currentDim) }}>
+                      {currentDim}
+                    </span>
                   </div>
 
-                  <div className={styles.rapidActions}>
-                    <button
-                      type="button"
-                      className={styles.rapidVerifyBtn}
-                      onClick={() => handleRapidVote('accurate')}
-                    >
-                      ✔ Verify Accurate
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.rapidRejectBtn}
-                      onClick={() => handleRapidVote('inaccurate')}
-                    >
-                      ✘ Inaccurate
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.rapidSkipBtn}
-                      onClick={() => setRapidIndex((prev) => (prev + 1) % filteredQueue.length)}
-                    >
-                      Skip ⏭
-                    </button>
+                  <div className={styles.rapidCard}>
+                    <span className={styles.flagReason}>{currentReason}</span>
+                    <div className={styles.answerBody}>
+                      {current.question && <p><strong>{current.question}</strong></p>}
+                      <p>{currentBody}</p>
+                      {currentSource && (
+                        <p className={styles.answerSource}>Source: {currentSource}</p>
+                      )}
+                    </div>
+
+                    <div className={styles.rapidActions}>
+                      <button
+                        type="button"
+                        className={styles.rapidVerifyBtn}
+                        onClick={() => handleRapidVote('accurate')}
+                      >
+                        Verify Accurate
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.rapidRejectBtn}
+                        onClick={() => handleRapidVote('inaccurate')}
+                      >
+                        Inaccurate
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.rapidSkipBtn}
+                        onClick={() => setRapidIndex((prev) => (prev + 1) % filteredQueue.length)}
+                      >
+                        Skip
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* View Mode 2: Standard Desktop & Tablet List */}
             {!loading && !queueError && filteredQueue.length > 0 && viewMode === 'list' && (

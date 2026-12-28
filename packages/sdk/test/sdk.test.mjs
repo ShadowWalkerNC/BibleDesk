@@ -37,14 +37,15 @@ test('@bibledesk/sdk exposes all core API domains including study, notes, and gr
 test('@bibledesk/sdk generates valid MCP configs for Claude, Cursor, and Muse', () => {
   const client = createBibleDeskClient({ baseUrl: 'http://localhost:3000' });
   const claudeConfig = client.mcp.getSetupConfig('claude');
-  assert.ok(claudeConfig.mcpServers.bibledesk.command === 'npx');
-  assert.equal(claudeConfig.mcpServers.bibledesk.env.BIBLEDESK_URL, 'http://localhost:3000');
+  assert.equal(claudeConfig.mcpServers.bibledesk.url, 'http://localhost:3000/api/mcp');
+  assert.equal(claudeConfig.mcpServers.bibledesk.headers.Authorization, 'Bearer <MCP_SECRET>');
 
   const cursorConfig = client.mcp.getSetupConfig('cursor');
   assert.equal(cursorConfig.mcpServers.bibledesk.url, 'http://localhost:3000/api/mcp');
+  assert.equal(cursorConfig.mcpServers.bibledesk.headers.Authorization, 'Bearer <MCP_SECRET>');
 
   const museConfig = client.mcp.getSetupConfig('muse');
-  assert.deepEqual(museConfig.tools, ['@bibledesk/mcp-server']);
-  assert.equal(museConfig.env.BIBLEDESK_URL, 'http://localhost:3000');
+  assert.equal(museConfig.mcpServers.bibledesk.url, 'http://localhost:3000/api/mcp');
+  assert.equal(museConfig.mcpServers.bibledesk.headers.Authorization, 'Bearer <MCP_SECRET>');
 });
 

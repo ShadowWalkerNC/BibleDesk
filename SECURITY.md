@@ -1,4 +1,12 @@
 # BibleDesk security policy
 Keep model/database/OAuth keys server-only, rate-limit paid model calls and derive Prayer Care owner identity from verified sessions. Use licensed/public-domain Scripture. Google exports require per-user OAuth, encrypted token storage and human-reviewed Gmail drafts; do not add automatic sending. Existing controls are described in [AGENTS.md](AGENTS.md) and [docs/SECURITY_BATCH_1.md](docs/SECURITY_BATCH_1.md); presence of these docs is not a security certification.
 
+### Hardened Production Controls (2026-12-27)
+- **BYOK encryption (`src/lib/byok-crypto.ts`):** Fails closed in production unless `BYOK_ENCRYPTION_KEY` or `GOOGLE_TOKEN_ENCRYPTION_KEY` is a valid 64-hex or strict 32-byte base64 key (no `JWT_SECRET`/`NEXTAUTH_SECRET`/dev fallback in production).
+- **Database TLS (`src/db/index.ts`):** Enforces `rejectUnauthorized: true` for all non-local PostgreSQL URLs, with optional custom CA via `DB_SSL_CA_PEM` or `DB_SSL_CA_FILE`.
+- **AI quota & BYOK isolation:** Unlimited BYOK quota requires a syntactically valid provider key and never falls back to server `GEMINI_API_KEY`/`ANTHROPIC_API_KEY`; invalid keys return `401 INVALID_API_KEY`.
+- **Rate limiting (`src/lib/rate-limit.ts`):** Atomic conditional SQL upsert; ephemeral CSPRNG process salt when `IP_HASH_SALT` is unset; fail-closed in auth signup/login across both PostgreSQL and PGlite modes; `/api/byok/validate` rate-limited at 20 req/hr.
+- **Diagnostics & maintenance:** `/api/system/diagnostics` never auto-seeds on GET and gates host/row details behind self-hosted/admin authorization; `GET /api/system/repair` returns `405` (no API keys in URL query strings).
+- **Prayer Care & Gmail:** Endpoints live at `/api/prayer-care/contacts`, `/api/prayer-care/commitments`, and `/api/prayer-care/followups/gmail-draft` — draft-only (`gmail.compose`, `reviewed: true` required, zero `gmail.send` or `messages/send` paths), with behavioral tests covering OAuth refresh, revoked consent (`invalid_grant`), idempotent Calendar recovery, and draft persistence.
+
 Report suspected vulnerabilities privately to ShadowWalkerNC through an established private owner channel. Do not post credentials, resident/customer data or exploit payloads in public issues. Keep secrets outside Git. Production, secret, access-control and destructive changes require explicit owner approval and recovery planning. This policy describes required boundaries; it does not certify their implementation.

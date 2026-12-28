@@ -132,10 +132,10 @@ export async function GET(req: NextRequest) {
       total: responseRefs.length,
       crossReferences: responseRefs,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error fetching cross-references:', err);
     return NextResponse.json(
-      { error: 'Failed to fetch cross-references', details: err?.message },
+      { error: 'Failed to fetch cross-references.' },
       { status: 500 }
     );
   }

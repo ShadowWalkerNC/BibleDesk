@@ -1,6 +1,10 @@
-import { test, describe, before } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
+import { getDb } from '../src/db/index';
 import { seedDatabase } from '../src/db/seed';
 
 // Import route handlers
@@ -12,8 +16,38 @@ import { GET as getNotes, POST as postNotes } from '../src/app/api/notes/route';
 import { GET as getCollections, POST as postCollections } from '../src/app/api/collections/route';
 
 describe('Critical Path End-to-End Workflow: Search -> Cross-Refs -> Research -> Notes -> Collections', () => {
+  let tmpDir: string;
+  let prevPgliteDir: string | undefined;
+  let prevDbUrl: string | undefined;
+
   before(async () => {
+    prevPgliteDir = process.env.PGLITE_DATA_DIR;
+    prevDbUrl = process.env.DATABASE_URL;
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bibledesk-test-critical-'));
+    process.env.PGLITE_DATA_DIR = tmpDir;
+    delete process.env.DATABASE_URL;
+
     await seedDatabase();
+  });
+
+  after(async () => {
+    try {
+      delete process.env.DATABASE_URL;
+      const db = (await getDb()) as { $client?: { close?: () => Promise<void> } };
+      await db.$client?.close?.();
+    } catch {
+      // Ignore close errors during test teardown
+    } finally {
+      if (prevPgliteDir === undefined) delete process.env.PGLITE_DATA_DIR;
+      else process.env.PGLITE_DATA_DIR = prevPgliteDir;
+
+      if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDbUrl;
+
+      if (tmpDir) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
   });
 
   test('Step 1: Search a verse in the database via full-text search', async () => {

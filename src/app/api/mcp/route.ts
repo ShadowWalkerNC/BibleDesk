@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { isUpstreamApiKeyError, formatGeminiErrorMessage } from '@/lib/gemini';
 import { fetchPassage } from '@/lib/bible';
 import { getSubgraph } from '@/lib/graph';
 import type { GraphNode } from '@/lib/graph';
@@ -474,7 +475,9 @@ async function handleAskBibleQuestion(args: Record<string, unknown>) {
     ? args.translation
     : 'web') as TranslationId;
 
+  const { saveAnswer } = await import('@/lib/answers');
   const answer = await generateBibleAnswer(question, { translation });
+  const slug = (await saveAnswer(answer)) ?? answer.id.slice(0, 8);
 
   return {
     id: answer.id,
@@ -485,7 +488,7 @@ async function handleAskBibleQuestion(args: Record<string, unknown>) {
     status: answer.status,
     disclaimer: answer.disclaimer,
     dimensions: answer.dimensions,
-    share_url: `${getAppUrl()}/share/${answer.id.slice(0, 8)}`,
+    share_url: `${getAppUrl()}/share/${slug}`,
   };
 }
 
@@ -552,8 +555,10 @@ export async function POST(req: NextRequest) {
 
     return err(id, -32601, `Method not found: ${method}`);
   } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : 'Internal error';
     console.error('[mcp] unhandled error:', e);
+    const message = isUpstreamApiKeyError(e)
+      ? formatGeminiErrorMessage(e)
+      : 'Internal server error';
     return err(id, -32603, message);
   }
 }

@@ -45,7 +45,10 @@ export interface ResearchRequest {
 }
 export interface CreateNoteRequest {
     verseRef: string;
-    noteText: string;
+    title?: string;
+    content?: string;
+    /** @deprecated Use `content` instead. */
+    noteText?: string;
     tags?: string[];
     isPrivate?: boolean;
 }
@@ -87,7 +90,9 @@ export declare class BibleDeskClient {
         escalate: (req: PrayerEscalateRequest) => Promise<any>;
     };
     readonly church: {
+        /** @deprecated `/api/church` is not exposed in the current web MVP. */
         list: (code?: string) => Promise<any>;
+        /** @deprecated `/api/church` is not exposed in the current web MVP. */
         register: (churchData: any) => Promise<any>;
     };
     readonly export: {
@@ -98,32 +103,11 @@ export declare class BibleDeskClient {
             mcpServers: {
                 bibledesk: {
                     url: string;
-                    command?: undefined;
-                    args?: undefined;
-                    env?: undefined;
-                };
-            };
-            tools?: undefined;
-            env?: undefined;
-        } | {
-            tools: string[];
-            env: {
-                BIBLEDESK_URL: string;
-            };
-            mcpServers?: undefined;
-        } | {
-            mcpServers: {
-                bibledesk: {
-                    command: string;
-                    args: string[];
-                    env: {
-                        BIBLEDESK_URL: string;
+                    headers: {
+                        Authorization: string;
                     };
-                    url?: undefined;
                 };
             };
-            tools?: undefined;
-            env?: undefined;
         };
     };
 }

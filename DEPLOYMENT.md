@@ -81,7 +81,7 @@ BibleDesk is built on Next.js 16 with the App Router. The built application (`st
 1. In Railway, click **New** → **Database** → **PostgreSQL** (or attach any PostgreSQL 15+ with pgvector).
 2. Ensure the `vector` (pgvector) extension is enabled for RAG similarity search.
 3. Set `DATABASE_URL` to the Railway connection string (`${{Postgres.DATABASE_URL}}`).
-4. Run `npm run db:migrate` (or let the Docker CMD apply the `drizzle/` migrations automatically on first boot).
+4. Run `npm run db:migrate` (or let the Docker CMD run the fail-fast `node scripts/migrate.mjs` runner automatically on first boot).
    - *The `drizzle/` chain creates all 35 tables: accounts, profiles, answers, prayer, Prayer Care, billing, graph, and study resources.*
    - *Note: If `DATABASE_URL` is omitted, BibleDesk automatically operates in self-contained embedded (PGlite) mode.*
 
@@ -91,16 +91,18 @@ In your Railway (or Vercel) project environment settings, add the following vari
 | Variable | Required? | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_APP_URL` | Recommended | Canonical HTTPS URL (e.g. `https://bibledesk.up.railway.app`). If unset, Railway's assigned public domain is detected automatically. |
-| `DATABASE_URL` | Recommended | Railway PostgreSQL connection string (enables accounts, cloud sync, prayer) |
+| `DATABASE_URL` | Recommended | Railway PostgreSQL connection string (enables accounts, cloud sync, prayer; remote hosts enforce `rejectUnauthorized: true` TLS) |
+| `DB_SSL_CA_PEM` / `DB_SSL_CA_FILE` | Optional | Custom CA certificate PEM or file path for remote PostgreSQL TLS verification |
 | `JWT_SECRET` | Recommended | Secret for stateless auth sessions (`openssl rand -hex 32`) |
+| `BYOK_ENCRYPTION_KEY` | Required in prod | 32-byte encryption key (64 hex chars or 32-byte base64) for AES-256-GCM BYOK key storage |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Required for OAuth | 32-byte encryption key (64 hex chars or 32-byte base64) for encrypted Google OAuth token storage & OAuth state HMAC |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | BibleDesk Google OAuth credentials for Prayer Care Calendar export & reviewed Gmail drafts |
 | `PGLITE_DATA_DIR` | Optional | Embedded database directory when `DATABASE_URL` is unset |
 | `GEMINI_API_KEY` | Recommended | Google Gemini key for hosted AI study assistant |
 | `OPENAI_API_KEY` | Recommended | OpenAI key for text-embedding-3-small pgvector RAG |
 | `IP_HASH_SALT` | Recommended | Secret salt for SHA-256 rate limiting (`openssl rand -hex 16`) |
 | `MCP_SECRET` | Recommended | Bearer secret for external MCP agent connections |
-| `STRIPE_SECRET_KEY` | Optional | Stripe secret key for Pro SaaS subscriptions |
-| `STRIPE_WEBHOOK_SECRET` | Optional | Stripe webhook signing secret |
-| `NEXT_PUBLIC_SELF_HOSTED` | Optional | Set to `'true'` to grant Pro features to all community members for free |
+| `NEXT_PUBLIC_SELF_HOSTED` | Optional | Set to `'true'` for self-hosted/local Docker instances (all features are 100% free + BYOK) |
 
 ### Step 3: Deploy to Railway
 BibleDesk is pre-configured for 1-click Railway deployments via `railway.json` and the multi-stage `Dockerfile`:
@@ -136,7 +138,7 @@ The tool validates:
 - Railway PostgreSQL (`DATABASE_URL`) and JWT secret configuration.
 - AI keys (Gemini, OpenAI RAG).
 - Rate limiter salt and MCP secrets.
-- Stripe billing integration.
+- Dedicated BYOK / Google token encryption keys (`BYOK_ENCRYPTION_KEY`, `GOOGLE_TOKEN_ENCRYPTION_KEY`).
 
 ---
 

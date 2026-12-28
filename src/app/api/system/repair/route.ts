@@ -4,8 +4,35 @@ import { seedDatabase } from '@/db/seed';
 import { sql } from 'drizzle-orm';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
+import { formatGeminiErrorMessage, isValidByokGeminiKey } from '@/lib/gemini';
 
 export const dynamic = 'force-dynamic';
+
+function isSelfHostedOrDev(): boolean {
+  return (
+    process.env.NODE_ENV !== 'production' ||
+    process.env.NEXT_PUBLIC_SELF_HOSTED === 'true' ||
+    process.env.NEXT_PUBLIC_COMMUNITY_MODE === 'true'
+  );
+}
+
+function isAdminUser(userId: string): boolean {
+  const adminIds = (process.env.ADMIN_USER_IDS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return adminIds.includes(userId);
+}
+
+export async function GET() {
+  return NextResponse.json(
+    {
+      success: false,
+      error: 'Method not allowed. Use POST /api/system/repair with a JSON body (never pass API keys in URL query strings).',
+    },
+    { status: 405, headers: { Allow: 'POST' } }
+  );
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,16 +57,23 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await getAuthenticatedUser(req);
-    const isLocalOrSelfHosted =
-      process.env.NODE_ENV !== 'production' ||
-      process.env.NEXT_PUBLIC_SELF_HOSTED === 'true' ||
-      process.env.NEXT_PUBLIC_COMMUNITY_MODE === 'true';
+    const localOrSelfHosted = isSelfHostedOrDev();
 
-    if ((action === 'seed_sample_data' || action === 'rebuild_database') && !user && !isLocalOrSelfHosted) {
-      return NextResponse.json(
-        { success: false, error: 'Sign in required to run database maintenance in cloud production.' },
-        { status: 401 }
-      );
+    if (action === 'seed_sample_data' || action === 'rebuild_database') {
+      if (!localOrSelfHosted) {
+        if (!user) {
+          return NextResponse.json(
+            { success: false, error: 'Admin authentication required to run database maintenance.' },
+            { status: 401 }
+          );
+        }
+        if (!isAdminUser(user.id)) {
+          return NextResponse.json(
+            { success: false, error: 'Admin authorization required to run database maintenance.' },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     if (action === 'seed_sample_data') {
@@ -62,7 +96,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'test_ai') {
-      const geminiKey = body.geminiKey || (user || isLocalOrSelfHosted ? process.env.GEMINI_API_KEY : undefined);
+      const headerKey = req.headers.get('x-gemini-api-key')?.trim();
+      const bodyKey = typeof body.geminiKey === 'string' ? body.geminiKey.trim() : '';
+      const userKey = headerKey || bodyKey || undefined;
+      const geminiKey = userKey || (user || localOrSelfHosted ? process.env.GEMINI_API_KEY : undefined);
+
       if (!geminiKey) {
         return NextResponse.json({
           success: true,
@@ -71,10 +109,25 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Quick test ping to Google Gemini API
+      if (userKey && !isValidByokGeminiKey(userKey)) {
+        return NextResponse.json(
+          {
+            success: false,
+            status: 'invalid_key',
+            error: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
+            message: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
+          },
+          { status: 400 }
+        );
+      }
+
       try {
         const testRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiKey)}`
+          `https://generativelanguage.googleapis.com/v1beta/models`,
+          {
+            headers: { 'x-goog-api-key': geminiKey },
+            signal: AbortSignal.timeout(8000),
+          }
         );
         if (testRes.ok) {
           return NextResponse.json({
@@ -82,19 +135,27 @@ export async function POST(req: NextRequest) {
             status: 'connected',
             message: 'Connected to Google Gemini AI successfully! Your 5-Dimension study assistant is active.',
           });
-        } else {
-          return NextResponse.json({
+        }
+        const msg = formatGeminiErrorMessage({ status: testRes.status });
+        return NextResponse.json(
+          {
             success: false,
             status: 'invalid_key',
-            message: 'Could not connect to Google Gemini with this key. Please check for typos or extra spaces.',
-          });
-        }
+            error: msg,
+            message: msg,
+          },
+          { status: 400 }
+        );
       } catch {
-        return NextResponse.json({
-          success: false,
-          status: 'network_error',
-          message: 'Network timeout while reaching Google Gemini. Please verify your internet connection.',
-        });
+        return NextResponse.json(
+          {
+            success: false,
+            status: 'network_error',
+            error: 'Network timeout while reaching Google Gemini. Please verify your internet connection.',
+            message: 'Network timeout while reaching Google Gemini. Please verify your internet connection.',
+          },
+          { status: 502 }
+        );
       }
     }
 
@@ -102,13 +163,12 @@ export async function POST(req: NextRequest) {
       { success: false, error: `Unrecognized repair action "${action}".` },
       { status: 400 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[System Repair Error]:', err);
     return NextResponse.json(
       {
         success: false,
         error: 'An unexpected issue occurred while executing this maintenance action. Your existing data remains safe.',
-        technicalDetail: err.message,
       },
       { status: 500 }
     );

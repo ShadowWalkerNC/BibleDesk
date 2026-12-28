@@ -136,10 +136,10 @@ export async function GET(req: NextRequest) {
       success: true,
       collections: result,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /collections GET] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to retrieve collections', details: err.message },
+      { error: 'Failed to retrieve collections.' },
       { status: 500 }
     );
   }
@@ -147,7 +147,21 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: Record<string, any>;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
     const action = body.action || 'create_collection'; // 'create_collection' | 'add_item'
     const resolved = await resolveOwnerId(req, body.userId, true);
     if ('error' in resolved) return resolved.error;
@@ -230,10 +244,10 @@ export async function POST(req: NextRequest) {
       success: true,
       collection: created,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /collections POST] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to save collection', details: err.message },
+      { error: 'Failed to save collection.' },
       { status: 500 }
     );
   }

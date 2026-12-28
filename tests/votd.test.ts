@@ -1,5 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
+import { NextRequest } from 'next/server';
+import { GET as dailyGet } from '../src/app/api/daily/route';
 import { getLocalChapter } from '../src/lib/bible-local';
 import { getBookChapters } from '../src/lib/books';
 import { VOTD_REFS, votdRefFor } from '../src/lib/votd';
@@ -28,5 +30,17 @@ describe('verse of the day', () => {
       const verse = passage?.verses.find((v) => v.verse === r.verse);
       assert.ok(verse && verse.text.trim().length > 10, `verse text: ${r.book} ${r.chapter}:${r.verse}`);
     }
+  });
+
+  test('GET /api/daily returns dailyVerse.reference and dailyVerse.text', async () => {
+    const req = new NextRequest('http://localhost:3000/api/daily');
+    const res = await dailyGet(req);
+    assert.strictEqual(res.status, 200);
+    const body = await res.json();
+    assert.strictEqual(body.success, true);
+    assert.strictEqual(typeof body.dailyVerse?.reference, 'string');
+    assert.ok(body.dailyVerse.reference.trim().length > 0, 'dailyVerse.reference is non-empty');
+    assert.strictEqual(typeof body.dailyVerse?.text, 'string');
+    assert.ok(body.dailyVerse.text.trim().length > 0, 'dailyVerse.text is non-empty');
   });
 });

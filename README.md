@@ -10,7 +10,7 @@ Use BibleDesk as a web app or installed PWA, or consume its **Open REST API & MC
 
 ---
 
-## Current Status (2026-11-21)
+## Current Status (2026-12-27)
 
 | | |
 |---|---|
@@ -18,8 +18,8 @@ Use BibleDesk as a web app or installed PWA, or consume its **Open REST API & MC
 | **What exists in code** | Centralized Study Desk workspace (`/bible`) with 6 public-domain translations (KJV, ASV, WEB, BBE, Darby, YLT) for offline reading/search; ten-foot Bible reader (`/tv` + Android TV shell in `apps/tv/`); Strong's Greek & Hebrew lexicons; TSK cross-references; optional 5-dimension AI study assistant & Research Assistant (`/research`) with Collections management; consent-based public Prayer Atlas; local private prayer commitments; authenticated Prayer Care with ICS, Google Calendar export, and reviewed Gmail draft creation; multi-tradition study resources; TypeScript SDK; REST API, MCP server, and Obsidian vault exporter. |
 | **MVP scope (2026-09-12)** | Discord & WhatsApp bots deleted; worship radio dock, graph explorer UI, and download storefront cut; sermons, church suite, and creators hub archived under `archive/`; native shells (Android/Electron/Chrome extension) parked under `archive/` — build from source, not offered as downloads. |
 | **Bible data** | Fully local static public domain modules with zero network requirement for reading/search |
-| **Open APIs & MCP** | Exposes `/api/mcp`, `/api/bible/search`, `/api/bible/chapter`, `/api/bible/lexicon`, `/api/cross-references`, `/api/commentary`, `/api/research`, `/api/notes`, `/api/collections`, `/api/search`, `/api/graph`, `/api/prayer`, `/api/daily`, `/api/export/obsidian`, `/api/billing/portal` |
-| **Deploy & Build** | Next.js 16.3.5 production build, TypeScript typecheck, ESLint (0 warnings), 59 automated tests (unit, database, API, security, TV, VOTD, and E2E critical path), environment doctor, and production dependency audit pass. |
+| **Open APIs & MCP** | Exposes `/api/mcp`, `/api/bible/search`, `/api/bible/chapter`, `/api/bible/lexicon`, `/api/cross-references`, `/api/commentary`, `/api/research`, `/api/notes`, `/api/collections`, `/api/search`, `/api/graph`, `/api/prayer`, `/api/prayer-care/*`, `/api/daily`, `/api/export/obsidian`, `/api/system/diagnostics`, `/api/v1/bible/answer` |
+| **Deploy & Build** | Next.js 16.3.5 production build, TypeScript typecheck (0 errors), ESLint (0 errors, 0 warnings), 96 automated tests (11 node + 85 tsx across 12 suites: unit, database, API, security boundaries, BYOK crypto, DB TLS, rate-limiting & quota, moderation & sharing, reader persistence, real PGlite & OAuth/Calendar/Gmail behavioral flows, TV, VOTD, SDK, and E2E critical path), and environment doctor pass. |
 | **Database & ORM** | PostgreSQL with Drizzle ORM. Dual-mode support: zero-config embedded PostgreSQL via WASM PGlite or external PostgreSQL connection string (`DATABASE_URL`). |
 | **Source of truth** | [TODO.md](TODO.md) for work · [ARCHITECTURE.md](ARCHITECTURE.md) for system design · [DEPLOYMENT.md](DEPLOYMENT.md) for deployment · [OPS_REPORT.md](OPS_REPORT.md) for ops audit · [AGENTS.md](AGENTS.md) for agent rules |
 
@@ -32,7 +32,7 @@ All primary Scripture reading, concordance keyword search, Strong's Greek/Hebrew
 
 ### 2. Evidence-Based 5-Dimension Research Assistant
 When investigating difficult passages, claims, or interpretations, BibleDesk applies a rigorous, multi-factor confidence rating ($w_1=0.30$ Scripture, $w_2=0.20$ Original Language, $w_3=0.20$ Historical Setting, $w_4=0.15$ Theology, $w_5=0.15$ Traceability):
-- 🔍 **Research Assistant (`/research` & `/bible` Tab)**: Backed by Anthropic Claude 3.5 Sonnet or Google Gemini Flash (`gemini-3.5-flash` with fallback chain) and grounded scholarly citations. Formats findings across all 5 dimensions with real, clickable citations and transparent confidence derivation.
+- 🔍 **Research Assistant (`/research` & `/bible` Tab)**: Backed by Anthropic Claude 3.5 Sonnet or Google Gemini Flash (`gemini-2.5-flash` / `gemini-2.0-flash` fallback chain) and grounded scholarly citations. Formats findings across all 5 dimensions with real, clickable citations and transparent confidence derivation.
 - 💾 **Personal Notes & Collections**: Organize insights with debounced verse-note upsert/delete (`/api/notes`), guest `localStorage` isolation, and thematic study collections (`/api/collections` with collection picker & creation on `/research`).
 - 🔎 **Unified Full-Text Search (`/api/search`)**: Hybrid search across all 66 bundled Bible books (merged with PostgreSQL verses), 5-dimension commentary records, and caller-scoped personal study notes.
 

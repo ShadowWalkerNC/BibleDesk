@@ -137,11 +137,31 @@ export async function GET(req: NextRequest) {
       source: 'generated',
       commentary: newCommentary,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /commentary] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to retrieve commentary', details: err.message },
+      { error: 'Failed to retrieve commentary.' },
       { status: 500 }
     );
   }
+}
+
+function methodNotAllowed() {
+  return NextResponse.json(
+    { error: 'Method not allowed. Use GET /api/commentary?verseRef=John+3:16.' },
+    { status: 405, headers: { Allow: 'GET' } }
+  );
+}
+
+export async function POST() {
+  return methodNotAllowed();
+}
+export async function PUT() {
+  return methodNotAllowed();
+}
+export async function DELETE() {
+  return methodNotAllowed();
+}
+export async function PATCH() {
+  return methodNotAllowed();
 }

@@ -1,6 +1,6 @@
 // BibleDesk — POST /api/auth/signup
-// Creates a Railway PostgreSQL account (users + profiles rows) and returns a
-// stateless JWT. No email provider is wired, so accounts are active immediately.
+// Creates a Railway PostgreSQL / PGlite account (users + profiles rows) and returns a
+// stateless JWT. Rate limiting applies in BOTH PostgreSQL and PGlite modes and fails closed.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
@@ -24,23 +24,25 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Rate-limit signups when a shared store exists.
-  if (process.env.DATABASE_URL) {
-    try {
-      const rl = await checkRateLimit(getClientIp(req), {
-        namespace: 'auth:signup',
-        limit: 10,
-        windowMs: 60 * 60 * 1000,
-      });
-      if (!rl.allowed) {
-        return NextResponse.json(
-          { success: false, error: 'Too many signup attempts from this IP address. Please try again later.' },
-          { status: 429 }
-        );
-      }
-    } catch (rlErr: any) {
-      console.warn('[api/auth/signup] Rate limiter bypass due to DB initialization:', rlErr?.message);
+  // Fail-closed rate limiting across both PostgreSQL and PGlite modes.
+  try {
+    const rl = await checkRateLimit(getClientIp(req), {
+      namespace: 'auth:signup',
+      limit: 10,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many signup attempts from this IP address. Please try again later.' },
+        { status: 429 }
+      );
     }
+  } catch (rlErr: unknown) {
+    console.error('[api/auth/signup] Rate limiter unavailable:', rlErr instanceof Error ? rlErr.message : rlErr);
+    return NextResponse.json(
+      { success: false, error: 'Signup temporarily unavailable. Please try again shortly.' },
+      { status: 503 }
+    );
   }
 
   let body: { email?: unknown; password?: unknown; name?: unknown; churchName?: unknown; role?: unknown };
@@ -95,16 +97,15 @@ export async function POST(req: NextRequest) {
       { success: true, token, user: { id, email, name }, tier: 'free' },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof PasswordError) {
       return NextResponse.json({ success: false, error: err.message }, { status: 400 });
     }
     console.error('[api/auth/signup] Error:', err);
-    const detail = err?.message || 'Database error';
     return NextResponse.json(
       {
         success: false,
-        error: `Unable to create account: ${detail}`,
+        error: 'Unable to create account right now. Please try again later.',
       },
       { status: 500 }
     );

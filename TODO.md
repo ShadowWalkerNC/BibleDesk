@@ -1,7 +1,7 @@
 # BibleDesk release plan
 
 > **Phase:** Phase 0 — local-first Bible foundation
-> **Updated:** 2026-11-21
+> **Updated:** 2026-12-27
 
 ## Verified in the current branch
 
@@ -13,12 +13,10 @@
 - [x] Railway cloud hosting compatibility: Next.js standalone output mode, dynamic `$PORT` binding, unified web/API server, and automatic `RAILWAY_PUBLIC_DOMAIN` origin detection.
 - [x] Drizzle migration chain (`drizzle/0000` + `0001_railway-migration`) creates all 35 tables via `drizzle-kit migrate` (auto-run by the Docker CMD).
 - [x] First-run Onboarding Modal (`OnboardingModal.tsx`) personalizes translation, study persona, and AI mode.
-- [x] Dual-tier Open Core & SaaS architecture established: 100% Free Core Scripture + Pro/Ministry Cloud Tiers (`src/lib/tiers.ts`, `/pricing`, `/api/billing/*`).
-- [x] Stripe Customer Portal endpoint (`/api/billing/portal`) enables self-service subscription and billing management.
-- [x] Pro & Ministry membership badges displayed dynamically in Header, Sidebar, and Mobile navigation.
-- [x] Personal Obsidian Vault (.zip) export bundles user study notes and theological knowledge graph with Pro gating.
+- [x] 100% free + BYOK access model active (`src/lib/tiers.ts`, `/pricing`); `/api/billing/checkout` and `/api/billing/portal` return `410 Gone`.
+- [x] Personal Obsidian Vault (.zip) export bundles user study notes and theological knowledge graph.
 - [x] Printable passage study worksheet (`StudyGuideModal.tsx`) with `@media print` layout.
-- [x] Turnkey self-hosted mode default (`NEXT_PUBLIC_SELF_HOSTED=true`) in Docker Compose grants all Pro capabilities out-of-the-box.
+- [x] Self-hosted mode (`NEXT_PUBLIC_SELF_HOSTED=true`) in Docker Compose runs the full 100% free + BYOK experience out-of-the-box.
 - [x] Personal study notes persisted to Railway PostgreSQL (`/api/notes`) with `localStorage` offline cache and auto-merge on login.
 - [x] Isomorphic TypeScript client SDK (`@bibledesk/sdk`) builds cleanly to ESM and CJS with automated unit tests.
 - [x] Private local prayer commitments remain separate from consent-based public Atlas records.
@@ -38,7 +36,7 @@
 - [x] Multi-format Study Exports in Research Assistant: Obsidian `.md` with backlinks (`[[Book Chapter:Verse]]`), Clean Print / PDF Study Sheet (`@media print`), and formatted text citation copy.
 - [x] Seamless Guest-to-Account Auto-Merge: automatically syncs local study collections, notes, bookmarks, and highlights to private PostgreSQL upon sign-up or login without data loss.
 - [x] AI Rate Limit Input Countdown: grays out the AI ask bar when daily free answers are exhausted, displaying an active countdown timer until daily reset with 1-click free key unlock.
-- [x] 60 automated tests passing with zero failures across unit, database, API, security-boundary, cross-user ownership denial, TV/VOTD, BYOK validation, and end-to-end critical path suites (`npm test`).
+- [x] 14 automated test suites passing with zero failures across unit, database, API, security-boundary, cross-user ownership denial, BYOK crypto, DB TLS, rate-limit & quota, moderation & sharing, reader persistence, real PGlite & OAuth/Calendar/Gmail behavioral flows, TV/VOTD, SDK, and end-to-end critical path suites (`npm test`).
 - [x] Responsive Desktop, Tablet, and Mobile multi-device architecture with device-tailored UI/UX: Desktop admin workspace (dashboards, bulk actions, audit logs, 3-column desk), Tablet touch oversight (56px compact rail, 2-pane reader, 48px targets), and Mobile operational engine (bottom nav rail, distraction-free reading canvas, Rapid Triage moderation deck, Today's Prayers checklist).
 - [x] Turnkey Guided Onboarding Flow (`OnboardingModal.tsx`): 4-step progressive wizard with sensible defaults, optional starter workspace auto-load, and real-time Gemini API key validation with plain-language status feedback.
 - [x] System Health, Diagnostics & Recovery Hub (`/system` & `GET /api/system/diagnostics`): real-time diagnostic checks for 6 scripture modules, PostgreSQL/PGlite relational database, Strong's lexicons, TSK cross-references, AI service readiness, and cloud sync.
@@ -48,7 +46,7 @@
 - [x] Real-world UAT inspection via Chrome DevTools Protocol across Desktop (1440×900), Tablet (820×1180), and Mobile (390×844) with 26 clean screenshots, 0 console errors, and comprehensive 31-step user testing checklist.
 - [x] Responsive layout refinements: stacked mobile header actions on `/prayer`, neutral pulsing `Verifying...` status pills on `/system` to eliminate initial status flash, tablet flex-wrap for 5D preview tabs, and safe-area inset protection (`env(safe-area-inset-bottom)`) with Next.js dev indicator disabled (`devIndicators: false`) to safeguard mobile navigation.
 - [x] Next.js 16.3.5 production build and TypeScript check exit 0 with clean page generation across all routes.
-- [x] Active navigation, sitemap, and pricing marketing reflect the web MVP and SaaS tiers.
+- [x] Active navigation, sitemap, and `/pricing` copy reflect the web MVP and 100% free + BYOK model.
 
 ## Required before a public production launch
 
@@ -63,9 +61,9 @@
 ## High-priority follow-up
 
 - [x] Reduce the remaining ESLint warnings in active code: achieved 0 errors, 0 warnings across all project code and scripts.
-- [ ] Add live migration/ownership tests; mocked route tests are insufficient for the database boundary.
+- [x] Add live migration/ownership tests; real PGlite migration + cross-user ownership denial tests are implemented in `tests/real-db-and-oauth.test.ts`.
 - [ ] Import and attribute a complete verse-level Greek and Hebrew tagging corpus before enabling clickable original-language words. Candidate sources are OSHB for the Hebrew Bible and an openly licensed tagged Greek New Testament; validate versification and Strong's alignment during ingestion.
-- [ ] Add behavior tests for Google token refresh, revoked consent and duplicate Calendar/draft requests.
+- [x] Add behavior tests for Google token refresh, revoked consent and duplicate Calendar/draft requests (`tests/real-db-and-oauth.test.ts`).
 - [ ] Decide whether authenticated local prayer data should sync to Railway PostgreSQL; do not claim sync until implemented and tested.
 - [ ] Add a service worker and cache policy before describing the whole PWA as offline. Bundled Scripture reading/search is the verified offline capability.
 - [ ] Review public AI copy against observed grounding quality and keep citations framed as a requirement, not a guarantee.

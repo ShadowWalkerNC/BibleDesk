@@ -1,6 +1,5 @@
-// BibleDesk — GET /api/auth/me
-// Validates the Bearer JWT and returns the user + subscription tier so clients
-// can render account state without direct database access.
+// BibleDesk — GET/POST /api/auth/me
+// Validates the Bearer JWT and returns/updates user profile + BYOK settings.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/db';
@@ -8,6 +7,8 @@ import { profiles, users } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { encryptByokKey, decryptByokKey } from '@/lib/byok-crypto';
+import { isValidByokGeminiKey, isValidByokMuseKey } from '@/lib/gemini';
+import { getUserTier } from '@/lib/tiers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
       {
         success: true,
         user: userRow,
-        tier: 'free',
+        tier: getUserTier(profile ?? null),
         hasByokGemini: Boolean(decryptByokKey(profile?.byokGeminiKey)),
         hasByokMuse: Boolean(decryptByokKey(profile?.byokMuseKey)),
       },
@@ -77,13 +78,28 @@ export async function POST(req: NextRequest) {
     const { geminiKey, museKey } = body;
 
     const db = await getDb();
-    const updateData: Record<string, any> = { updatedAt: new Date() };
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
 
     if (geminiKey !== undefined) {
-      updateData.byokGeminiKey = geminiKey ? encryptByokKey(String(geminiKey).trim()) : null;
+      const trimmed = typeof geminiKey === 'string' ? geminiKey.trim() : '';
+      if (trimmed && !isValidByokGeminiKey(trimmed)) {
+        return NextResponse.json(
+          { success: false, error: 'Invalid Gemini API key format. Expected a key starting with "AIza".' },
+          { status: 400 }
+        );
+      }
+      updateData.byokGeminiKey = trimmed ? encryptByokKey(trimmed) : null;
     }
+
     if (museKey !== undefined) {
-      updateData.byokMuseKey = museKey ? encryptByokKey(String(museKey).trim()) : null;
+      const trimmed = typeof museKey === 'string' ? museKey.trim() : '';
+      if (trimmed && !isValidByokMuseKey(trimmed)) {
+        return NextResponse.json(
+          { success: false, error: 'Invalid Muse AI key format. Expected a token starting with "muse_" or a valid Gemini key.' },
+          { status: 400 }
+        );
+      }
+      updateData.byokMuseKey = trimmed ? encryptByokKey(trimmed) : null;
     }
 
     await db.update(profiles).set(updateData).where(eq(profiles.id, user.id));

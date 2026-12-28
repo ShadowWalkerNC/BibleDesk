@@ -38,6 +38,8 @@ export interface LocalBibleModule {
 
 // In-memory cache for loaded Bible modules
 const moduleCache = new Map<TranslationId, LocalBibleModule>();
+// In-memory flattened lowercase verse search index per translation module
+const searchIndexCache = new Map<string, IndexedSearchVerse[]>();
 
 /**
  * Load a translation module from the local disk.
@@ -200,8 +202,48 @@ export interface SearchResultItem {
   text: string;
 }
 
+export interface IndexedSearchVerse extends SearchResultItem {
+  textLower: string;
+}
+
+function getOrBuildSearchIndex(mod: LocalBibleModule): IndexedSearchVerse[] {
+  const cacheKey = mod.id.toLowerCase();
+  const cached = searchIndexCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const index: IndexedSearchVerse[] = [];
+  for (const book of mod.books) {
+    for (const chapter of book.chapters) {
+      for (const verse of chapter.verses) {
+        index.push({
+          book: book.book_name,
+          chapter: chapter.chapter,
+          verse: verse.verse,
+          reference: `${book.book_name} ${chapter.chapter}:${verse.verse}`,
+          text: verse.text,
+          textLower: verse.text.toLowerCase(),
+        });
+      }
+    }
+  }
+
+  searchIndexCache.set(cacheKey, index);
+  return index;
+}
+
 /**
- * Search local Bible text for keywords.
+ * Pre-build and cache the flattened lowercase verse search index for a translation module.
+ */
+export function warmLocalBibleIndex(translation: TranslationId = 'web'): number {
+  const mod = getLocalBibleModule(translation) || getLocalBibleModule('web') || getLocalBibleModule('kjv');
+  if (!mod) return 0;
+  return getOrBuildSearchIndex(mod).length;
+}
+
+/**
+ * Search local Bible text for keywords using the cached lowercase verse index.
  */
 export function searchLocalBible(
   query: string,
@@ -215,27 +257,24 @@ export function searchLocalBible(
   if (q.length < 2) return { results: [], total: 0 };
 
   const keywords = q.split(/\s+/).filter(Boolean);
+  const index = getOrBuildSearchIndex(mod);
   const matches: SearchResultItem[] = [];
 
-  for (const book of mod.books) {
-    for (const chapter of book.chapters) {
-      for (const verse of chapter.verses) {
-        const verseTextLower = verse.text.toLowerCase();
-        
-        // Match either full phrase or all keywords
-        const phraseMatch = verseTextLower.includes(q);
-        const allKeywordsMatch = keywords.every((kw) => verseTextLower.includes(kw));
+  for (const entry of index) {
+    const verseTextLower = entry.textLower;
 
-        if (phraseMatch || allKeywordsMatch) {
-          matches.push({
-            book: book.book_name,
-            chapter: chapter.chapter,
-            verse: verse.verse,
-            reference: `${book.book_name} ${chapter.chapter}:${verse.verse}`,
-            text: verse.text,
-          });
-        }
-      }
+    // Match either full phrase or all keywords
+    const phraseMatch = verseTextLower.includes(q);
+    const allKeywordsMatch = !phraseMatch && keywords.every((kw) => verseTextLower.includes(kw));
+
+    if (phraseMatch || allKeywordsMatch) {
+      matches.push({
+        book: entry.book,
+        chapter: entry.chapter,
+        verse: entry.verse,
+        reference: entry.reference,
+        text: entry.text,
+      });
     }
   }
 

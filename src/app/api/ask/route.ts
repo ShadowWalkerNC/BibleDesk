@@ -1,17 +1,7 @@
 // BibleDesk — Main Ask API Route
 // POST /api/ask
 //
-// Flow:
-//   1. Validate input + rate limit
-//   2. runRAG(question)
-//      a. exactMatch → return cached BibleAnswer instantly (free, no pipeline)
-//      b. contextMatches → inject contextPrompt into pipeline Stage 1
-//      c. no match → pipeline runs cold (original behavior)
-//   3. generateBibleAnswer (pipeline) → BibleAnswer
-//   4. Persist to Railway PostgreSQL (non-blocking), capture share_slug
-//   5. Return answer + shareSlug
-//
-// SECURITY: Server Route — Anthropic + OpenAI API keys never reach the browser.
+// SECURITY: Server Route — Anthropic + OpenAI + server Gemini keys never reach the browser.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { generateBibleAnswer } from '@/lib/claude';
@@ -24,6 +14,11 @@ import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limi
 import { runRAG } from '@/lib/rag';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { decryptByokKey } from '@/lib/byok-crypto';
+import {
+  formatGeminiErrorMessage,
+  isUpstreamApiKeyError,
+  isValidByokGeminiKey,
+} from '@/lib/gemini';
 import type { AskRequest, ApiResponse, BibleAnswer } from '@/types';
 import { MIN_QUESTION_LENGTH } from '@/lib/ask-validation';
 
@@ -33,12 +28,6 @@ function sanitizeQuestion(q: string): string {
   return q.trim().replace(/\s+/g, ' ').slice(0, MAX_QUESTION_LENGTH);
 }
 
-// ── Auto-moderation ───────────────────────────────────────────────────────────
-// The pipeline's Stage-1 self-grading (answer.status) stays recorded as a
-// signal, but it is NO LONGER the moderation decision on its own: the
-// DB-backed checkAutoFlag result is authoritative for creating a persisted
-// flag. Runs fire-and-forget; the answer row must already exist because
-// saveFlag flips that row's status to 'under_review'.
 async function runAutoModeration(question: string, answer: BibleAnswer): Promise<void> {
   const result = await checkAutoFlag(question, answer);
   console.log(
@@ -53,23 +42,23 @@ async function runAutoModeration(question: string, answer: BibleAnswer): Promise
   ].join('; ');
 
   const flagId = await saveFlag({
-    answerId:   answer.id,
+    answerId: answer.id,
     question,
-    flagType:   'auto',
+    flagType: 'auto',
     flagReason,
   });
 
   if (flagId) {
     console.log(`[ask] Auto-flag saved for answer ${answer.id} (flag ${flagId}): ${flagReason}`);
   } else {
-    // Loud failure: flagged content did NOT reach the moderation queue.
     console.error(`[ask] saveFlag FAILED for flagged answer ${answer.id}: ${flagReason}`);
   }
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>> {
+  let usingByokKey = false;
   try {
-    // ── 1. Parse + validate ──────────────────────────────────────────────────────
+    // ── 1. Parse + validate ──────────────────────────────────────────────────
     let body: AskRequest;
     try {
       body = await req.json();
@@ -80,7 +69,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
       );
     }
 
-    const question   = sanitizeQuestion(body.question ?? '');
+    const question = sanitizeQuestion(body.question ?? '');
     const translation = body.translation ?? 'web';
 
     if (question.length < MIN_QUESTION_LENGTH) {
@@ -93,11 +82,10 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
     // ── 2. Authenticate User & Validate AI Access ────────────────────────────
     const user = await getAuthenticatedUser(req);
     // BYOK keys travel by header ONLY (x-gemini-api-key / x-muse-api-key) — never the request body.
-    const userApiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
-    const userMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
+    const rawUserGeminiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
+    const rawUserMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
 
-    // Guests must provide a personal Gemini or Muse API key to use AI features
-    if (!user && !userApiKey && !userMuseKey) {
+    if (!user && !rawUserGeminiKey && !rawUserMuseKey) {
       return NextResponse.json(
         {
           success: false,
@@ -108,7 +96,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
       );
     }
 
-    // Resolve user subscription profile & custom keys
+    // Resolve user subscription profile & stored BYOK keys
     let storedGeminiKey: string | null = null;
     let storedMuseKey: string | null = null;
     if (user) {
@@ -129,15 +117,46 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
       }
     }
 
-    const effectiveGeminiKey = userApiKey || storedGeminiKey || undefined;
-    const effectiveMuseKey = userMuseKey || storedMuseKey || undefined;
-    const effectiveApiKey =
-      effectiveGeminiKey ||
-      (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined);
+    const candidateGeminiKey = rawUserGeminiKey || storedGeminiKey || undefined;
+    const candidateMuseKey = rawUserMuseKey || storedMuseKey || undefined;
 
-    // Unlimited quota when caller supplies their own Gemini or Muse AI key.
-    // Otherwise, users get 5 free server-managed AI answers per day.
-    const isUnlimited = Boolean(effectiveGeminiKey || effectiveMuseKey);
+    // Reject obviously invalid guest-supplied BYOK headers with 401 instead of
+    // unlocking quota or draining server keys.
+    if (!user && rawUserGeminiKey && !isValidByokGeminiKey(rawUserGeminiKey)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
+          code: 'INVALID_API_KEY',
+        },
+        { status: 401 }
+      );
+    }
+
+    if (
+      !user &&
+      !rawUserGeminiKey &&
+      rawUserMuseKey &&
+      !isValidByokGeminiKey(rawUserMuseKey)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Invalid or unsupported BYOK API key for direct Gemini execution. Provide a valid Gemini API key starting with "AIza" or sign in.',
+          code: 'INVALID_API_KEY',
+        },
+        { status: 401 }
+      );
+    }
+
+    // Unlimited BYOK quota applies ONLY when the caller supplies a syntactically
+    // valid provider key that executes directly (no server key fallback).
+    const validGeminiByok =
+      (candidateGeminiKey && isValidByokGeminiKey(candidateGeminiKey) ? candidateGeminiKey : undefined) ||
+      (candidateMuseKey && isValidByokGeminiKey(candidateMuseKey) ? candidateMuseKey : undefined);
+
+    const isUnlimited = Boolean(validGeminiByok);
+    usingByokKey = isUnlimited;
     const dailyLimit = isUnlimited ? 10000 : 5;
 
     // Rate limit check: keyed by user ID if authenticated, else IP
@@ -151,15 +170,15 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
       return NextResponse.json(
         {
           success: false,
-          error: `You've reached your free daily limit of 5 AI answers. Add your own free Gemini API key or connect your Muse AI account in settings for unlimited answers! Resets at ${rateLimit.resetAt.toLocaleTimeString()}.`,
+          error: `You've reached your free daily limit of 5 AI answers. Add your own free Gemini API key in settings for unlimited answers! Resets at ${rateLimit.resetAt.toLocaleTimeString()}.`,
           code: 'RATE_LIMITED',
         },
         {
           status: 429,
           headers: {
-            'X-RateLimit-Limit':     String(dailyLimit),
+            'X-RateLimit-Limit': String(dailyLimit),
             'X-RateLimit-Remaining': '0',
-            'X-RateLimit-Reset':     rateLimit.resetAt.toISOString(),
+            'X-RateLimit-Reset': rateLimit.resetAt.toISOString(),
           },
         }
       );
@@ -168,9 +187,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
     // ── 3. RAG lookup ────────────────────────────────────────────────────────
     const rag = await runRAG(question);
 
-    // Exact cache hit — serve canonical answer, no pipeline cost, no new slug
     if (rag.exactMatch && rag.exactAnswer) {
-      console.log('[ask] RAG exact hit — serving canonical answer without pipeline');
       return NextResponse.json(
         { success: true, answer: rag.exactAnswer },
         {
@@ -182,30 +199,25 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
       );
     }
 
-    // ── 4. Run pipeline (with optional RAG context & user API key) ─────────────
+    // ── 4. Run pipeline ──────────────────────────────────────────────────────
     const ragHitType = rag.contextMatches.length > 0 ? 'context' : 'none';
 
-    // Authenticated users use the server's hidden GEMINI_API_KEY unless they explicitly passed an override
     const answer = await generateBibleAnswer(question, {
       translation,
       ragContext: rag.contextPrompt,
-      apiKey: effectiveApiKey || undefined,
+      // Never fall back to server keys when in BYOK mode (validGeminiByok is set).
+      apiKey: validGeminiByok,
     });
 
-    // ── 5. Persist + capture share slug (non-blocking) ──────────────────────────
-    // saveAnswer returns the slug synchronously from the UUID — we can
-    // compute it here without waiting for the DB write to finish.
+    // ── 5. Persist + capture share slug (non-blocking) ───────────────────────
     const shareSlug = answer.id.slice(0, 8);
 
-    // Moderation is chained after the answer row exists so saveFlag can flip
-    // that row's status; still non-blocking for the HTTP response.
     saveAnswer(answer)
       .then(() => runAutoModeration(question, answer))
       .catch((err) =>
         console.error('[ask] Failed to save answer:', err)
       );
 
-    // ── 6. Return answer + shareSlug ─────────────────────────────────────────
     return NextResponse.json(
       { success: true, answer, shareSlug },
       {
@@ -216,6 +228,27 @@ export async function POST(req: NextRequest): Promise<NextResponse<ApiResponse>>
       }
     );
   } catch (err) {
+    if (usingByokKey && isUpstreamApiKeyError(err)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: formatGeminiErrorMessage(err),
+          code: 'INVALID_API_KEY',
+        },
+        { status: 401 }
+      );
+    }
+    if (isUpstreamApiKeyError(err)) {
+      console.error('[ask] Upstream API key error:', err instanceof Error ? err.message : err);
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'AI provider authentication failed. Please check your API key configuration.',
+          code: 'INVALID_API_KEY',
+        },
+        { status: 401 }
+      );
+    }
     console.error('[ask] Unhandled error:', err);
     return NextResponse.json(
       {

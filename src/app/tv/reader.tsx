@@ -79,16 +79,20 @@ export default function TvReader({
   const [maxChapters, setMaxChapters] = useState(initialMaxChapters);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [continued, setContinued] = useState<TvPosition | null>(loadTvPosition);
-  // Cold launch into the library with a saved position: offer the resume
-  // card first. A deep link (or chapters view) skips it — the caller already
-  // chose a destination.
-  const [showResume, setShowResume] = useState(() => initialView === 'books' && loadTvPosition() !== null);
-  // Open on the testament the reader left off in, so Continue's neighbours are one press away.
-  const [testament, setTestament] = useState<Testament>(() => {
-    const c = loadTvPosition();
-    return c ? testamentOf(c.book) : 'OT';
-  });
+  // Hydrate saved TV position after mount so SSR and initial client render match.
+  const [continued, setContinued] = useState<TvPosition | null>(null);
+  const [showResume, setShowResume] = useState(false);
+  const [testament, setTestament] = useState<Testament>('OT');
+
+  useEffect(() => {
+    const saved = loadTvPosition();
+    if (!saved) return;
+    setContinued(saved);
+    setTestament(testamentOf(saved.book));
+    if (initialView === 'books') {
+      setShowResume(true);
+    }
+  }, [initialView]);
   const rootRef = useRef<HTMLDivElement>(null);
   const versesRef = useRef<HTMLDivElement>(null);
   const verseEls = useRef(new Map<number, HTMLElement>());

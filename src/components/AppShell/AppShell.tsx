@@ -7,25 +7,41 @@ import SlashCommandPalette from '@/components/SlashCommandPalette/SlashCommandPa
 import styles from './AppShell.module.css';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+  // Default to slim collapsed navy rail matching native BibleDesk v26
+  const [collapsed, setCollapsed] = useState(true);
   const pathname = usePathname();
-  // The ten-foot /tv route owns the whole screen: no sidebar, no palette, so the
-  // D-pad can never focus chrome that is not part of the TV experience. Hooks stay
-  // unconditional; the chrome branch is picked after them.
   const isTv = pathname?.startsWith('/tv') ?? false;
-  
-  // Desktop (>= 1024px): expanded; Tablet (768px-1023px): compact rail; Mobile (< 768px): bottom rail
+  const isPublicRoot = pathname === '/';
+
   useEffect(() => {
-    if (isTv) return;
-    const mq = window.matchMedia('(max-width: 1023px)');
-    setCollapsed(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setCollapsed(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, [isTv]);
-  if (isTv) {
+    if (isTv || isPublicRoot) return;
+    try {
+      const saved = window.localStorage.getItem('bibledesk_nav_expanded');
+      if (saved === 'true' && window.innerWidth >= 1024) {
+        setCollapsed(false);
+      } else {
+        setCollapsed(true);
+      }
+    } catch {
+      setCollapsed(true);
+    }
+  }, [isTv, isPublicRoot]);
+
+  function handleToggle() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('bibledesk_nav_expanded', String(!next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  if (isTv || isPublicRoot) {
     return (
-      <main id="main-content">
+      <main id="main-content" className={styles.fullBleed}>
         {children}
       </main>
     );
@@ -36,7 +52,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <a href="#main-content" className={styles.skipLink}>
         Skip to content
       </a>
-      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(c => !c)} />
+      <Sidebar collapsed={collapsed} onToggle={handleToggle} />
       <main
         className={`${styles.main} ${collapsed ? styles.mainCollapsed : ''}`}
         id="main-content"

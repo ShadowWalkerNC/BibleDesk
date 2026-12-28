@@ -9,31 +9,47 @@ export const dynamic = 'force-dynamic';
 interface SearchInput {
   query: string;
   translation: TranslationId;
+  hasQueryParam: boolean;
 }
 
-// Parses the route's current query params (query + translation, defaulting
-// to 'web' when absent). Invalid translations are rejected in the handler
-// below with a 400 listing the supported values.
 const searchSchema: RouteSchema<SearchInput> = {
   safeParse(input: unknown) {
     const params = (input ?? {}) as Record<string, unknown>;
-    const query = typeof params.query === 'string' ? params.query : '';
+    const rawQuery =
+      typeof params.query === 'string' && params.query.length > 0
+        ? params.query
+        : typeof params.q === 'string'
+        ? params.q
+        : '';
+    const hasQueryParam = 'query' in params || 'q' in params;
     const rawTranslation = params.translation;
     const translation = (
-      typeof rawTranslation === 'string' && rawTranslation ? rawTranslation : 'web'
+      typeof rawTranslation === 'string' && rawTranslation.trim()
+        ? rawTranslation.trim().toLowerCase()
+        : 'web'
     ) as TranslationId;
-    return { success: true, data: { query: query.trim(), translation } };
+    const normalizedQuery = rawQuery.trim().replace(/^psalm(\s+\d)/i, 'Psalms$1');
+    return { success: true, data: { query: normalizedQuery, translation, hasQueryParam } };
   },
 };
 
 export const GET = defineRoute({
   schema: searchSchema,
-  handler: async (_req: NextRequest, { query, translation }, { requestId }) => {
+  handler: async (_req: NextRequest, { query, translation, hasQueryParam }, { requestId }) => {
+    if (!hasQueryParam) {
+      return routeError(
+        requestId,
+        400,
+        'Missing required search parameter "query" (or alias "q").',
+        'INVALID_QUERY'
+      );
+    }
+
     if (!query || query.trim().length < 2) {
       return routeError(
         requestId,
         400,
-        'Search query must be at least 2 characters.',
+        'Search parameter "query" (or "q") must be at least 2 characters.',
         'INVALID_QUERY'
       );
     }
@@ -102,7 +118,7 @@ export const GET = defineRoute({
         total: data.verses.length,
         source: 'remote',
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[api/bible/search] Error:', err);
       return routeError(requestId, 500, 'Search failed.', 'SEARCH_FAILED');
     }

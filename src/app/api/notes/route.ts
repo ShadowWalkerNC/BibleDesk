@@ -96,10 +96,10 @@ export async function GET(req: NextRequest) {
       total: notes.length,
       notes,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /notes GET] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to retrieve study notes', details: err.message },
+      { error: 'Failed to retrieve study notes.' },
       { status: 500 }
     );
   }
@@ -107,7 +107,21 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: Record<string, any>;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
     const resolved = await resolveOwnerId(req, body.userId, true);
     if ('error' in resolved) return resolved.error;
     const { userId } = resolved;
@@ -198,10 +212,10 @@ export async function POST(req: NextRequest) {
       success: true,
       note: saved,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /notes POST] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to save study note', details: err.message },
+      { error: 'Failed to save study note.' },
       { status: 500 }
     );
   }
@@ -257,10 +271,10 @@ export async function DELETE(req: NextRequest) {
       success: true,
       deletedVerseRef: verseRef,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /notes DELETE] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to delete study note', details: err.message },
+      { error: 'Failed to delete study note.' },
       { status: 500 }
     );
   }

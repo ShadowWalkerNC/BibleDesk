@@ -1,13 +1,16 @@
 import type { NextConfig } from "next";
 
+const devOrigins = ['localhost', '127.0.0.1'];
+if (process.env.BASE44_PUBLIC_HOST_SUFFIX) {
+  devOrigins.push(`3000-${process.env.BASE44_PUBLIC_HOST_SUFFIX}`);
+}
+
 const nextConfig: NextConfig = {
   output: "standalone",
   devIndicators: false,
-  // Allow the Base44 preview origin (hostname changes per environment) to access
-  // dev assets/HMR. Without this, Next.js blocks the preview's cross-origin requests.
-  allowedDevOrigins: process.env.BASE44_PUBLIC_HOST_SUFFIX
-    ? [`3000-${process.env.BASE44_PUBLIC_HOST_SUFFIX}`]
-    : [],
+  serverExternalPackages: ['@electric-sql/pglite'],
+  // Allow localhost, 127.0.0.1, and optional Base44 preview origin to access dev assets/HMR.
+  allowedDevOrigins: devOrigins,
 };
 
 export default nextConfig;

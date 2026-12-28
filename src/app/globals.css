@@ -7,11 +7,17 @@
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── 1. Archival Stone & Canvas Palette ────────────────────── */
-  --canvas-base: #f7f5f0;        /* Archival alabaster stone canvas */
-  --canvas-subdued: #efebe4;     /* Secondary structural section ground */
-  --canvas-surface: #ffffff;     /* Crisp white active study surface */
-  --canvas-inset: #e8e3d8;       /* Subtle recessed command tray */
+  /* ── 1. Warm Cream Paper Palette (matching native v26) ─────── */
+  --canvas-base: #faf7ed;        /* Warm cream reading paper */
+  --canvas-subdued: #f2ece0;     /* Secondary structural ground */
+  --canvas-surface: #fffdf7;     /* Active study card surface */
+  --canvas-inset: #eae2d2;       /* Recessed tray */
+
+  /* Native v26 deep navy sidebar & gold tokens */
+  --bd-navy: #142234;
+  --bd-navy-active: #2e4359;
+  --bd-navy-ink: #e5ebf3;
+  --bd-gold-bright: #e1be7e;
   
   /* Backwards-compatible aliases for existing components */
   --navy-950: var(--canvas-base);
@@ -28,10 +34,10 @@
   --border-contrast: #dcd4c6;
 
   /* ── 3. Archival Ink Typography (WCAG AAA / AA compliant) ───── */
-  --ink-primary: #191c19;        /* Deep archival carbon ink (14.2:1 contrast) */
-  --ink-secondary: #3d4740;      /* Scholarly dark charcoal (8.5:1 contrast) */
-  --ink-muted: #5e6b62;          /* Monographic muted gray (5.2:1 contrast) */
-  --ink-faint: #88958c;          /* Marginal annotations & verse indices */
+  --ink-primary: #2f2b25;        /* Warm dark sepia ink (matching native v26) */
+  --ink-secondary: #463f35;      /* Secondary editorial ink */
+  --ink-muted: #655b4c;          /* Muted archival gray-brown */
+  --ink-faint: #8a7f6d;          /* Marginal annotations & verse indices */
 
   /* Backwards-compatible aliases */
   --text-primary: var(--ink-primary);
@@ -45,13 +51,13 @@
   --text-inverse: #fdfbf7;
 
   /* ── 4. Illuminated Gold Leaf Accent ───────────────────────── */
-  --gold-300: #b58414;
-  --gold-400: #885e13;          /* Refined illuminated gold (5.3:1 contrast on canvas) */
-  --gold-500: #744f0e;          /* Interactive CTA gold */
+  --gold-300: #e1be7e;
+  --gold-400: #9c6e21;          /* Warm gold accent (matching native v26) */
+  --gold-500: #7c5414;          /* Interactive CTA gold */
   --gold-600: #5f400a;
-  --gold-soft: #faf4e8;         /* Vellum gold highlight surface */
-  --gold-glow: rgba(136, 94, 19, 0.12);
-  --gold-border: rgba(136, 94, 19, 0.28);
+  --gold-soft: #faf3e3;         /* Vellum gold highlight surface */
+  --gold-glow: rgba(156, 110, 33, 0.14);
+  --gold-border: rgba(156, 110, 33, 0.30);
 
   /* Sage & Cedar Accents */
   --sage: #4d705c;

@@ -30,6 +30,7 @@
 //   500  { success: false, error: '...', code: 'WRITE_FAILED' }
 
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import {
   getFullGraph,
   getSubgraph,
@@ -44,14 +45,26 @@ import type { BibleAnswer } from '@/types';
 
 const GRAPH_WRITE_SECRET = process.env.GRAPH_WRITE_SECRET;
 
+function isValidGraphWriteSecret(authHeader: string | null): boolean {
+  if (!GRAPH_WRITE_SECRET || !authHeader) return false;
+  const presented = Buffer.from(authHeader, 'utf8');
+  const expected = Buffer.from(GRAPH_WRITE_SECRET, 'utf8');
+  return presented.length === expected.length && crypto.timingSafeEqual(presented, expected);
+}
+
 // ─── GET ─────────────────────────────────────────────────────────────────────
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const rawNodeKey = searchParams.get('nodeKey')?.trim();
   const legacyNode = searchParams.get('node')?.trim();
-  // Legacy alias: ?node=<slug> maps to ?nodeKey=<slug>. Log so callers migrate.
-  const nodeKey = rawNodeKey || legacyNode || null;
+  const refParam = searchParams.get('ref')?.trim() || null;
+  // Legacy alias: ?node=<slug> or ?ref=<verseRef> maps to nodeKey lookup.
+  const refAsKey = refParam
+    ? refParam.toLowerCase().replace(/^psalm\s+/i, 'psalms ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    : null;
+  const nodeKey = rawNodeKey || legacyNode || refAsKey || null;
+  const isRefLookup = Boolean(refParam && !rawNodeKey && !legacyNode);
   if (!rawNodeKey && legacyNode) {
     console.warn('[graph] deprecated ?node= query param used; use ?nodeKey=');
   }
@@ -86,6 +99,20 @@ export async function GET(req: NextRequest) {
 
     if (!process.env.DATABASE_URL) {
       if (!canonicalHasKey) {
+        if (isRefLookup) {
+          // Return an honest empty scoped subgraph for unknown passage refs rather than full graph
+          return NextResponse.json({
+            success: true,
+            nodes: [],
+            edges: [],
+            meta: {
+              nodeCount: 0,
+              edgeCount: 0,
+              subgraph: true,
+              ref: refParam,
+            },
+          });
+        }
         return NextResponse.json(
           { success: false, error: 'Unknown nodeKey.', code: 'NOT_FOUND' },
           { status: 404 }
@@ -99,6 +126,7 @@ export async function GET(req: NextRequest) {
           nodeCount: canonical.nodes.length,
           edgeCount: canonical.edges.length,
           subgraph: !!nodeKey,
+          ...(refParam ? { ref: refParam } : {}),
         },
       });
     }
@@ -109,6 +137,19 @@ export async function GET(req: NextRequest) {
       dbGraph = await getSubgraph(nodeKey);
       // getSubgraph returns empty when the key is unknown to the DB too.
       if (!canonicalHasKey && dbGraph.nodes.length === 0) {
+        if (isRefLookup) {
+          return NextResponse.json({
+            success: true,
+            nodes: [],
+            edges: [],
+            meta: {
+              nodeCount: 0,
+              edgeCount: 0,
+              subgraph: true,
+              ref: refParam,
+            },
+          });
+        }
         return NextResponse.json(
           { success: false, error: 'Unknown nodeKey.', code: 'NOT_FOUND' },
           { status: 404 }
@@ -138,11 +179,31 @@ export async function GET(req: NextRequest) {
         nodeCount: mergedNodes.length,
         edgeCount: mergedEdges.length,
         subgraph:  !!nodeKey,
+        ...(refParam ? { ref: refParam } : {}),
       },
     });
   } catch (err) {
     console.error('[graph] GET error, falling back to canonical graph:', err);
-    const fallback = getCanonicalGraph();
+    if (nodeKey) {
+      const canonical = getCanonicalSubgraph(nodeKey);
+      const canonicalHasKey = canonical.nodes.some(
+        (n) => n.node_key?.toLowerCase() === nodeKey.toLowerCase()
+      );
+      const nodes = canonicalHasKey ? canonical.nodes : [];
+      const edges = canonicalHasKey ? canonical.edges : [];
+      return NextResponse.json({
+        success: true,
+        nodes,
+        edges,
+        meta: {
+          nodeCount: nodes.length,
+          edgeCount: edges.length,
+          subgraph: !!nodeKey,
+          ...(refParam ? { ref: refParam } : {}),
+        },
+      });
+    }
+    const fallback = isRefLookup ? { nodes: [], edges: [] } : getCanonicalGraph();
     return NextResponse.json({
       success: true,
       nodes: fallback.nodes,
@@ -150,7 +211,8 @@ export async function GET(req: NextRequest) {
       meta: {
         nodeCount: fallback.nodes.length,
         edgeCount: fallback.edges.length,
-        subgraph: false,
+        subgraph: !!nodeKey,
+        ...(refParam ? { ref: refParam } : {}),
       },
     });
   }
@@ -161,7 +223,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   // Internal-only: protected by a shared secret set in env vars
   const authHeader = req.headers.get('x-graph-write-secret');
-  if (!GRAPH_WRITE_SECRET || authHeader !== GRAPH_WRITE_SECRET) {
+  if (!isValidGraphWriteSecret(authHeader)) {
     return NextResponse.json(
       { success: false, error: 'Unauthorized', code: 'UNAUTHORIZED' },
       { status: 401 }

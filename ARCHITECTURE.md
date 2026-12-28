@@ -1,7 +1,7 @@
 # BibleDesk Architecture
 
 > **Status:** Phase 0 — local-first Bible foundation
-> **Updated:** 2026-11-21
+> **Updated:** 2026-12-27
 
 BibleDesk is a Next.js 16 and React 19 web application. Its product center is the bundled public-domain Bible reader and search experience. AI, JWT accounts on Railway PostgreSQL, public prayer, and Google Prayer Care exports are optional server capabilities.
 
@@ -17,7 +17,7 @@ BibleDesk is a Next.js 16 and React 19 web application. Its product center is th
 | `/prayer` | Local private commitments and the consent-based public Prayer Atlas |
 | `/developers` | REST API, SDK and MCP documentation |
 | `/download` | PWA installation guidance and accurate status of parked native shells |
-| `/pricing` | Transparent Kingdom-first pricing and Pro SaaS membership tiers |
+| `/pricing` | Transparent 100% free + BYOK access explanation (paid checkout disabled with HTTP `410`) |
 | `/login` | JWT email/password auth (`/api/auth/*`), with a local profile only in explicitly local/development builds |
 | `/mod` | Server-authorized moderation UI |
 | `/system` | In-app System Health, Diagnostics & Disaster Recovery Hub (diagnostics, 1-click repairs, full JSON backup/restore) |
@@ -39,8 +39,8 @@ Next.js server routes
   ├─ 5-dimension evidence scoring engine with multi-factor confidence rating ($w_1..w_5$)
   ├─ Anthropic Claude 3.5 Sonnet or Gemini Flash research pipeline with verifiable citations and traceability
   ├─ Hybrid 66-book `/api/search` merging PostgreSQL rows with bundled Bible modules, plus auto-seeded Railway starter data
-  ├─ Stripe checkout, portal, and webhook billing lifecycle
-  ├─ rate-limited Gemini Flash (`gemini-3.5-flash` fallback chain) & BYOK Gemini/Muse AI answer pipeline (keys AES-256-GCM encrypted at rest)
+  ├─ 100% free + BYOK access model (`/api/billing/checkout` & `/api/billing/portal` return `410 Gone`)
+  ├─ rate-limited Gemini Flash (`gemini-2.5-flash` / `gemini-2.0-flash` fallback chain) & BYOK Gemini AI answer pipeline (fail-closed AES-256-GCM encryption at rest in production)
   ├─ Production guest isolation (`localStorage` for guests; private PostgreSQL sync for signed-in users)
   ├─ owner-scoped Prayer Care APIs
   ├─ consent-gated public prayer submission
@@ -51,7 +51,6 @@ External services when configured
   ├─ Railway PostgreSQL via Drizzle ORM (+ pgvector extension for RAG)
   ├─ Anthropic Claude (claude-3-5-sonnet) with web search for research assistant
   ├─ Google Gemini and OpenAI embeddings
-  ├─ Stripe for subscription billing & Customer Portal
   └─ Google OAuth for Calendar events and Gmail draft creation
 ```
 
@@ -63,15 +62,14 @@ External services when configured
 - Public Atlas submission requires explicit consent and creates a pending moderation record. Private local commitments are not published by escalation alone.
 - Google tokens are encrypted at rest in `google_connections`, which the browser can never touch; all access is server-side via Drizzle.
 - Gmail export requires a reviewed request and creates an editable draft. There is no automatic send path.
-- Billing portal (`/api/billing/portal`) derives customer identity solely from verified JWT sessions.
-- Obsidian export with personal notes verifies Pro/Ministry tier or `NEXT_PUBLIC_SELF_HOSTED=true` before inclusion.
-- `/api/v1/bible/answer` retains the Sigil-compatible HMAC contract.
+- Obsidian export includes personal study notes for signed-in users or self-hosted instances (in both PostgreSQL and embedded PGlite modes).
+- `/api/billing/checkout` and `/api/billing/portal` return `410 Gone` in free+BYOK mode.
+- `/api/v1/bible/answer` retains the Sigil-compatible HMAC contract and persists answers via `saveAnswer()` before returning `share_url`.
+- Prayer Care endpoints live at `/api/prayer-care/contacts`, `/api/prayer-care/commitments`, and `/api/prayer-care/followups/gmail-draft`.
 
 ## Data and migrations
 
-For turnkey deployment, apply the versioned Drizzle migrations (run automatically by the Docker CMD, or manually):
-
-`npx drizzle-kit migrate` (applies `drizzle/0000` + `drizzle/0001_railway-migration`, 35 tables)
+For turnkey deployment, `Dockerfile` runs `node scripts/migrate.mjs && node server.js` (fail-fast idempotent runner applying `drizzle/0000` + `drizzle/0001_railway-migration`, 35 tables). You can also run `npx drizzle-kit migrate` manually.
 
 The legacy Supabase SQL chain under `supabase/` is kept as a data-migration reference only and is no longer applied:
 

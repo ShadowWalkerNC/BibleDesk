@@ -9,6 +9,47 @@ export type BibleDeskDb = NodePgDatabase<typeof schema> | PgliteDatabase<typeof 
 
 let dbInstance: BibleDeskDb | null = null;
 
+export type DbSslConfig = false | { rejectUnauthorized: true; ca?: string };
+
+const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/**
+ * Resolves TLS settings for a PostgreSQL connection URL.
+ * - Disables SSL only for local loopback hosts or explicit `sslmode=disable`.
+ * - Enforces certificate verification (`rejectUnauthorized: true`) for all remote hosts.
+ * - Optionally loads a custom CA bundle via `DB_SSL_CA_PEM` or `DB_SSL_CA_FILE`.
+ */
+export function resolveDbSslConfig(
+  databaseUrl: string,
+  env: Record<string, string | undefined> = process.env
+): DbSslConfig {
+  let parsed: URL;
+  try {
+    parsed = new URL(databaseUrl);
+  } catch {
+    throw new Error('[DB] Invalid DATABASE_URL format.');
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+
+  if (LOCAL_DB_HOSTS.has(hostname) || sslMode === 'disable') {
+    return false;
+  }
+
+  const caPem = env.DB_SSL_CA_PEM?.trim();
+  const caFile = env.DB_SSL_CA_FILE?.trim();
+
+  if (caPem) {
+    return { rejectUnauthorized: true, ca: caPem.replace(/\\n/g, '\n') };
+  }
+  if (caFile) {
+    return { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+  }
+
+  return { rejectUnauthorized: true };
+}
+
 /**
  * Initializes and returns the typed Drizzle database client.
  *
@@ -28,7 +69,7 @@ export async function getDb(): Promise<BibleDeskDb> {
 
     const pool = new Pool({
       connectionString: databaseUrl,
-      ssl: databaseUrl.includes('localhost') ? false : { rejectUnauthorized: false },
+      ssl: resolveDbSslConfig(databaseUrl),
     });
     dbInstance = drizzle(pool, { schema });
 
@@ -61,37 +102,33 @@ export async function getDb(): Promise<BibleDeskDb> {
 }
 
 /**
- * Auto-applies every migration in drizzle/*.sql to PGlite if tables are missing.
- * Idempotent: "already exists" errors are swallowed so re-runs are safe.
+ * Auto-applies every migration in drizzle/*.sql if tables are missing.
+ * Idempotent: "already exists" errors are skipped; all unexpected DDL errors
+ * are logged and rethrown rather than silently swallowed.
  */
-async function ensureSchema(client: { exec: (sql: string) => Promise<unknown> }) {
-  try {
-    const drizzleDir = path.join(process.cwd(), 'drizzle');
-    if (!fs.existsSync(drizzleDir)) return;
-    const files = fs
-      .readdirSync(drizzleDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-    for (const file of files) {
-      const sqlText = fs.readFileSync(path.join(drizzleDir, file), 'utf8');
-      const statements = sqlText.split('--> statement-breakpoint');
-      for (const stmt of statements) {
-        const trimmed = stmt.trim();
-        if (trimmed) {
-          try {
-            await client.exec(trimmed);
-          } catch (e: unknown) {
-            // Ignore if table/index already exists
-            const message = e instanceof Error ? e.message : String(e);
-            if (!message.includes('already exists')) {
-              // Only throw if unexpected
-            }
-          }
+export async function ensureSchema(client: { exec: (sql: string) => Promise<unknown> }) {
+  const drizzleDir = path.join(process.cwd(), 'drizzle');
+  if (!fs.existsSync(drizzleDir)) return;
+  const files = fs
+    .readdirSync(drizzleDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  for (const file of files) {
+    const sqlText = fs.readFileSync(path.join(drizzleDir, file), 'utf8');
+    const statements = sqlText.split('--> statement-breakpoint');
+    for (const stmt of statements) {
+      const trimmed = stmt.trim();
+      if (!trimmed) continue;
+      try {
+        await client.exec(trimmed);
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : String(e);
+        if (!message.toLowerCase().includes('already exists')) {
+          console.error(`[DB] Schema migration failed in ${file}:`, message);
+          throw e;
         }
       }
     }
-  } catch (err) {
-    console.warn('[DB] Auto-schema init note:', err);
   }
 }
 

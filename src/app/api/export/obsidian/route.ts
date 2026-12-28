@@ -19,15 +19,22 @@
 //   500  { success: false, error: '...' }
 
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { getFullGraph } from '@/lib/graph';
 import type { GraphNode, GraphEdge } from '@/lib/graph';
 import { getAuthenticatedUser } from '@/lib/auth';
-import { isDatabaseConfigured } from '@/lib/answers';
 import { getDb } from '@/db';
 import { studyNotes } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 
 const GRAPH_WRITE_SECRET = process.env.GRAPH_WRITE_SECRET;
+
+function isValidGraphWriteSecret(authHeader: string | null): boolean {
+  if (!GRAPH_WRITE_SECRET || !authHeader) return false;
+  const presented = Buffer.from(authHeader, 'utf8');
+  const expected = Buffer.from(GRAPH_WRITE_SECRET, 'utf8');
+  return presented.length === expected.length && crypto.timingSafeEqual(presented, expected);
+}
 
 // ─── Markdown builder ────────────────────────────────────────────────────────
 
@@ -214,7 +221,7 @@ function buildZip(files: { name: string; content: string }[]): Buffer {
 
 export async function GET(req: NextRequest) {
   const authHeader = req.headers.get('x-graph-write-secret');
-  const isServerSecret = Boolean(GRAPH_WRITE_SECRET && authHeader === GRAPH_WRITE_SECRET);
+  const isServerSecret = isValidGraphWriteSecret(authHeader);
   const isSelfHosted = process.env.NEXT_PUBLIC_SELF_HOSTED === 'true' || process.env.NEXT_PUBLIC_COMMUNITY_MODE === 'true';
 
   let user = null;
@@ -263,8 +270,9 @@ export async function GET(req: NextRequest) {
       files.push({ name: filename, content: `${fm}\n\n${body}` });
     }
 
-    // Attach personal study notes if exporting for an authenticated user or self-hosted instance
-    if ((user || isSelfHosted) && isDatabaseConfigured()) {
+    // Attach personal study notes when exporting for an authenticated user or self-hosted instance
+    // (works in both Railway PostgreSQL and embedded PGlite modes via getDb()).
+    if (user || isSelfHosted) {
       try {
         const db = await getDb();
         const ownerId = user?.id || 'user_demo_01';

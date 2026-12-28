@@ -166,7 +166,10 @@ export default function SystemHealthPage() {
         localStorage.getItem('bibledesk_verse_highlights') ||
         localStorage.getItem('bibledesk_highlights') ||
         '{}';
-      const localPlanProgress = localStorage.getItem('bibledesk_plan_progress') || '{}';
+      const localPlanProgress =
+        localStorage.getItem('bibledesk_reading_plans') ||
+        localStorage.getItem('bibledesk_plan_progress') ||
+        '{}';
 
       // Fetch server records if available
       let serverNotes: any[] = [];
@@ -265,7 +268,9 @@ export default function SystemHealthPage() {
         localStorage.setItem('bibledesk_highlights', serialized);
       }
       if (data.localPlanProgress) {
-        localStorage.setItem('bibledesk_plan_progress', JSON.stringify(data.localPlanProgress));
+        const serializedPlans = JSON.stringify(data.localPlanProgress);
+        localStorage.setItem('bibledesk_reading_plans', serializedPlans);
+        localStorage.setItem('bibledesk_plan_progress', serializedPlans);
       }
 
       const headers = { 'Content-Type': 'application/json', ...authHeaders() };
@@ -459,7 +464,7 @@ export default function SystemHealthPage() {
             <div className={styles.statusCardMeta}>
               <span>{report?.checks.database?.databaseType || 'Relational PostgreSQL'}</span>
               <span>•</span>
-              <span>{report?.checks.database?.verseCount || 910} Verses Indexed</span>
+              <span>{report?.checks.database?.verseCount ?? 0} Verses Indexed</span>
             </div>
           </div>
 

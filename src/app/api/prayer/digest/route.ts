@@ -179,8 +179,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: unknown) {
     console.error('[api/prayer/digest] Error:', err);
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to generate prayer digest.' }, { status: 500 });
   }
 }
 
@@ -234,7 +233,6 @@ export async function POST(req: NextRequest) {
     return GET(req);
   } catch (err: unknown) {
     console.error('[api/prayer/digest] POST Error:', err);
-    const message = err instanceof Error ? err.message : 'Unknown error';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Failed to process prayer digest request.' }, { status: 500 });
   }
 }

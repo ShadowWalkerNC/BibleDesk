@@ -272,7 +272,7 @@ export default function LoginPage() {
           <BookOpen size={16} className={styles.sharedNoticeIcon} />
           <div className={styles.sharedNoticeText}>
             <strong>100% Free &amp; Open Scripture Guarantee</strong>
-            <span>All public domain translations (KJV, ASV, WEB, BBE, Darby, YLT), concordance search, and Strong’s lexicons remain forever open without an account.</span>
+            <span>Public-domain Scripture reading (ASV &amp; WEB) and study resources stay open without an account.</span>
           </div>
         </div>
 

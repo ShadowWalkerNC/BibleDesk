@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/Toast/Toast';
 import { authHeaders, getAuthToken } from '@/lib/client-auth';
+import { BIBLE_BOOKS } from '@/lib/books';
 import type { FiveDimensionEvidence, ConfidenceAssessment, SourceCitation } from '@/lib/evidence';
 import styles from './ResearchAssistant.module.css';
 
@@ -173,7 +174,21 @@ export default function ResearchAssistant({
   async function handleSaveNote() {
     if (!finding) return;
     const noteContent = `${finding.summary}\n\nKey Finding (${finding.confidence.toUpperCase()} Confidence):\n${finding.dimensions[activeTab].content}`;
-    const targetRef = finding.verseRef || `Research:${finding.id}`;
+    const trimmedRef = finding.verseRef?.trim() || '';
+    const refMatch = trimmedRef.match(/^((?:[1-3]\s+)?[A-Za-z\s]+?)\s+(\d+):(\d+)$/);
+    let targetRef = `Research:${finding.id}`;
+    let apiVerseRef = trimmedRef || 'Research';
+    if (refMatch) {
+      const rawBook = refMatch[1].trim().replace(/^psalm$/i, 'Psalms');
+      const canonicalBook =
+        BIBLE_BOOKS.find((b) => b.name.toLowerCase() === rawBook.toLowerCase())?.name ?? rawBook;
+      targetRef = `${canonicalBook}:${refMatch[2]}:${refMatch[3]}`;
+      apiVerseRef = `${canonicalBook} ${refMatch[2]}:${refMatch[3]}`;
+    } else if (trimmedRef) {
+      const normalized = trimmedRef.replace(/^psalm(?=\s|$)/i, 'Psalms');
+      targetRef = normalized;
+      apiVerseRef = normalized;
+    }
 
     // Always persist locally for offline/guest resilience
     if (typeof window !== 'undefined') {
@@ -187,7 +202,7 @@ export default function ResearchAssistant({
         method: 'POST',
         headers: buildAuthOnlyHeaders(),
         body: JSON.stringify({
-          verseRef: finding.verseRef || 'Research',
+          verseRef: apiVerseRef,
           title: `Research: ${finding.query.slice(0, 50)}`,
           content: noteContent,
           tags: ['research', 'scholarly', finding.confidence],

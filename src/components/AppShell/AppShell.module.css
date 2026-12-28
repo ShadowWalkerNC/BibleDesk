@@ -1,70 +1,70 @@
-/* ── App Shell — Tinted Sage Devotional ─────────────────────── */
+/* ── App Shell — Warm Cream Paper & Slim Navy Rail (matches native v26) ── */
 
 .shell {
   display: flex;
-  height: 100vh; /* fallback */
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: var(--navy-950);
+  background: var(--canvas-base);
 }
 
-/* Main content area */
+.fullBleed {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--canvas-base);
+  overflow-x: hidden;
+}
+
 .main {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
   margin-left: 220px;
-  transition: margin-left 0.25s var(--ease-out);
-  background: var(--navy-950);
-  background-image:
-    radial-gradient(circle at 82% 8%, rgba(255, 255, 255, 0.72), transparent 28%),
-    linear-gradient(125deg, rgba(107, 142, 123, 0.16), transparent 42%);
-  min-height: 100vh; /* fallback */
+  transition: margin-left 0.22s ease;
+  background: var(--canvas-base);
+  min-height: 100vh;
   min-height: 100dvh;
 }
 
 .mainCollapsed {
-  margin-left: 56px;
+  margin-left: 58px;
 }
 
-/* Scrollbar for main */
 .main::-webkit-scrollbar { width: 6px; }
 .main::-webkit-scrollbar-track { background: transparent; }
-.main::-webkit-scrollbar-thumb { background: var(--navy-600); border-radius: 3px; }
-.main::-webkit-scrollbar-thumb:hover { background: var(--sage); }
+.main::-webkit-scrollbar-thumb { background: rgba(47, 43, 37, 0.22); border-radius: 3px; }
+.main::-webkit-scrollbar-thumb:hover { background: var(--gold-400); }
 
-/* ── Skip link (first tab stop; visible on focus) ──────────── */
 .skipLink {
   position: absolute;
   left: 0.75rem;
   top: -4rem;
   z-index: 10000;
-  background: var(--text-primary);
-  color: var(--text-inverse);
+  background: #142234;
+  color: #e5ebf3;
   padding: 0.6rem 1rem;
   border-radius: var(--radius-sm);
   font-weight: 600;
   font-size: 0.9rem;
   text-decoration: none;
-  transition: top 0.2s var(--ease-out);
+  transition: top 0.2s ease;
 }
 .skipLink:focus-visible {
   top: 0.75rem;
 }
 
-/* ── Responsive Breakpoints ──────────────────────────────── */
-/* Tablet (768px to 1023px) — compact rail margin */
 @media (min-width: 769px) and (max-width: 1023px) {
   .main {
-    margin-left: 56px;
+    margin-left: 58px;
   }
 }
 
-/* Mobile (< 768px) — full-width canvas with bottom nav clearance */
 @media (max-width: 768px) {
   .main {
     margin-left: 0;
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   }
   .mainCollapsed {
     margin-left: 0;

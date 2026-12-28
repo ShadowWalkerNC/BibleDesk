@@ -53,9 +53,16 @@ export class BibleDeskClient {
                 return this.request(`/api/notes${query}`);
             },
             create: async (note) => {
+                const payload = {
+                    verseRef: note.verseRef,
+                    title: note.title,
+                    content: note.content ?? note.noteText ?? '',
+                    tags: note.tags,
+                    isPrivate: note.isPrivate,
+                };
                 return this.request('/api/notes', {
                     method: 'POST',
-                    body: JSON.stringify(note),
+                    body: JSON.stringify(payload),
                 });
             },
             delete: async (noteId) => {
@@ -89,12 +96,14 @@ export class BibleDeskClient {
                 });
             },
         };
-        // ── Church Hub API ──
+        // ── Church Hub API (deprecated: no /api/church route on web MVP) ──
         this.church = {
+            /** @deprecated `/api/church` is not exposed in the current web MVP. */
             list: async (code) => {
-                const query = code ? `?code=${code}` : '';
+                const query = code ? `?code=${encodeURIComponent(code)}` : '';
                 return this.request(`/api/church${query}`);
             },
+            /** @deprecated `/api/church` is not exposed in the current web MVP. */
             register: async (churchData) => {
                 return this.request('/api/church', {
                     method: 'POST',
@@ -125,25 +134,31 @@ export class BibleDeskClient {
                         mcpServers: {
                             bibledesk: {
                                 url: `${targetUrl}/api/mcp`,
+                                headers: {
+                                    Authorization: 'Bearer <MCP_SECRET>',
+                                },
                             },
                         },
                     };
                 }
                 if (client === 'muse') {
                     return {
-                        tools: ['@bibledesk/mcp-server'],
-                        env: {
-                            BIBLEDESK_URL: targetUrl,
+                        mcpServers: {
+                            bibledesk: {
+                                url: `${targetUrl}/api/mcp`,
+                                headers: {
+                                    Authorization: 'Bearer <MCP_SECRET>',
+                                },
+                            },
                         },
                     };
                 }
                 return {
                     mcpServers: {
                         bibledesk: {
-                            command: 'npx',
-                            args: ['-y', '@bibledesk/mcp-server'],
-                            env: {
-                                BIBLEDESK_URL: targetUrl,
+                            url: `${targetUrl}/api/mcp`,
+                            headers: {
+                                Authorization: 'Bearer <MCP_SECRET>',
                             },
                         },
                     },

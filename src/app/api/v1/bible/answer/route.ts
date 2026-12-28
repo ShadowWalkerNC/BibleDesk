@@ -9,6 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { generateBibleAnswer } from '@/lib/claude';
+import { saveAnswer } from '@/lib/answers';
 import type { TranslationId } from '@/types';
 import { getAppUrl } from '@/lib/appUrl';
 import { checkRateLimit, RateLimitNamespace } from '@/lib/rate-limit';
@@ -68,6 +69,8 @@ export async function POST(req: NextRequest) {
       translation: (body.translation as TranslationId) ?? 'web',
     });
 
+    const slug = (await saveAnswer(answer)) ?? answer.id.slice(0, 8);
+
     // Return Sigil-friendly format — compact for Discord embed
     return NextResponse.json({
       success: true,
@@ -79,7 +82,7 @@ export async function POST(req: NextRequest) {
           { title: dim.title, content: dim.content.slice(0, 400), citations: dim.citations },
         ])
       ),
-      share_url: `${getAppUrl()}/share/${answer.id.slice(0, 8)}`,
+      share_url: `${getAppUrl()}/share/${slug}`,
       confidence: answer.confidence,
     });
   } catch (err) {

@@ -23,8 +23,7 @@ import {
   Compass,
   Activity,
 } from 'lucide-react';
-import { authHeaders, getAuthUser, isLocalStudyProfileEnabled, signOutLocal, subscribeAuth } from '@/lib/client-auth';
-import { getUserTier, type SubscriptionTier } from '@/lib/tiers';
+import { getAuthUser, isLocalStudyProfileEnabled, signOutLocal, subscribeAuth } from '@/lib/client-auth';
 import QuickJumpModal from '@/components/QuickJumpModal/QuickJumpModal';
 import ApiKeyModal from '@/components/ApiKeyModal/ApiKeyModal';
 import styles from './Sidebar.module.css';
@@ -67,7 +66,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [userTier, setUserTier] = useState<SubscriptionTier>('free');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -81,15 +79,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
       const sessionUser = getAuthUser();
       if (sessionUser) {
         setUser(sessionUser);
-        fetch('/api/auth/me', { headers: authHeaders(), cache: 'no-store' })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            const tier = data?.tier;
-            setUserTier(
-              tier === 'pro' || tier === 'ministry' || tier === 'lifetime' ? tier : getUserTier(null)
-            );
-          })
-          .catch(() => setUserTier(getUserTier(null)));
         return;
       }
       if (isLocalStudyProfileEnabled() && typeof window !== 'undefined') {
@@ -100,12 +89,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           } catch {
             setUser(null);
           }
-          setUserTier(getUserTier(null));
           return;
         }
       }
       setUser(null);
-      setUserTier('free');
     }
 
     checkUser();
@@ -132,7 +119,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   async function handleSignOut() {
     signOutLocal();
     setUser(null);
-    setUserTier('free');
     router.push('/');
     router.refresh();
   }
@@ -254,10 +240,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                   </span>
                   <Link
                     href="/pricing"
-                    className={userTier === 'pro' || userTier === 'ministry' ? styles.tierBadgePro : styles.tierBadgeFree}
-                    title={userTier === 'free' ? 'Upgrade to Pro' : `${userTier.toUpperCase()} Membership Active`}
+                    className={styles.tierBadgeFree}
+                    title="BibleDesk is 100% free with optional BYOK"
                   >
-                    {userTier === 'pro' || userTier === 'ministry' ? '★ ' + userTier.toUpperCase() : 'Free · Upgrade'}
+                    Free · BYOK
                   </Link>
                 </div>
               )}
@@ -443,11 +429,11 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                     <span className={styles.userName}>{user.name || user.user_metadata?.name || user.email?.split('@')[0]}</span>
                     <Link
                       href="/pricing"
-                      className={userTier === 'pro' || userTier === 'ministry' ? styles.tierBadgePro : styles.tierBadgeFree}
+                      className={styles.tierBadgeFree}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      title={userTier === 'free' ? 'Upgrade to Pro' : `${userTier.toUpperCase()} Membership Active`}
+                      title="BibleDesk is 100% free with optional BYOK"
                     >
-                      {userTier === 'pro' || userTier === 'ministry' ? '★ ' + userTier.toUpperCase() : 'Free · Upgrade'}
+                      Free · BYOK
                     </Link>
                   </div>
                   <button onClick={handleSignOut} className={styles.signOutBtn} title="Sign Out">

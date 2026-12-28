@@ -79,8 +79,8 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const completed = localStorage.getItem('bibledesk_onboarding_completed');
-    if (forceOpen || !completed) {
+    // Only open on explicit user action (Study Tour / ?tour=1); never block first-run reading.
+    if (forceOpen) {
       setIsOpen(true);
       const savedTrans = localStorage.getItem('bibledesk_default_translation') as TranslationId;
       if (savedTrans) setTranslation(savedTrans);
@@ -205,8 +205,8 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
                   <BookOpen size={18} />
                 </div>
                 <div>
-                  <strong>100% Free &amp; Offline Bible Core</strong>
-                  <p>Read 6 bundled translations and search concordance without an internet connection.</p>
+                  <strong>100% Free &amp; Open Scripture Core</strong>
+                  <p>Read public-domain ASV &amp; WEB editions and browse source-backed study tools with no required account.</p>
                 </div>
               </div>
 

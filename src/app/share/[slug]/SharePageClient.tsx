@@ -2,7 +2,8 @@
 
 // BibleDesk — /share/[slug] client component
 // Renders the full DimensionPanel for a shared answer.
-// Provides a “Ask your own question” CTA back to the homepage.
+// Immediately renders the designed Not Found state when SSR provides null,
+// upgrading cleanly if a matching entry exists in localStorage.
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
@@ -17,7 +18,6 @@ interface Props {
 
 export default function SharePageClient({ initialAnswer, shareSlug }: Props) {
   const [answer, setAnswer] = useState<BibleAnswer | null>(initialAnswer);
-  const [checkedCache, setCheckedCache] = useState(false);
 
   useEffect(() => {
     if (!answer && typeof window !== 'undefined') {
@@ -25,20 +25,17 @@ export default function SharePageClient({ initialAnswer, shareSlug }: Props) {
         const stored = localStorage.getItem('bibledesk_recent_answers');
         if (stored) {
           const cache = JSON.parse(stored);
-          if (cache[shareSlug]) {
+          if (cache?.[shareSlug]) {
             setAnswer(cache[shareSlug]);
           }
         }
       } catch (err) {
         console.warn('Could not read cached answer from localStorage:', err);
       }
-      setCheckedCache(true);
-    } else {
-      setCheckedCache(true);
     }
   }, [answer, shareSlug]);
 
-  if (!answer && checkedCache) {
+  if (!answer) {
     return (
       <main className={styles.page}>
         <div className={`container ${styles.inner}`}>
@@ -58,16 +55,6 @@ export default function SharePageClient({ initialAnswer, shareSlug }: Props) {
               </Link>
             </div>
           </div>
-        </div>
-      </main>
-    );
-  }
-
-  if (!answer) {
-    return (
-      <main className={styles.page}>
-        <div className={`container ${styles.inner}`} style={{ padding: '6rem 0', textAlign: 'center', color: '#8a7e67' }}>
-          Loading shared study…
         </div>
       </main>
     );

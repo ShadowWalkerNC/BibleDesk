@@ -12,9 +12,9 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
-  title:       'BibleDesk — Local-first Bible study',
-  description: 'Read and search six public-domain Bible translations offline. Explore Strong’s lexicons, TSK cross-references, prayer tools, and an optional study assistant.',
-  keywords:    ['Bible study', 'Bible reader', 'theology', 'scripture', 'Christian', 'reading plans'],
+  title:       'BibleDesk — Calm, Offline-First Scripture Study',
+  description: 'Calm single-pane Scripture reading and source-backed study. Windows x64 portable beta with ASV & WEB bundled offline, plus responsive web reader.',
+  keywords:    ['Bible study', 'Bible reader', 'offline Bible', 'ASV', 'WEB', 'scripture', 'reading plans'],
   authors:     [{ name: 'BibleDesk' }],
   manifest:    '/manifest.json',
   appleWebApp: {
@@ -23,14 +23,14 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
   },
   openGraph: {
-    title:       'BibleDesk — Local-first Bible study',
-    description: 'Read and search public-domain Scripture offline. Explore study resources, prayer tools, and an optional five-dimension assistant.',
+    title:       'BibleDesk — Calm, Offline-First Scripture Study',
+    description: 'Read and study public-domain Scripture calmly offline on Windows or in the browser. Zero required accounts, zero ads.',
     type:        'website',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f7f3e8',
+  themeColor: '#faf7ed',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,

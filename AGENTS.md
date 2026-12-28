@@ -2,7 +2,7 @@
 
 > **Extends:** `ShadowWalkerNC/.github/AGENTS.md` — all global rules apply unconditionally.  
 > **Auto-loaded by:** Claude Code · GitHub Copilot · OpenAI Codex · Cursor · Windsurf  
-> **Updated:** 2026-11-21
+> **Updated:** 2026-12-27
 
 ---
 
@@ -101,7 +101,7 @@ Active work (Phase 0 Complete):
   ✓ Ten-foot Bible reader route (`/tv`) and Android TV Leanback shell (`apps/tv/`)
   ✓ Pure Railway PostgreSQL via Drizzle (35 tables, `drizzle/0001_railway-migration`) + stateless JWT auth (`/api/auth/*`) + AES-256-GCM BYOK encryption at rest; Supabase dependency removed
   ✓ Production guest isolation (`localStorage` for guests, private PostgreSQL sync for signed-in users), debounced note upsert/delete, hybrid 66-book `/api/search`, and auto-seeded Railway starter data
-  ✓ 59 automated tests passing across unit, database, API, security-boundary, TV, VOTD, and E2E critical path suites
+  ✓ 96 automated tests passing across 12 suites (11 node + 85 tsx: unit, database, API, security-boundary, BYOK fail-closed crypto, DB TLS, rate-limiting & quota, moderation & sharing, reader persistence, real PGlite & OAuth draft-only behavioral flows, TV, VOTD, SDK, and E2E critical path)
 
 Release gates:
   ✓ Apply and validate Drizzle migrations (`drizzle-kit migrate`) on Railway PostgreSQL + enable pgvector for RAG
@@ -140,7 +140,7 @@ TODO.md · README.md · ARCHITECTURE.md · .env.example
 
 ---
 
-*Updated: 2026-11-21 | Extends: ShadowWalkerNC/.github/AGENTS.md | Repo: [BibleDesk](https://github.com/ShadowWalkerNC/BibleDesk)*
+*Updated: 2026-12-27 | Extends: ShadowWalkerNC/.github/AGENTS.md | Repo: [BibleDesk](https://github.com/ShadowWalkerNC/BibleDesk)*
 
 <!-- BEGIN:nextjs-agent-rules -->
 

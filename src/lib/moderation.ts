@@ -258,25 +258,50 @@ export async function promoteToCanonical(
       approverId = voteRows[0]?.moderatorId ?? null;
     }
 
-    const embedding = await generateEmbedding(question);
-    if (!embedding) {
-      console.error('[moderation] promoteToCanonical: embedding generation failed');
-      return false;
+    const questionHash = sha256(normalizeQuestion(question));
+    const { sql } = await import('drizzle-orm');
+
+    // Generate vector embedding when OPENAI_API_KEY is configured, but degrade
+    // gracefully (promote without embedding) when OpenAI or pgvector is unavailable.
+    const embedding = process.env.OPENAI_API_KEY ? await generateEmbedding(question) : null;
+
+    if (embedding) {
+      try {
+        const vectorLiteral = `[${embedding.join(',')}]`;
+        await db.execute(sql`
+          INSERT INTO canonical_answers (id, question_hash, question, answer_json, embedding, approved_by, vote_count, updated_at)
+          VALUES (
+            gen_random_uuid()::text,
+            ${questionHash},
+            ${question},
+            ${JSON.stringify(answerRows[0].answerJson)}::jsonb,
+            ${vectorLiteral}::vector,
+            ${approverId},
+            ${VOTE_THRESHOLD},
+            NOW()
+          )
+          ON CONFLICT (question_hash) DO UPDATE SET
+            question    = EXCLUDED.question,
+            answer_json = EXCLUDED.answer_json,
+            embedding   = EXCLUDED.embedding,
+            approved_by = EXCLUDED.approved_by,
+            vote_count  = canonical_answers.vote_count + 1,
+            updated_at  = EXCLUDED.updated_at
+        `);
+        console.log(`[moderation] Promoted to canonical with embedding: "${question.slice(0, 60)}..."`);
+        return true;
+      } catch (vecErr) {
+        console.warn('[moderation] pgvector upsert unavailable, promoting without embedding:', vecErr instanceof Error ? vecErr.message : vecErr);
+      }
     }
 
-    const questionHash = sha256(normalizeQuestion(question));
-    const vectorLiteral = `[${embedding.join(',')}]`;
-
-    // Use raw SQL for pgvector upsert
-    const { sql } = await import('drizzle-orm');
     await db.execute(sql`
-      INSERT INTO canonical_answers (id, question_hash, question, answer_json, embedding, approved_by, vote_count, updated_at)
+      INSERT INTO canonical_answers (id, question_hash, question, answer_json, approved_by, vote_count, updated_at)
       VALUES (
-        gen_random_uuid()::text,
+        ${uuidv4()},
         ${questionHash},
         ${question},
         ${JSON.stringify(answerRows[0].answerJson)}::jsonb,
-        ${vectorLiteral}::vector,
         ${approverId},
         ${VOTE_THRESHOLD},
         NOW()
@@ -284,7 +309,6 @@ export async function promoteToCanonical(
       ON CONFLICT (question_hash) DO UPDATE SET
         question    = EXCLUDED.question,
         answer_json = EXCLUDED.answer_json,
-        embedding   = EXCLUDED.embedding,
         approved_by = EXCLUDED.approved_by,
         vote_count  = canonical_answers.vote_count + 1,
         updated_at  = EXCLUDED.updated_at

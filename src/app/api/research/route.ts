@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { calculateConfidence, type FiveDimensionEvidence, type SourceCitation } from '@/lib/evidence';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { decryptByokKey } from '@/lib/byok-crypto';
-import { callGemini } from '@/lib/gemini';
+import { callGemini, formatGeminiErrorMessage, isUpstreamApiKeyError, isValidByokGeminiKey } from '@/lib/gemini';
 import { checkRateLimit, getClientIp, RateLimitNamespace } from '@/lib/rate-limit';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -91,7 +91,21 @@ function normalizeResearchPayload(
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as ResearchRequestBody;
+    let body: ResearchRequestBody;
+    try {
+      body = (await req.json()) as ResearchRequestBody;
+    } catch {
+      return NextResponse.json(
+        { error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
     const query = body.query?.trim();
     const verseRef = body.verseRef?.trim();
 
@@ -106,8 +120,29 @@ export async function POST(req: NextRequest) {
     const user = await getAuthenticatedUser(req);
     const userId = user?.id ?? null;
 
-    const userGeminiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
-    const userMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
+    const rawGeminiKey = req.headers.get('x-gemini-api-key')?.trim() || undefined;
+    const rawMuseKey = req.headers.get('x-muse-api-key')?.trim() || undefined;
+
+    if (rawGeminiKey && !isValidByokGeminiKey(rawGeminiKey)) {
+      return NextResponse.json(
+        {
+          error: 'Invalid Gemini API key format. Expected a key starting with "AIza".',
+          code: 'INVALID_API_KEY',
+        },
+        { status: 401 }
+      );
+    }
+
+    if (!rawGeminiKey && rawMuseKey && !isValidByokGeminiKey(rawMuseKey)) {
+      return NextResponse.json(
+        {
+          error: 'Invalid or unsupported BYOK API key for direct Gemini execution. Provide a valid Gemini API key starting with "AIza" or sign in.',
+          code: 'INVALID_API_KEY',
+        },
+        { status: 401 }
+      );
+    }
+
     let storedGeminiKey: string | null = null;
     let storedMuseKey: string | null = null;
 
@@ -129,9 +164,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const effectiveGeminiKey = userGeminiKey || storedGeminiKey || undefined;
-    const effectiveMuseKey = userMuseKey || storedMuseKey || undefined;
-    const isUnlimited = Boolean(effectiveGeminiKey || effectiveMuseKey);
+    const candidateGeminiKey = rawGeminiKey || storedGeminiKey || undefined;
+    const candidateMuseKey = rawMuseKey || storedMuseKey || undefined;
+    const validGeminiByok =
+      (candidateGeminiKey && isValidByokGeminiKey(candidateGeminiKey) ? candidateGeminiKey : undefined) ||
+      (candidateMuseKey && isValidByokGeminiKey(candidateMuseKey) ? candidateMuseKey : undefined);
+    const isUnlimited = Boolean(validGeminiByok);
 
     // Non-negotiable rate limit gate on research AI pipeline (Rule 4)
     const rateLimitKey = user ? `user:${user.id}` : getClientIp(req);
@@ -143,7 +181,7 @@ export async function POST(req: NextRequest) {
     if (!rateLimit.allowed) {
       return NextResponse.json(
         {
-          error: 'Daily research rate limit reached. Add a free Gemini or Muse AI key in settings for unlimited research, or try again after your quota resets.',
+          error: 'Daily research rate limit reached. Add a free Gemini API key in settings for unlimited research, or try again after your quota resets.',
           code: 'RATE_LIMITED',
         },
         {
@@ -160,11 +198,9 @@ export async function POST(req: NextRequest) {
     let dimensions: FiveDimensionEvidence;
     let sources: SourceCitation[] = [];
 
-    const anthropicKey = process.env.ANTHROPIC_API_KEY;
-    const geminiKeyToUse =
-      effectiveGeminiKey ||
-      (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined) ||
-      process.env.GEMINI_API_KEY;
+    // Never fall back to server ANTHROPIC_API_KEY or GEMINI_API_KEY when caller supplied BYOK.
+    const anthropicKey = isUnlimited ? undefined : process.env.ANTHROPIC_API_KEY;
+    const geminiKeyToUse = validGeminiByok || (!isUnlimited ? process.env.GEMINI_API_KEY : undefined);
 
     const prompt = `You are BibleDesk Research Assistant, an academic and theological research system.
 Research the following Bible study query with scholarly rigor and cite verified sources.
@@ -230,7 +266,7 @@ Return ONLY valid JSON matching this schema:
         const rawText = await callGemini(
           'You are BibleDesk Research Assistant. Return ONLY valid JSON matching the requested 5-dimension schema.',
           prompt,
-          effectiveGeminiKey || (effectiveMuseKey?.startsWith('AIza') ? effectiveMuseKey : undefined),
+          validGeminiByok,
           { maxOutputTokens: 2048, temperature: 0.25 }
         );
         const normalized = normalizeResearchPayload(rawText, query, verseRef);
@@ -238,6 +274,15 @@ Return ONLY valid JSON matching this schema:
         dimensions = normalized.dimensions;
         sources = normalized.sources;
       } catch (geminiErr) {
+        if (isUnlimited && isUpstreamApiKeyError(geminiErr)) {
+          return NextResponse.json(
+            {
+              error: formatGeminiErrorMessage(geminiErr),
+              code: 'INVALID_API_KEY',
+            },
+            { status: 401 }
+          );
+        }
         console.warn('[Research API] Gemini call note, falling back to scholarly grounding:', geminiErr);
         const grounded = generateScholarlyGrounding(query, verseRef);
         summary = grounded.summary;
@@ -285,7 +330,7 @@ Return ONLY valid JSON matching this schema:
   } catch (err: any) {
     console.error('[API /research] Error:', err);
     return NextResponse.json(
-      { error: 'Research assistant failed to process request', details: err.message },
+      { error: 'Research assistant failed to process request.' },
       { status: 500 }
     );
   }

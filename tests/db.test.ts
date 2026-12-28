@@ -1,5 +1,8 @@
-import { test, describe, before } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { getDb } from '../src/db/index';
 import {
   scriptureVerses,
@@ -15,10 +18,39 @@ import { seedDatabase } from '../src/db/seed';
 
 describe('PostgreSQL Database Layer with Drizzle ORM', () => {
   let db: any;
+  let tmpDir: string;
+  let prevPgliteDir: string | undefined;
+  let prevDbUrl: string | undefined;
 
   before(async () => {
+    prevPgliteDir = process.env.PGLITE_DATA_DIR;
+    prevDbUrl = process.env.DATABASE_URL;
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bibledesk-test-db-'));
+    process.env.PGLITE_DATA_DIR = tmpDir;
+    delete process.env.DATABASE_URL;
+
     await seedDatabase();
     db = await getDb();
+  });
+
+  after(async () => {
+    try {
+      delete process.env.DATABASE_URL;
+      const clientDb = (db ?? (await getDb())) as { $client?: { close?: () => Promise<void> } };
+      await clientDb.$client?.close?.();
+    } catch {
+      // Ignore close errors during test teardown
+    } finally {
+      if (prevPgliteDir === undefined) delete process.env.PGLITE_DATA_DIR;
+      else process.env.PGLITE_DATA_DIR = prevPgliteDir;
+
+      if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = prevDbUrl;
+
+      if (tmpDir) {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
   });
 
   test('reads Scripture verses by book and chapter from PostgreSQL', async () => {

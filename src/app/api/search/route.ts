@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb, scriptureVerses, commentaries, studyNotes } from '@/db';
 import { and, eq, ilike, or } from 'drizzle-orm';
 import { getAuthenticatedUser } from '@/lib/auth';
-import { searchLocalBible } from '@/lib/bible-local';
+import { getLocalPassage, parseReference, searchLocalBible } from '@/lib/bible-local';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,12 +19,30 @@ function isCloudProductionGuest(hasAuthUser: boolean): boolean {
   );
 }
 
+/** Strips wrapping single/double quotation marks and normalizes common aliases like "Psalm" -> "Psalms". */
+export function normalizeSearchQuery(raw: string): string {
+  const unwrapped = raw
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return unwrapped.replace(/^psalm(\s+\d)/i, 'Psalms$1');
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const q = searchParams.get('q')?.trim();
+  const rawQ = searchParams.get('q')?.trim();
   const scope = searchParams.get('scope') || searchParams.get('type') || 'all'; // 'all' | 'scripture' | 'commentary' | 'notes'
-  const limit = Math.min(50, parseInt(searchParams.get('limit') || '20', 10));
+  const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20', 10) || 20));
 
+  if (!rawQ) {
+    return NextResponse.json(
+      { error: 'Search query "q" is required' },
+      { status: 400 }
+    );
+  }
+
+  const q = normalizeSearchQuery(rawQ);
   if (!q) {
     return NextResponse.json(
       { error: 'Search query "q" is required' },
@@ -48,33 +66,69 @@ export async function GET(req: NextRequest) {
       totalCount: 0,
     };
 
-    // 1. Scripture search (DB + full 66-book bundled local module merge)
+    // 1. Scripture search (reference lookup + DB + full 66-book bundled local module merge)
     if (scope === 'all' || scope === 'scripture') {
-      const verses = await db
-        .select()
-        .from(scriptureVerses)
-        .where(ilike(scriptureVerses.text, pattern))
-        .limit(limit);
-
       const seenRefs = new Set<string>();
       const combinedScripture: any[] = [];
 
-      for (const v of verses) {
-        const reference = `${v.book} ${v.chapter}:${v.verse}`;
-        seenRefs.add(reference);
-        combinedScripture.push({
-          type: 'scripture',
-          id: v.id,
-          reference,
-          book: v.book,
-          chapter: v.chapter,
-          verse: v.verse,
-          text: v.text,
-          translation: v.translation,
-        });
+      // Direct reference lookup (e.g. "John 3:16", "Psalm 23:1", "1 John 4", "Song of Solomon 2")
+      const parsedRef = parseReference(q);
+      let skipFullTextVerseScan = false;
+      if (parsedRef) {
+        const normalizedBook = parsedRef.book.replace(/^psalm$/i, 'Psalms');
+        const refString = parsedRef.startVerse !== undefined
+          ? `${normalizedBook} ${parsedRef.chapter}:${parsedRef.startVerse}${parsedRef.endVerse && parsedRef.endVerse !== parsedRef.startVerse ? `-${parsedRef.endVerse}` : ''}`
+          : `${normalizedBook} ${parsedRef.chapter}`;
+        const directPassage = getLocalPassage(refString, 'web');
+        if (directPassage?.verses?.length) {
+          if (parsedRef.startVerse !== undefined) {
+            skipFullTextVerseScan = true;
+          }
+          for (const v of directPassage.verses) {
+            if (combinedScripture.length >= limit) break;
+            const reference = `${v.book_name || normalizedBook} ${v.chapter}:${v.verse}`;
+            if (seenRefs.has(reference)) continue;
+            seenRefs.add(reference);
+            combinedScripture.push({
+              type: 'scripture',
+              id: `ref_${v.book_name || normalizedBook}_${v.chapter}_${v.verse}`,
+              reference,
+              book: v.book_name || normalizedBook,
+              chapter: v.chapter,
+              verse: v.verse,
+              text: v.text,
+              translation: 'web',
+            });
+          }
+        }
       }
 
-      if (combinedScripture.length < limit) {
+      if (!skipFullTextVerseScan && combinedScripture.length < limit) {
+        const verses = await db
+          .select()
+          .from(scriptureVerses)
+          .where(ilike(scriptureVerses.text, pattern))
+          .limit(limit);
+
+        for (const v of verses) {
+          if (combinedScripture.length >= limit) break;
+          const reference = `${v.book} ${v.chapter}:${v.verse}`;
+          if (seenRefs.has(reference)) continue;
+          seenRefs.add(reference);
+          combinedScripture.push({
+            type: 'scripture',
+            id: v.id,
+            reference,
+            book: v.book,
+            chapter: v.chapter,
+            verse: v.verse,
+            text: v.text,
+            translation: v.translation,
+          });
+        }
+      }
+
+      if (!skipFullTextVerseScan && combinedScripture.length < limit) {
         const localSearch = searchLocalBible(q, 'web', limit);
         for (const item of localSearch.results) {
           if (combinedScripture.length >= limit) break;
@@ -165,10 +219,10 @@ export async function GET(req: NextRequest) {
       scope,
       results,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[API /search] Error:', err);
     return NextResponse.json(
-      { error: 'Failed to execute search', details: err.message },
+      { error: 'Failed to execute search.' },
       { status: 500 }
     );
   }

@@ -1,29 +1,31 @@
 // BibleDesk — Rate Limiting via Railway PostgreSQL (Drizzle)
 //
 // SECURITY MODEL — fail-closed:
-//  1. If DATABASE_URL is unconfigured, or the store errors,
-//     requests are DENIED, never allowed unlimited. Deny-by-default is a
-//     deliberate choice: a silent misconfiguration must never turn the
-//     limiter into a no-op gate.
+//  1. If the backing store errors, requests are DENIED, never allowed unlimited.
+//     Deny-by-default is a deliberate choice: a silent misconfiguration must
+//     never turn the limiter into a no-op gate.
 //  2. Buckets are namespaced per feature: the bucket key is
 //     sha256(namespace + ':' + identity + salt), so one feature's traffic
 //     can neither starve nor pollute another's.
 //  3. Client identity comes from getClientIp() below, which never trusts
 //     the spoofable leftmost `x-forwarded-for` entry.
-//
-// Owner decision 2026-09-12 (C03): the `ask` bucket is 5 free per day,
-// then BYOK (bring-your-own Gemini key). All other buckets keep 15/hour default.
+//  4. Counter increments execute atomically via a single SQL upsert/conditional
+//     update so concurrent bursts cannot race past `limit`.
 
 import crypto from 'crypto';
 import { getDb } from '@/db';
 import { rateLimits } from '@/db/schema';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 
 const DEFAULT_LIMIT = 15; // requests per window
 const DEFAULT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
 const ASK_LIMIT = 5; // free server AI answers per window
 const ASK_WINDOW_MS = 24 * 60 * 60 * 1000; // 1 day
+
+// Ephemeral per-process CSPRNG salt used only when IP_HASH_SALT is unset.
+// Avoids a predictable static salt ('bibledesk') across deployments.
+const EPHEMERAL_PROCESS_SALT = crypto.randomBytes(32).toString('hex');
 
 /**
  * Well-known per-feature buckets. Pass one of these as the `namespace`
@@ -32,6 +34,7 @@ const ASK_WINDOW_MS = 24 * 60 * 60 * 1000; // 1 day
 export const RateLimitNamespace = {
   ask: 'ask',
   research: 'research',
+  byokValidate: 'byok:validate',
   church: 'church',
   prayerEscalate: 'prayer:escalate',
   systemRepair: 'system:repair',
@@ -73,10 +76,11 @@ export function getClientIp(req: HasHeaders): string {
   return '127.0.0.1';
 }
 
-function hashBucket(namespace: string, identity: string): string {
+export function hashBucket(namespace: string, identity: string): string {
+  const salt = process.env.IP_HASH_SALT?.trim() || EPHEMERAL_PROCESS_SALT;
   return crypto
     .createHash('sha256')
-    .update(namespace + ':' + identity + ':' + (process.env.IP_HASH_SALT ?? 'bibledesk'))
+    .update(namespace + ':' + identity + ':' + salt)
     .digest('hex');
 }
 
@@ -93,63 +97,63 @@ export async function checkRateLimit(
   const limit = options.limit ?? (isAiBucket ? ASK_LIMIT : DEFAULT_LIMIT);
   const windowMs = options.windowMs ?? (isAiBucket ? ASK_WINDOW_MS : DEFAULT_WINDOW_MS);
   const now = new Date();
+  const windowStartCutoff = new Date(now.getTime() - windowMs);
 
   try {
     const db = await getDb();
     const bucketKey = hashBucket(namespace, identity);
-    const windowStart = new Date(now.getTime() - windowMs);
 
-    // Fetch existing record
+    // Atomic conditional upsert:
+    // - Inserts count=1 if no row exists.
+    // - Resets to count=1, window_start=now if the existing window expired.
+    // - Increments count by 1 ONLY while count < limit.
+    // Returns zero rows when the active window is already at or above limit.
     const rows = await db
-      .select()
-      .from(rateLimits)
-      .where(eq(rateLimits.id, bucketKey))
-      .limit(1);
-
-    const existing = rows[0];
-
-    if (!existing || existing.windowStart < windowStart) {
-      // No record or window expired — reset with count=1
-      await db
-        .insert(rateLimits)
-        .values({
-          id: bucketKey,
+      .insert(rateLimits)
+      .values({
+        id: bucketKey,
+        namespace,
+        count: 1,
+        windowStart: now,
+      })
+      .onConflictDoUpdate({
+        target: rateLimits.id,
+        set: {
+          count: sql`CASE WHEN ${rateLimits.windowStart} < ${windowStartCutoff} THEN 1 ELSE ${rateLimits.count} + 1 END`,
+          windowStart: sql`CASE WHEN ${rateLimits.windowStart} < ${windowStartCutoff} THEN ${now} ELSE ${rateLimits.windowStart} END`,
           namespace,
-          count: 1,
-          windowStart: now,
-        })
-        .onConflictDoUpdate({
-          target: rateLimits.id,
-          set: {
-            count: 1,
-            windowStart: now,
-            namespace,
-          },
-        });
-      return { allowed: true, remaining: limit - 1, resetAt: new Date(now.getTime() + windowMs) };
+        },
+        setWhere: sql`${rateLimits.windowStart} < ${windowStartCutoff} OR ${rateLimits.count} < ${limit}`,
+      })
+      .returning();
+
+    const updated = rows[0];
+    if (!updated) {
+      // Active window already hit limit — fetch windowStart only for accurate resetAt.
+      const existingRows = await db
+        .select({ windowStart: rateLimits.windowStart })
+        .from(rateLimits)
+        .where(sql`${rateLimits.id} = ${bucketKey}`)
+        .limit(1);
+      const start = existingRows[0]?.windowStart
+        ? new Date(existingRows[0].windowStart)
+        : now;
+      return {
+        allowed: false,
+        remaining: 0,
+        resetAt: new Date(start.getTime() + windowMs),
+      };
     }
 
-    if (existing.count >= limit) {
-      const resetAt = new Date(existing.windowStart.getTime() + windowMs);
-      return { allowed: false, remaining: 0, resetAt };
-    }
-
-    // Increment counter atomically
-    await db
-      .update(rateLimits)
-      .set({ count: sql`${rateLimits.count} + 1` })
-      .where(eq(rateLimits.id, bucketKey));
-
+    const start = new Date(updated.windowStart);
     return {
       allowed: true,
-      remaining: limit - existing.count - 1,
-      resetAt: new Date(existing.windowStart.getTime() + windowMs),
+      remaining: Math.max(0, limit - updated.count),
+      resetAt: new Date(start.getTime() + windowMs),
     };
-  } catch (err: any) {
-    console.error(
-      '[rate-limit] DENY on backing store error:',
-      err?.message || err
-    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[rate-limit] DENY on backing store error:', message);
     return denied(windowMs);
   }
 }

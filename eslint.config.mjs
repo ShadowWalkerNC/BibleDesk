@@ -25,6 +25,7 @@ const eslintConfig = defineConfig([
     ".agents/**",
     ".ai/**",
     "archive/**",
+    "scratch/**",
     "tests/qa/**",
   ]),
 ]);

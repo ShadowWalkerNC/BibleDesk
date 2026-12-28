@@ -63,10 +63,9 @@ console.log(graphData.nodes, graphData.edges);`;
   const MCP_CLAUDE_CONFIG = `{
   "mcpServers": {
     "bibledesk": {
-      "command": "npx",
-      "args": ["-y", "@bibledesk/mcp-server"],
-      "env": {
-        "BIBLEDESK_URL": "https://bibledesk.up.railway.app"
+      "url": "https://bibledesk.up.railway.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer <MCP_SECRET>"
       }
     }
   }
@@ -75,15 +74,22 @@ console.log(graphData.nodes, graphData.edges);`;
   const MCP_CURSOR_CONFIG = `{
   "mcpServers": {
     "bibledesk": {
-      "url": "https://bibledesk.up.railway.app/api/mcp"
+      "url": "https://bibledesk.up.railway.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer <MCP_SECRET>"
+      }
     }
   }
 }`;
 
   const MCP_MUSE_CONFIG = `{
-  "tools": ["@bibledesk/mcp-server"],
-  "env": {
-    "BIBLEDESK_URL": "https://bibledesk.up.railway.app"
+  "mcpServers": {
+    "bibledesk": {
+      "url": "https://bibledesk.up.railway.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer <MCP_SECRET>"
+      }
+    }
   }
 }`;
 
@@ -370,12 +376,12 @@ console.log(graphData.nodes, graphData.edges);`;
                 </p>
               </div>
               <a
-                href="https://github.com/ShadowWalkerNC/BibleDesk/blob/main/docs/TRANSLATIONS.md"
+                href="https://github.com/ShadowWalkerNC/BibleDesk/blob/main/README.md"
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.linkBtn}
               >
-                <span>Read Translation Guide</span>
+                <span>Read Documentation</span>
                 <ExternalLink size={14} />
               </a>
             </div>

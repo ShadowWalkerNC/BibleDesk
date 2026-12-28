@@ -14,16 +14,21 @@ interface ChapterInput {
   translation: string;
 }
 
-// Parses the route's current query params (book, chapter, translation
-// defaulting to 'web'). Invalid translations are rejected in the handler
-// below with a 400 listing the supported values.
+export function normalizeBookAlias(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^psalm$/i.test(trimmed)) return 'Psalms';
+  return trimmed;
+}
+
 const chapterSchema: RouteSchema<ChapterInput> = {
   safeParse(input: unknown) {
     const params = (input ?? {}) as Record<string, unknown>;
-    const book = typeof params.book === 'string' ? params.book : '';
+    const book = typeof params.book === 'string' ? normalizeBookAlias(params.book) : '';
     const chapterStr = typeof params.chapter === 'string' ? params.chapter : '';
-    const translation = typeof params.translation === 'string' && params.translation ? params.translation : 'web';
-    return { success: true, data: { book, chapterStr, translation } };
+    const rawTranslation = typeof params.translation === 'string' && params.translation.trim()
+      ? params.translation.trim().toLowerCase()
+      : 'web';
+    return { success: true, data: { book, chapterStr, translation: rawTranslation } };
   },
 };
 
@@ -58,7 +63,6 @@ export const GET = defineRoute({
       );
     }
 
-    // Validate book name and chapter bounds
     const maxChapters = getBookChapters(book);
     if (maxChapters === 0) {
       return routeError(
@@ -103,12 +107,14 @@ export const GET = defineRoute({
             passage: {
               reference: `${book} ${chapter}`,
               verses: dbVerses.map((v: any) => ({
+                book_name: book,
+                chapter,
                 verse: v.verse,
                 text: v.text,
               })),
               text: passageText,
               translation_id: translation,
-              translation_name: TRANSLATIONS.find(t => t.id === translation)?.name || translation,
+              translation_name: TRANSLATIONS.find((t) => t.id === translation)?.name || translation,
             },
             maxChapters,
             source: 'database',

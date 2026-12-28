@@ -40,17 +40,67 @@ import { TRANSLATIONS, type TranslationId, type BibleVerse, type BibleAnswer } f
 import { authHeaders, getAuthToken, getAuthUser, subscribeAuth } from '@/lib/client-auth';
 import styles from './page.module.css';
 
+function normalizeCanonicalBook(rawBook: string): string | null {
+  const trimmed = rawBook.trim().replace(/^psalm$/i, 'Psalms');
+  const match = BIBLE_BOOKS.find((b) => b.name.toLowerCase() === trimmed.toLowerCase());
+  return match ? match.name : null;
+}
+
+const VALID_TRANSLATION_IDS = new Set<string>(TRANSLATIONS.map((t) => t.id));
+
+interface LastReadPosition {
+  book?: string;
+  chapter?: number;
+  translation?: TranslationId;
+}
+
+function parseLastReadPosition(raw: string | null): LastReadPosition | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const result: LastReadPosition = {};
+    if (typeof parsed.book === 'string' && parsed.book.trim()) {
+      const canonicalBook = normalizeCanonicalBook(parsed.book);
+      if (canonicalBook) {
+        result.book = canonicalBook;
+      }
+    }
+
+    const chapterNum = Number(parsed.chapter);
+    if (Number.isInteger(chapterNum) && chapterNum >= 1) {
+      const targetBook = result.book ?? 'John';
+      const maxCh = getBookChapters(targetBook);
+      if (chapterNum <= maxCh) {
+        result.chapter = chapterNum;
+      }
+    }
+
+    if (typeof parsed.translation === 'string') {
+      const normalizedTranslation = parsed.translation.trim().toLowerCase();
+      if (VALID_TRANSLATION_IDS.has(normalizedTranslation)) {
+        result.translation = normalizedTranslation as TranslationId;
+      }
+    }
+
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 function BibleReaderContent() {
   const searchParams = useSearchParams();
   const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
   const [pendingVerseTarget, setPendingVerseTarget] = useState<number | null>(null);
 
-  // Navigation states
+  // Navigation states (default to verified public-domain ASV & WEB)
   const [selectedBook, setSelectedBook] = useState('John');
   const [selectedChapter, setSelectedChapter] = useState(3);
-  const [selectedTranslation, setSelectedTranslation] = useState<TranslationId>('web');
+  const [selectedTranslation, setSelectedTranslation] = useState<TranslationId>('asv');
   const [parallelMode, setParallelMode] = useState(false);
-  const [translationB, setTranslationB] = useState<TranslationId>('kjv');
+  const [translationB, setTranslationB] = useState<TranslationId>('web');
 
   // Content states
   const [verses, setVerses] = useState<BibleVerse[]>([]);
@@ -96,17 +146,15 @@ function BibleReaderContent() {
   const [loadingStrongs, setLoadingStrongs] = useState(false);
   const [strongsError, setStrongsError] = useState<string | null>(null);
 
-  // Dynamic panel layout & expansion states
-  const [showLeftHub, setShowLeftHub] = useState(true);
-  const [showRightStudy, setShowRightStudy] = useState(true);
+  // Default to calm single-pane central reading: left Hub collapsed & right Study drawer on demand
+  const [showLeftHub, setShowLeftHub] = useState(false);
+  const [showRightStudy, setShowRightStudy] = useState(false);
   const [isStudyExpanded, setIsStudyExpanded] = useState(false);
   const [isReaderMaximized, setIsReaderMaximized] = useState(false);
 
   function handleToggleReaderMaximized() {
     if (isReaderMaximized) {
       setIsReaderMaximized(false);
-      setShowLeftHub(true);
-      setShowRightStudy(true);
     } else {
       setIsReaderMaximized(true);
       setShowLeftHub(false);
@@ -131,25 +179,11 @@ function BibleReaderContent() {
     return base;
   };
 
-  // Initialize responsive panel visibility:
-  // Desktop (>= 1024px): 3-column workspace (both panels visible)
-  // Tablet (768px-1023px): 2-pane reader & study drawer (left hub collapsed by default)
-  // Mobile (< 768px): 1-column distraction-free reader (both panels collapsed to drawers)
+  // Always default to calm central single-pane reading across desktop, tablet, and mobile.
+  // Both left Hub and right Study Guide drawer open explicitly on demand.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const isMobile = window.matchMedia('(max-width: 767px)').matches;
-      const isTablet = window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches;
-      if (isMobile) {
-        setShowLeftHub(false);
-        setShowRightStudy(false);
-      } else if (isTablet) {
-        setShowLeftHub(false);
-        setShowRightStudy(true);
-      } else {
-        setShowLeftHub(true);
-        setShowRightStudy(true);
-      }
-    }
+    setShowLeftHub(false);
+    setShowRightStudy(false);
   }, []);
 
   // Sync URL query params — deep links (C02):
@@ -158,6 +192,10 @@ function BibleReaderContent() {
   //   ?q=grace               -> seed the search input and run the search
   //   ?strongs=G2889         -> open the lexicon view for that code (B03 fetch path)
   // ...or auto-resume from localStorage when no navigation params were provided
+  // Track whether localStorage last-read position has committed into React state
+  // so the persistence effect never overwrites saved translation/book/chapter on mount.
+  const [isPosHydrated, setIsPosHydrated] = useState(false);
+
   useEffect(() => {
     const bookParam = searchParams.get('book');
     const chapterParam = searchParams.get('chapter');
@@ -168,20 +206,20 @@ function BibleReaderContent() {
     // silent ignore or a crash.
     let navValid = true;
     if (bookParam) {
-      const match = BIBLE_BOOKS.find(b => b.name.toLowerCase() === bookParam.toLowerCase());
-      if (!match) {
+      const canonicalBook = normalizeCanonicalBook(bookParam);
+      if (!canonicalBook) {
         navValid = false;
         setChapterError(`Book "${bookParam}" not found. Check the spelling and try again.`);
       } else if (chapterParam) {
         const ch = parseInt(chapterParam, 10);
-        const maxCh = getBookChapters(match.name);
+        const maxCh = getBookChapters(canonicalBook);
         if (isNaN(ch) || ch < 1 || ch > maxCh) {
           navValid = false;
-          setChapterError(`Chapter "${chapterParam}" not found in ${match.name} (${maxCh} chapter${maxCh === 1 ? '' : 's'}).`);
+          setChapterError(`Chapter "${chapterParam}" not found in ${canonicalBook} (${maxCh} chapter${maxCh === 1 ? '' : 's'}).`);
         }
       }
-      if (navValid) {
-        setSelectedBook(match!.name);
+      if (navValid && canonicalBook) {
+        setSelectedBook(canonicalBook);
         if (chapterParam) setSelectedChapter(parseInt(chapterParam, 10));
       }
     } else if (chapterParam) {
@@ -203,17 +241,17 @@ function BibleReaderContent() {
     // Auto-resume from localStorage if no URL query param was provided
     if (!bookParam && !chapterParam) {
       try {
-        const savedPos = localStorage.getItem('bibledesk_last_read_position');
+        const savedPos = parseLastReadPosition(localStorage.getItem('bibledesk_last_read_position'));
         if (savedPos) {
-          const parsed = JSON.parse(savedPos);
-          if (parsed.book) setSelectedBook(parsed.book);
-          if (parsed.chapter) setSelectedChapter(parsed.chapter);
-          if (parsed.translation) setSelectedTranslation(parsed.translation);
+          if (savedPos.book) setSelectedBook(savedPos.book);
+          if (savedPos.chapter) setSelectedChapter(savedPos.chapter);
+          if (savedPos.translation) setSelectedTranslation(savedPos.translation);
         }
       } catch (e) {
         console.error('Failed to load last read position:', e);
       }
     }
+    setIsPosHydrated(true);
 
     // ?q=... — seed the search input and run the search.
     const qParam = searchParams.get('q');
@@ -238,6 +276,7 @@ function BibleReaderContent() {
 
   // Persist last read position to localStorage on book/chapter/translation change
   useEffect(() => {
+    if (!isPosHydrated) return;
     try {
       localStorage.setItem('bibledesk_last_read_position', JSON.stringify({
         book: selectedBook,
@@ -248,7 +287,7 @@ function BibleReaderContent() {
     } catch (e) {
       console.error('Failed to save last read position:', e);
     }
-  }, [selectedBook, selectedChapter, selectedTranslation]);
+  }, [isPosHydrated, selectedBook, selectedChapter, selectedTranslation]);
 
   // Translation comparison state
   const [comparedVerses, setComparedVerses] = useState<Array<{ translation: string; text: string }>>([]);
@@ -304,6 +343,34 @@ function BibleReaderContent() {
       const saved = localStorage.getItem('bibledesk_reading_plans');
       if (saved) setHubPlansProgress(JSON.parse(saved));
     } catch {}
+
+    // Hydrate saved verse highlights, migrating legacy Book-Chapter-Verse keys to Book:Chapter:Verse
+    try {
+      const rawHighlights = localStorage.getItem('bibledesk_verse_highlights');
+      if (rawHighlights) {
+        const parsed = JSON.parse(rawHighlights) as Record<string, string>;
+        const validColors = new Set(['yellow', 'green', 'blue', 'red']);
+        const normalized: Record<string, string> = {};
+        let migrated = false;
+        for (const [k, color] of Object.entries(parsed)) {
+          if (!validColors.has(color)) continue;
+          const canonMatch = k.match(/^(.+?):(\d+):(\d+)$/);
+          const legacyMatch = !canonMatch ? k.match(/^(.+?)-(\d+)-(\d+)$/) : null;
+          const match = canonMatch || legacyMatch;
+          if (!match) continue;
+          const bookNorm = match[1].trim().replace(/^psalm$/i, 'Psalms');
+          const key = `${bookNorm}:${match[2]}:${match[3]}`;
+          if (key !== k) migrated = true;
+          normalized[key] = color;
+        }
+        setHighlights(normalized);
+        if (migrated) {
+          localStorage.setItem('bibledesk_verse_highlights', JSON.stringify(normalized));
+        }
+      }
+    } catch (e) {
+      console.error('Failed to hydrate highlights from localStorage:', e);
+    }
   }, []);
 
   // A12: lazy-load recent study history when the History hub tab opens
@@ -373,7 +440,9 @@ function BibleReaderContent() {
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(`${v.book_name} ${v.chapter} verse ${v.verse}. ${v.text}`);
+    const vBook = v.book_name || selectedBook;
+    const vChapter = v.chapter || selectedChapter;
+    const utterance = new SpeechSynthesisUtterance(`${vBook} ${vChapter} verse ${v.verse}. ${v.text}`);
     utterance.rate = 0.95;
     setSpeakingVerse(v.verse);
 
@@ -479,7 +548,7 @@ function BibleReaderContent() {
           headers['x-muse-api-key'] = userMuseKey;
         }
 
-        const reference = `${verse.book_name} ${verse.chapter}:${verse.verse}`;
+        const reference = `${verse.book_name || selectedBook} ${verse.chapter || selectedChapter}:${verse.verse}`;
         const question = `Study guide for ${reference} (${selectedTranslation.toUpperCase()}): explain its meaning, historical context, key original-language insights, theological significance, and practical application. Do not assign a Greek or Hebrew lemma unless it is supported by cited source data.`;
 
         const res = await fetch('/api/ask', {
@@ -518,7 +587,7 @@ function BibleReaderContent() {
     return () => {
       active = false;
     };
-  }, [selectedVerse, selectedTranslation, activeTab]);
+  }, [selectedVerse, selectedBook, selectedChapter, selectedTranslation, activeTab]);
 
   // 2b. Fetch TSK cross-references for the References tab (B03). Only fires
   // while the References tab is visible; uses the real local lexicon route.
@@ -532,7 +601,7 @@ function BibleReaderContent() {
       setRefsError(null);
       setCrossRefs([]);
       try {
-        const reference = `${verse.book_name} ${verse.chapter}:${verse.verse}`;
+        const reference = `${verse.book_name || selectedBook} ${verse.chapter || selectedChapter}:${verse.verse}`;
         // 1. Query stored PostgreSQL database cross-references first
         const dbRes = await fetch(`/api/cross-references?reference=${encodeURIComponent(reference)}`);
         if (dbRes.ok) {
@@ -576,7 +645,7 @@ function BibleReaderContent() {
     return () => {
       active = false;
     };
-  }, [selectedVerse, activeTab]);
+  }, [selectedVerse, selectedBook, selectedChapter, activeTab]);
 
   // 3. Fetch Comparison Translations
   useEffect(() => {
@@ -587,8 +656,10 @@ function BibleReaderContent() {
     async function fetchComparison() {
       setLoadingCompare(true);
       try {
+        const vBook = verse.book_name || selectedBook;
+        const vChapter = verse.chapter || selectedChapter;
         const promises = TRANSLATIONS.map(async (t) => {
-          const res = await fetch(`/api/bible/chapter?book=${encodeURIComponent(verse.book_name)}&chapter=${verse.chapter}&translation=${t.id}`);
+          const res = await fetch(`/api/bible/chapter?book=${encodeURIComponent(vBook)}&chapter=${vChapter}&translation=${t.id}`);
           if (!res.ok) return { translation: t.name, text: 'Unavailable' };
           const data = await res.json();
           const targetVerse = data.passage?.verses?.find((v: BibleVerse) => v.verse === verse.verse);
@@ -616,7 +687,7 @@ function BibleReaderContent() {
     return () => {
       active = false;
     };
-  }, [selectedVerse, activeTab]);
+  }, [selectedVerse, selectedBook, selectedChapter, activeTab]);
 
   // User authentication state
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -633,20 +704,24 @@ function BibleReaderContent() {
   const hasCloudSync = Boolean(currentUser) || process.env.NEXT_PUBLIC_SELF_HOSTED === 'true';
   const noteSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 4. Load Personal Notes (Local + Cloud Sync)
+  // 4. Load Personal Notes (Local + Cloud Sync for signed-in / self-hosted users only)
   useEffect(() => {
     if (!selectedVerse) return;
-    const key = `biblenote:${selectedVerse.book_name}:${selectedVerse.chapter}:${selectedVerse.verse}`;
+    const vBook = selectedVerse.book_name || selectedBook;
+    const vChapter = selectedVerse.chapter || selectedChapter;
+    const key = `biblenote:${vBook}:${vChapter}:${selectedVerse.verse}`;
     const savedNote = localStorage.getItem(key) || '';
     setNotes(savedNote);
 
-    const ref = `${selectedVerse.book_name} ${selectedVerse.chapter}:${selectedVerse.verse}`;
+    if (!hasCloudSync) return;
 
-    // Load from PostgreSQL database if available
+    const ref = `${vBook} ${vChapter}:${selectedVerse.verse}`;
+
+    // Load from PostgreSQL database when cloud sync is active
     fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, { headers: authHeaders() })
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data.success && Array.isArray(data.notes) && data.notes.length > 0) {
+        if (data?.success && Array.isArray(data.notes) && data.notes.length > 0) {
           const dbNote = data.notes[0].content;
           setNotes(dbNote);
           localStorage.setItem(key, dbNote);
@@ -654,14 +729,16 @@ function BibleReaderContent() {
       })
       .catch((err) => console.warn('[notes] Database load failed:', err));
 
-  }, [selectedVerse, currentUser, hasCloudSync]);
+  }, [selectedVerse, selectedBook, selectedChapter, currentUser, hasCloudSync]);
 
   // 5. Save Note Helper (Local + Debounced Database Upsert & Delete)
   const handleSaveNote = (val: string) => {
     if (!selectedVerse) return;
     setNotes(val);
-    const key = `biblenote:${selectedVerse.book_name}:${selectedVerse.chapter}:${selectedVerse.verse}`;
-    const ref = `${selectedVerse.book_name} ${selectedVerse.chapter}:${selectedVerse.verse}`;
+    const vBook = selectedVerse.book_name || selectedBook;
+    const vChapter = selectedVerse.chapter || selectedChapter;
+    const key = `biblenote:${vBook}:${vChapter}:${selectedVerse.verse}`;
+    const ref = `${vBook} ${vChapter}:${selectedVerse.verse}`;
 
     // Always update local cache immediately for instant offline responsiveness (Rule 8: Local-first)
     if (val.trim()) {
@@ -669,6 +746,8 @@ function BibleReaderContent() {
     } else {
       localStorage.removeItem(key);
     }
+
+    if (!hasCloudSync) return;
 
     if (noteSaveTimerRef.current) {
       clearTimeout(noteSaveTimerRef.current);
@@ -703,7 +782,9 @@ function BibleReaderContent() {
 
   // Copy verse helper
   const handleCopyVerse = (v: BibleVerse) => {
-    const formatted = `"${v.text.trim()}" — ${v.book_name} ${v.chapter}:${v.verse} (${selectedTranslation.toUpperCase()})`;
+    const vBook = v.book_name || selectedBook;
+    const vChapter = v.chapter || selectedChapter;
+    const formatted = `"${v.text.trim()}" — ${vBook} ${vChapter}:${v.verse} (${selectedTranslation.toUpperCase()})`;
     navigator.clipboard.writeText(formatted)
       .then(() => showToast('Verse copied to clipboard!'))
       .catch(() => showToast('Failed to copy text.', 'error'));
@@ -813,9 +894,10 @@ function BibleReaderContent() {
   };
 
   const handleNavigateFromSearch = (res: any) => {
+    const canonicalBook = normalizeCanonicalBook(String(res.book)) ?? res.book;
     setPendingVerseTarget(res.verse);
     startTransition(() => {
-      setSelectedBook(res.book);
+      setSelectedBook(canonicalBook);
       setSelectedChapter(res.chapter);
       // Auto switch to study tab when navigating to target verse
       setActiveTab('study');
@@ -827,16 +909,15 @@ function BibleReaderContent() {
     // Parse reference string like "Romans 5:8" or "1 John 3:16" or "Matthew 1:1"
     const match = refStr.match(/^((?:\d\s+)?[A-Za-z\s]+?)\s+(\d+):(\d+)/);
     if (match) {
-      const bookName = match[1].trim();
+      const canonicalBook = normalizeCanonicalBook(match[1]);
       const chapterNum = parseInt(match[2], 10);
       const verseNum = parseInt(match[3], 10);
 
       // Verify book exists
-      const bookExists = BIBLE_BOOKS.some(b => b.name.toLowerCase() === bookName.toLowerCase());
-      if (bookExists) {
+      if (canonicalBook) {
         setPendingVerseTarget(verseNum);
         startTransition(() => {
-          setSelectedBook(bookName);
+          setSelectedBook(canonicalBook);
           setSelectedChapter(chapterNum);
           setActiveTab('study');
           // Temporary listener to highlight the target verse after it loads
@@ -1018,7 +1099,7 @@ function BibleReaderContent() {
                     {exportingObsidian ? 'Exporting…' : 'Export Obsidian vault (.zip)'}
                   </button>
                   <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', padding: '4px 10px', margin: 0 }}>
-                    Knowledge graph as Obsidian-ready Markdown. Requires the graph write secret (admin setup).
+                    Knowledge graph and personal study notes exported as Obsidian-ready Markdown (.zip).
                   </p>
                 </div>
               )}
@@ -1133,9 +1214,12 @@ function BibleReaderContent() {
                         onClick={() => {
                           const parsed = parseReference(hubDaily.reference);
                           if (parsed) {
-                            setSelectedBook(parsed.book);
-                            setSelectedChapter(parsed.chapter);
-                            if (parsed.startVerse) setPendingVerseTarget(parsed.startVerse);
+                            const canonicalBook = normalizeCanonicalBook(parsed.book);
+                            if (canonicalBook) {
+                              setSelectedBook(canonicalBook);
+                              setSelectedChapter(parsed.chapter);
+                              if (parsed.startVerse) setPendingVerseTarget(parsed.startVerse);
+                            }
                           }
                         }}
                         className={styles.actionBtn}
@@ -1164,9 +1248,12 @@ function BibleReaderContent() {
                           onClick={() => {
                             const parsed = parseReference(firstPassage);
                             if (parsed) {
-                              setSelectedBook(parsed.book);
-                              setSelectedChapter(parsed.chapter);
-                              if (parsed.startVerse) setPendingVerseTarget(parsed.startVerse);
+                              const canonicalBook = normalizeCanonicalBook(parsed.book);
+                              if (canonicalBook) {
+                                setSelectedBook(canonicalBook);
+                                setSelectedChapter(parsed.chapter);
+                                if (parsed.startVerse) setPendingVerseTarget(parsed.startVerse);
+                              }
                             }
                           }}
                         >
@@ -1185,16 +1272,20 @@ function BibleReaderContent() {
                   {Object.keys(highlights).length > 0 ? (
                     <div className={styles.hubPlansList}>
                       {Object.entries(highlights).slice(0, 8).map(([key, color]) => {
-                        const parts = key.split('-');
-                        const refStr = `${parts[0]} ${parts[1]}:${parts[2]}`;
+                        const parts = key.includes(':') ? key.split(':') : key.split('-');
+                        const rawBook = (parts[0] || '').trim();
+                        const bookName = normalizeCanonicalBook(rawBook) || rawBook.replace(/^psalm$/i, 'Psalms');
+                        const chapNum = parseInt(parts[1] || '1', 10);
+                        const verseNum = parseInt(parts[2] || '1', 10);
+                        const refStr = `${bookName} ${chapNum}:${verseNum}`;
                         return (
                           <div
                             key={key}
                             className={styles.hubPlanItem}
                             onClick={() => {
-                              setSelectedBook(parts[0]);
-                              setSelectedChapter(parseInt(parts[1], 10));
-                              setPendingVerseTarget(parseInt(parts[2], 10));
+                              setSelectedBook(bookName);
+                              setSelectedChapter(chapNum);
+                              setPendingVerseTarget(verseNum);
                             }}
                           >
                             <span>{refStr}</span>
@@ -1292,8 +1383,8 @@ function BibleReaderContent() {
                     </div>
                   )}
                   {verses.map((v) => {
-                    const vKey = `${selectedBook}-${selectedChapter}-${v.verse}`;
-                    const hlColor = highlights[vKey];
+                    const vKey = `${selectedBook}:${selectedChapter}:${v.verse}`;
+                    const hlColor = highlights[vKey] || highlights[`${selectedBook}-${selectedChapter}-${v.verse}`];
                     const hlClass = hlColor === 'yellow' ? styles.highlightYellow :
                                     hlColor === 'green'  ? styles.highlightGreen :
                                     hlColor === 'blue'   ? styles.highlightBlue :
@@ -1582,14 +1673,14 @@ function BibleReaderContent() {
                   <>
                     {/* Selected Verse Info Bar */}
                     <div className={styles.verseInfoBanner}>
-                      <strong>Study Target:</strong> {selectedVerse.book_name} {selectedVerse.chapter}:{selectedVerse.verse}
+                      <strong>Study Target:</strong> {selectedVerse.book_name || selectedBook} {selectedVerse.chapter || selectedChapter}:{selectedVerse.verse}
                     </div>
 
                     {/* TAB: Research Assistant (targeted verse) */}
                     {activeTab === 'research' && (
                       <div id="research-tab" role="tabpanel" className={styles.tabPanel}>
                         <ResearchAssistant
-                          initialVerseRef={`${selectedVerse.book_name} ${selectedVerse.chapter}:${selectedVerse.verse}`}
+                          initialVerseRef={`${selectedVerse.book_name || selectedBook} ${selectedVerse.chapter || selectedChapter}:${selectedVerse.verse}`}
                           onSaveToNotes={(finding) => {
                             const newContent = notes ? `${notes}\n\n${finding.summary}` : finding.summary;
                             handleSaveNote(newContent);
@@ -1725,7 +1816,7 @@ function BibleReaderContent() {
                           id="notes-textarea"
                           value={notes}
                           onChange={(e) => handleSaveNote(e.target.value)}
-                          placeholder={`Write study notes, thoughts, or sermon outlines for ${selectedVerse.book_name} ${selectedVerse.chapter}:${selectedVerse.verse} here...`}
+                          placeholder={`Write study notes, thoughts, or sermon outlines for ${selectedVerse.book_name || selectedBook} ${selectedVerse.chapter || selectedChapter}:${selectedVerse.verse} here...`}
                           className={styles.notesTextarea}
                         />
                         <div className={styles.notesFooter}>
@@ -1925,7 +2016,7 @@ function BibleReaderContent() {
         isOpen={isQuickJumpOpen}
         onClose={() => setIsQuickJumpOpen(false)}
         onSelect={(book, chapter, verse) => {
-          setSelectedBook(book);
+          setSelectedBook(normalizeCanonicalBook(book) ?? book);
           setSelectedChapter(chapter);
           if (verse) {
             setPendingVerseTarget(verse);

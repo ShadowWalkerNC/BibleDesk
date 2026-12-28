@@ -130,8 +130,9 @@ export type TierFeature = keyof TierConfig['features'];
 
 /**
  * Resolves the active subscription tier for a user.
- * Self-hosters can set NEXT_PUBLIC_COMMUNITY_MODE='true' or NEXT_PUBLIC_SELF_HOSTED='true'
- * to grant full Pro capabilities to all local users.
+ * BibleDesk is 100% free + BYOK by default; paid tiers are returned only when
+ * explicit paid billing (STRIPE_SECRET_KEY) is configured and the profile has an
+ * active/trialing paid subscription.
  */
 export function getUserTier(profile?: {
   subscription_tier?: string | null;
@@ -139,13 +140,9 @@ export function getUserTier(profile?: {
   subscription_status?: string | null;
   subscriptionStatus?: string | null;
 } | null): SubscriptionTier {
-  // Allow self-hosters to enable Pro mode globally for their church/community
-  if (
-    typeof process !== 'undefined' &&
-    (process.env.NEXT_PUBLIC_SELF_HOSTED === 'true' || process.env.NEXT_PUBLIC_COMMUNITY_MODE === 'true')
-  ) {
-    return 'pro';
-  }
+  const paidBillingConfigured =
+    typeof process !== 'undefined' && Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  if (!paidBillingConfigured) return 'free';
 
   if (!profile) return 'free';
 
