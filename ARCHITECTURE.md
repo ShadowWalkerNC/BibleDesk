@@ -119,3 +119,7 @@ public/                  PWA manifest and static assets
 ```
 
 See [README.md](README.md) for setup and [TODO.md](TODO.md) for the current release gates.
+
+## Feedback review candidate
+
+The /feedback client page keeps its fields in React state. It prepares a fixed-recipient mailto link or a copyable draft for long text. It does not call an API, attach data or persist fields. The reader opens the page in a separate tab to preserve the current passage.

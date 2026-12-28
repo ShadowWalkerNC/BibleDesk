@@ -129,3 +129,18 @@ export function parseReference(reference: string): {
     endVerse,
   };
 }
+
+export function normalizeBookAlias(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^psalm$/i.test(trimmed)) return 'Psalms';
+  return trimmed;
+}
+
+export function normalizeSearchQuery(raw: string): string {
+  const unwrapped = raw
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return unwrapped.replace(/^psalm(\s+\d)/i, 'Psalms$1');
+}

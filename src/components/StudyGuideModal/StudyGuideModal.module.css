@@ -264,7 +264,7 @@
 
 /* ── Print Stylesheet ── */
 @media print {
-  body * {
+  :global(body):has(.overlay) :global(*) {
     visibility: hidden;
   }
 

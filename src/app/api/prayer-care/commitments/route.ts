@@ -14,7 +14,7 @@ import { and, eq } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
 
-export function toCommitmentJson(
+function toCommitmentJson(
   commitment: PrayerCommitment,
   contact: Pick<PrayerContact, 'id' | 'displayName' | 'email' | 'category' | 'isSensitive'>
 ) {

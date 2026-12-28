@@ -1,0 +1,47 @@
+.page {
+  box-sizing: border-box;
+  width: min(100%, 44rem);
+  margin: 1rem auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: #172f48;
+  background: #faf7ee;
+  border-radius: 12px;
+  font: 1rem/1.55 system-ui, sans-serif;
+  color-scheme: light;
+  overflow-wrap: anywhere;
+}
+.page h1, .page h2 { font-family: Georgia, serif; margin: 1rem 0 .5rem; }
+.page a { color: #204d71; text-decoration: underline; }
+.page p { margin: .5rem 0; }
+.page fieldset { border: 0; padding: 0; margin: 1rem 0; min-width: 0; }
+.page fieldset label { display: inline-flex; gap: .35rem; align-items: center; min-height: 44px; margin-right: 1rem; cursor: pointer; }
+.page textarea, .page pre {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: .75rem;
+  margin: .25rem 0 1rem;
+  background: white;
+  border: 1px solid #71808f;
+  border-radius: 6px;
+}
+.page textarea { resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.actions a, .actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border-radius: 6px;
+  border: 1px solid #193856;
+  background: white;
+  color: #193856;
+  cursor: pointer;
+  font: inherit;
+}
+.actions a { color: white; background: #193856; text-decoration: none; }
+.page :focus-visible { outline: 3px solid #a35015; outline-offset: 3px; }

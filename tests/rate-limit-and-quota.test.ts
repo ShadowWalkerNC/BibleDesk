@@ -15,7 +15,7 @@ import {
 } from '../src/lib/gemini';
 import { checkRateLimit, hashBucket } from '../src/lib/rate-limit';
 import { getDb } from '../src/db';
-import { normalizeSearchQuery } from '../src/app/api/search/route';
+import { normalizeSearchQuery } from '../src/lib/books';
 import { POST as commentaryPost } from '../src/app/api/commentary/route';
 import { POST as askPost } from '../src/app/api/ask/route';
 import { POST as validatePost } from '../src/app/api/byok/validate/route';

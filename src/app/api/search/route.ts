@@ -4,6 +4,7 @@ import { and, eq, ilike, or } from 'drizzle-orm';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { isPublicTranslation } from '@/types';
 import { getLocalPassage, parseReference, searchLocalBible } from '@/lib/bible-local';
+import { normalizeSearchQuery } from '@/lib/books';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,16 +19,6 @@ function isCloudProductionGuest(hasAuthUser: boolean): boolean {
     process.env.NEXT_PUBLIC_SELF_HOSTED !== 'true' &&
     process.env.NEXT_PUBLIC_COMMUNITY_MODE !== 'true'
   );
-}
-
-/** Strips wrapping single/double quotation marks and normalizes common aliases like "Psalm" -> "Psalms". */
-export function normalizeSearchQuery(raw: string): string {
-  const unwrapped = raw
-    .trim()
-    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return unwrapped.replace(/^psalm(\s+\d)/i, 'Psalms$1');
 }
 
 export async function GET(req: NextRequest) {

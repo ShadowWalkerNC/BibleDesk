@@ -49,7 +49,7 @@ export default function DownloadPage() {
                 Windows Desktop Beta (v1.0.0-beta.26 · x64)
               </h2>
               <span className={styles.sectionTag}>
-                Supported: Windows 10 / 11 (64-bit) · Offline-First · 82.9 MB ZIP
+                Supported: Windows 10 / 11 (64-bit) · Offline-First · 82.9 MiB ZIP
               </span>
             </div>
           </div>
@@ -58,8 +58,7 @@ export default function DownloadPage() {
             and <strong>WEB</strong>) plus STEP TAHOT/TAGNT source rows, STEP
             brief lexicon, OpenBible cross-references, STEP TIPNR People &amp;
             Places, and Easton&rsquo;s 1897 Dictionary. Extract the ZIP and run{' '}
-            <code>SETUP-BIBLEDESK.cmd</code> (pure native Windows CMD, zero
-            PowerShell ExecutionPolicy Bypass) to verify checksums, choose or
+            <code>SETUP-BIBLEDESK.cmd</code> to verify checksums, choose or
             create your Library folder, copy all third-party/license notices,
             and launch offline guest reading.
           </p>
@@ -136,6 +135,11 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
             speech synthesis when supported (separate from the desktop
             app&rsquo;s local Kokoro ONNX engine).
           </p>
+          <p className={styles.sectionDesc}>
+            You can read as a guest. The Windows installer and optional desktop sign-in
+            are still in review. The public v26 ZIP does not sync with your web account.
+          </p>
+          <Link href="/feedback" className={styles.outlineLink}>Help / Feedback</Link>
           <Link href="/bible" className={styles.outlineLink}>
             <span>Open the web reader</span>
             <BookOpen size={13} />

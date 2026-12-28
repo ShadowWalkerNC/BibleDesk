@@ -12,7 +12,6 @@ import {
   CheckCircle2,
   Clock,
   MessageSquare,
-  ExternalLink,
 } from 'lucide-react';
 import styles from './MarketingShowcase.module.css';
 
@@ -75,20 +74,18 @@ export default function MarketingShowcase() {
       {/* Hero */}
       <section className={styles.hero}>
         <div className={styles.heroInner}>
-          <p className={styles.kicker}>Offline-First · Source-Only Scripture Study</p>
+          <p className={styles.kicker}>Bible study on the web and Windows</p>
           <h1 className={styles.heroTitle}>
             Calm Scripture reading, <em>without the clutter.</em>
           </h1>
           <p className={styles.heroSubtitle}>
-            BibleDesk pairs a fast, offline-first Windows desktop reader (ASV &amp; WEB bundled with
-            STEP lexicons, OpenBible cross-references, TIPNR People &amp; Places, and Easton&rsquo;s
-            1897 Dictionary) with a clean responsive web reader. No required account, no ads, and
-            no invented AI theological claims.
+            Open a passage in your browser without an account. On Windows, read ASV and WEB offline
+            and explore word studies, cross-references and places alongside the text.
           </p>
           <div className={styles.heroActions}>
             <a href={V26_RELEASE_URL} className={styles.primaryBtn}>
               <Download size={17} />
-              <span>Download Windows Beta (v26)</span>
+              <span>Download Windows ZIP (v26)</span>
             </a>
             <Link href="/bible" className={styles.secondaryBtn}>
               <BookOpen size={17} />
@@ -99,7 +96,7 @@ export default function MarketingShowcase() {
             </Link>
           </div>
           <p className={styles.hashLine}>
-            Windows 10/11 (x64) · Portable ZIP (82.9 MB) · SHA-256:{' '}
+            Windows 10/11 (x64) · Portable ZIP (82.9 MiB) · SHA-256:{' '}
             <code>{V26_ZIP_SHA256.slice(0, 16)}…{V26_ZIP_SHA256.slice(-8)}</code>
           </p>
         </div>
@@ -244,19 +241,11 @@ SERVER: ${V26_SERVER_SHA256}`}
             <div className={styles.infoCard}>
               <h3><MessageSquare size={18} /> Privacy &amp; Feedback</h3>
               <p>
-                BibleDesk never auto-posts your notes, reading history, or private church records.
-                Local Windows study stays on your chosen Library folder. Report bugs or suggestions
-                manually on GitHub — review what you share before submitting.
+                Prepare an email with a short description and optional steps. Review it before sending
+                from your email app. BibleDesk attaches no notes, reading history or account details.
               </p>
               <div className={styles.inlineLinks}>
-                <a
-                  href="https://github.com/ShadowWalkerNC/BibleDesk/issues/new"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.inlineLink}
-                >
-                  Open manual GitHub Issue <ExternalLink size={13} />
-                </a>
+                <Link href="/feedback" className={styles.inlineLink}>Help / Feedback</Link>
                 <Link href="/login" className={styles.inlineLink}>
                   Optional web sign-in / signup →
                 </Link>
@@ -275,6 +264,7 @@ SERVER: ${V26_SERVER_SHA256}`}
           <div className={styles.footerLinks}>
             <Link href="/bible">Open Web App</Link>
             <Link href="/download">Downloads</Link>
+            <Link href="/feedback">Feedback</Link>
             <Link href="/developers">Developers</Link>
             <a href="https://github.com/ShadowWalkerNC/BibleDesk" target="_blank" rel="noopener noreferrer">
               GitHub

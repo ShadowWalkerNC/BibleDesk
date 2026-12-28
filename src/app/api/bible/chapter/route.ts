@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getLocalChapter } from '@/lib/bible-local';
 import { fetchPassage } from '@/lib/bible';
-import { getBookChapters } from '@/lib/books';
+import { getBookChapters, normalizeBookAlias } from '@/lib/books';
 import { TRANSLATIONS, type TranslationId } from '@/types';
 import { defineRoute, routeError, type RouteSchema } from '@/lib/platform';
 
@@ -12,12 +12,6 @@ interface ChapterInput {
   book: string;
   chapterStr: string;
   translation: string;
-}
-
-export function normalizeBookAlias(raw: string): string {
-  const trimmed = raw.trim();
-  if (/^psalm$/i.test(trimmed)) return 'Psalms';
-  return trimmed;
 }
 
 const chapterSchema: RouteSchema<ChapterInput> = {

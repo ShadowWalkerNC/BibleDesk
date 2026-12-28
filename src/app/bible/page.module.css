@@ -1490,19 +1490,27 @@
   .panelControlGroup {
     order: -1;
     width: 100%;
-    display: flex;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 3px;
-    justify-content: space-between;
     padding: 3px;
     box-sizing: border-box;
   }
 
   .panelToggleBtn {
-    flex: 1 1 0;
     min-width: 0;
-    min-height: 38px;
+    min-height: 44px;
     padding: 0.25rem 0.35rem;
     font-size: 0.74rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 480px) {
+    .panelControlGroup {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
 
   .deskGrid,

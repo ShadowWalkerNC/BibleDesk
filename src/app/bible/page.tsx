@@ -1260,6 +1260,11 @@ function BibleReaderContent() {
                 {showRightStudy ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
                 <span style={{ fontSize: '0.75rem' }}>Study</span>
               </button>
+              <a href="/feedback" target="_blank" rel="noopener noreferrer"
+                className={styles.panelToggleBtn} style={{ fontSize: '0.75rem', textDecoration: 'none' }}
+                aria-label="Help: Feedback (opens in a new tab)" title="Help: Feedback (opens in a new tab)">
+                Feedback
+              </a>
             </div>
 
             <button

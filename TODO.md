@@ -76,3 +76,7 @@
 Sermons, church and creator suites; the graph explorer UI; worship radio; Discord and WhatsApp bots; and Android, Electron and Chrome extension packaging are preserved under `archive/`. They are not part of the current public web release. Reintroduce each only with its own security, UX and deployment review.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries and [README.md](README.md) for setup.
+
+## Feedback review candidate
+
+Before publication, check the Feedback links in a full Next preview and the external mail handler with a disposable profile. Keep the Windows v26 ZIP listed until the installer passes upgrade, library and uninstall checks and receives release approval.

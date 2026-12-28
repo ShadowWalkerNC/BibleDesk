@@ -174,3 +174,7 @@ BibleDesk is free and open-source software licensed under the **MIT License**. S
 The Windows reader bundles ASV and WEB. The hosted reader also offers Darby, BBE and YLT. The [ASV](https://ebible.org/eng-asv/copyright.htm), [WEB](https://ebible.org/eng-web/copyright.htm), [Darby](https://ebible.org/engDBY/copyright.htm), [BBE](https://ebible.org/engBBE/copyright.htm) and [YLT](https://ebible.org/engylt/copyright.htm) notices describe the translations. BBE’s notice addresses the United States. eBible.org reserves the World English Bible name for unchanged text. Exact publisher-edition matching of the converted files remains open.
 
 KJV stays out of the public reader pending review of the digital source and [UK rights](https://assets.cambridge.org/97805211/63347/copyright/9780521163347_copyright_info.pdf). A saved KJV position opens at the same reference in ASV on the desk or WEB on TV. Opening the desk alone leaves the original position intact.
+
+## Feedback review candidate
+
+Use Feedback in the reader to review a draft before opening your email app. No account is needed. The public Windows download remains the v26 portable ZIP.
