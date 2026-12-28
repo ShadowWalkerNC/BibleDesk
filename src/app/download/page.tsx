@@ -30,13 +30,12 @@ export default function DownloadPage() {
         <PageHeader
           icon={BookOpen}
           title="Download & Install BibleDesk"
-          subtitle="Verified Windows x64 Portable Beta (v26) with safe first-run setup, plus responsive web reader."
+          subtitle="Current public Windows x64 portable beta (v26). Stable V1 is not yet released."
         />
 
         <p className={styles.disclaimer}>
           BibleDesk is source-only reference and education — no account is
-          required for reading or personal notes, no AI theological
-          interpretation is claimed, and unverified texts remain excluded until
+          required for reading or personal notes, study tools retrieve source material rather than interpret Scripture, and unverified texts remain excluded until
           rights are validated.
         </p>
 
@@ -136,8 +135,7 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
             app&rsquo;s local Kokoro ONNX engine).
           </p>
           <p className={styles.sectionDesc}>
-            You can read as a guest. The Windows installer and optional desktop sign-in
-            are still in review. The public v26 ZIP does not sync with your web account.
+            You can read as a guest. The beta.27 Windows installer and optional desktop account connection are still in review; the installer is not available here. The public v26 ZIP does not sync with your web account.
           </p>
           <Link href="/feedback" className={styles.outlineLink}>Help / Feedback</Link>
           <Link href="/bible" className={styles.outlineLink}>
@@ -148,14 +146,15 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
 
         {/* 3. Honestly Unreleased Platforms */}
         <section className={`${styles.card} glass-card`}>
-          <h2 className={styles.sectionTitle}>Not Yet Released (V2+)</h2>
+          <h2 className={styles.sectionTitle}>Planned platforms and updates</h2>
           <p className={styles.sectionDesc}>
             macOS and Linux native installers, signed Android/iOS app-store
             builds, physical TV hardware builds, and public/LAN multi-site
-            church hosting are not shipped in V1 beta.
+            church hosting are not shipped in V1 beta. Linux and macOS are planned in V1.3; Church service expansion in V2; mobile and TV in V3. Check for Updates and stable/beta channels are planned, not yet released.
           </p>
         </section>
 
+        <Link href="/#roadmap" className={styles.outlineLink}>View the V1–V5 roadmap</Link>
         <Link
           href="https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26"
           className={styles.outlineLink}

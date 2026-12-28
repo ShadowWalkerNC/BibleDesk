@@ -62,6 +62,7 @@ export default function MarketingShowcase() {
             <a href="#readers" className={styles.topLink}>Readers</a>
             <a href="#churches" className={styles.topLink}>Churches</a>
             <a href="#developers" className={styles.topLink}>Developers</a>
+            <a href="#roadmap" className={styles.topLink}>Roadmap</a>
             <Link href="/download" className={styles.topLink}>Download</Link>
             <Link href="/bible" className={styles.topCta}>
               <BookOpen size={15} />
@@ -138,7 +139,7 @@ export default function MarketingShowcase() {
               <p>
                 Warm cream paper, quiet serif typography, default slim collapsible navy rail, and
                 an on-demand right-hand Study Guide drawer. Personal notes, highlights, and
-                bookmarks stay strictly on your device unless you choose to sign in on the web.
+                bookmarks in the Windows ZIP stay on your device. Web account connection and sync are still under review.
               </p>
               <ul className={styles.bulletList}>
                 <li>ASV &amp; WEB public-domain texts bundled 100% offline</li>
@@ -171,8 +172,8 @@ export default function MarketingShowcase() {
               </p>
               <ul className={styles.bulletList}>
                 <li>Rust native desktop (<code>eframe</code>/<code>egui</code>) + optional SQLite server</li>
-                <li>Next.js 16 responsive web reader &amp; PostgreSQL API</li>
-                <li>Native Windows CMD installer (no PowerShell bypass flags)</li>
+                <li>Responsive web reader today; one shared Rust core and server planned</li>
+                <li>Verified portable ZIP with CMD setup; installer wizard in testing</li>
               </ul>
             </article>
           </div>
@@ -209,9 +210,77 @@ export default function MarketingShowcase() {
                 <li>Signed Android/iOS app-store releases &amp; TV hardware builds</li>
                 <li>Public/LAN church hosting, casting, &amp; deeper sermon/prayer expansion</li>
                 <li>Unverified KJV or held commentary locator packs (excluded until rights review)</li>
-                <li>No automatic AI theological interpretation claimed in the native reader</li>
+                <li>Study tools retrieve and cite source material rather than interpret Scripture</li>
               </ul>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Public release roadmap: milestones, not promised release dates. */}
+      <section className={styles.sectionAlt} id="roadmap" aria-labelledby="roadmap-heading">
+        <div className={styles.sectionInner}>
+          <h2 id="roadmap-heading" className={styles.sectionTitle}>Version roadmap: V1 to V5</h2>
+          <p className={styles.sectionLead}>
+            BibleDesk is a local-first Scripture study project. The current public Windows download is
+            v1.0.0-beta.26; the responsive web reader is available now. A stable V1 release has not
+            shipped. The beta.27 Windows installer is being tested, not offered as a public download.
+            Future milestones are plans, not release dates or guarantees.
+          </p>
+          <div className={styles.audienceGrid}>
+            <article className={styles.audienceCard}>
+              <h3>V1 · Reader foundation</h3>
+              <p><strong>Public beta available; stable release in progress.</strong></p>
+              <ul className={styles.bulletList}>
+                <li>Windows x64 and browser reading, search, notes and source-backed study.</li>
+                <li>V1 installer: verified clean install, upgrade and uninstall while preserving your library.</li>
+                <li>V1.1: shared study experience, editions and accessibility; V1.2: canonical Rust server and explicit opt-in sync.</li>
+                <li>V1.3: Linux and macOS packages only after real device tests.</li>
+                <li>Planned check for updates with stable/beta channels, verified downloads and deferral; no forced updates.</li>
+              </ul>
+            </article>
+            <article className={styles.audienceCard}>
+              <h3>V2 · Churches and libraries</h3>
+              <p><strong>Planned.</strong> Local or hosted church service with separate data, invitations and roles.</p>
+              <ul className={styles.bulletList}>
+                <li>Groups, pastor-published resources, sermon scheduling, consent-based prayer and approved casting.</li>
+                <li>V2.1: additional Bible editions only when exact source and permissions are confirmed.</li>
+                <li>Secure backup and restore, privacy and measured pilot acceptance before broader availability.</li>
+              </ul>
+            </article>
+            <article className={styles.audienceCard}>
+              <h3>V3 · Mobile and displays</h3>
+              <p><strong>Planned.</strong> Installable offline-capable web app, Android and later iOS and TV.</p>
+              <ul className={styles.bulletList}>
+                <li>Use the shared Rust core and versioned server contract, with offline personal study.</li>
+                <li>Signed platform builds, accessible touch and display controls, real-device update tests.</li>
+              </ul>
+            </article>
+            <article className={styles.audienceCard}>
+              <h3>V4 · Deeper learning</h3>
+              <p><strong>Planned.</strong> Guided study, devotionals, pronunciation, original-language resources, maps, history and study worksheets.</p>
+              <ul className={styles.bulletList}>
+                <li>Evidence-linked knowledge and concordance tools with clear source attribution and uncertainty.</li>
+                <li>Learning modes that keep Scripture central and do not invent interpretations.</li>
+              </ul>
+            </article>
+            <article className={styles.audienceCard}>
+              <h3>V5 · Reliable operations and community</h3>
+              <p><strong>Planned.</strong> Reproducible builds, signed updates, reliable recovery, monitored deployments and approved community integrations.</p>
+              <ul className={styles.bulletList}>
+                <li>Privacy-preserving feedback, contributor support and release notes tied to verified artifacts.</li>
+                <li>Discord and other project channels only after secure integration and approval.</li>
+              </ul>
+            </article>
+          </div>
+          <p className={styles.sectionLead} style={{ marginTop: '1.25rem' }}>
+            The hosted reader currently uses a transitional web backend. The production Rust server and
+            cross-device sync are not released. Guest Scripture study does not need an account.
+            The optional local Church service is a loopback beta, not public church hosting.
+          </p>
+          <div className={styles.inlineLinks}>
+            <Link href="/download" className={styles.inlineBtn}>Current download and setup</Link>
+            <a href="https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26" className={styles.inlineLink}>Current beta release notes</a>
           </div>
         </div>
       </section>
@@ -247,7 +316,7 @@ SERVER: ${V26_SERVER_SHA256}`}
               <div className={styles.inlineLinks}>
                 <Link href="/feedback" className={styles.inlineLink}>Help / Feedback</Link>
                 <Link href="/login" className={styles.inlineLink}>
-                  Optional web sign-in / signup →
+                  Web sign-in (legacy preview) →
                 </Link>
               </div>
               <p className={styles.noteLine}>
@@ -265,6 +334,7 @@ SERVER: ${V26_SERVER_SHA256}`}
             <Link href="/bible">Open Web App</Link>
             <Link href="/download">Downloads</Link>
             <Link href="/feedback">Feedback</Link>
+            <a href="#roadmap">Roadmap</a>
             <Link href="/developers">Developers</Link>
             <a href="https://github.com/ShadowWalkerNC/BibleDesk" target="_blank" rel="noopener noreferrer">
               GitHub
