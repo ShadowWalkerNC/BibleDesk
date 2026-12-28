@@ -35,7 +35,7 @@ test('BibleDesk mobile and phone-landscape CSS keeps header compact, sheet fixed
   assert.match(bibleCss, /\.tabsHeader\s*\{[\s\S]*?overflow-x:\s*auto;/);
 
   const sidebarCss = read('src/components/Sidebar/Sidebar.module.css');
-  assert.match(sidebarCss, /\.mobileNavItem\s*\{[\s\S]*?flex:\s*1 1 0;[\s\S]*?min-width:\s*0;/);
+  assert.match(sidebarCss, /\.mobileNavItem\s*\{[\s\S]*?flex:\s*1 1 0;[\s\S]*?background:\s*transparent;[\s\S]*?border:\s*none;[\s\S]*?min-width:\s*0;/);
   assert.match(sidebarCss, /\.mobileMoreBtn\s*\{[\s\S]*?flex:\s*1 1 0;[\s\S]*?min-width:\s*0;/);
   assert.match(sidebarCss, /@media \(max-width: 768px\), \(max-height: 520px\) and \(max-width: 932px\)/);
 
