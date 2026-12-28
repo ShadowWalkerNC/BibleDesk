@@ -44,3 +44,25 @@ test('resolveDbSslConfig loads CA from DB_SSL_CA_PEM and DB_SSL_CA_FILE', () => 
 test('resolveDbSslConfig rejects invalid URLs', () => {
   assert.throws(() => resolveDbSslConfig('not a url', {}), /Invalid DATABASE_URL/);
 });
+
+test('resolveDbSslConfig allows Railway managed Postgres self-signed TLS only inside Railway runtime', () => {
+  assert.deepEqual(
+    resolveDbSslConfig('postgres://u:p@postgres.railway.internal:5432/railway', {
+      RAILWAY_ENVIRONMENT: 'production',
+    }),
+    { rejectUnauthorized: false }
+  );
+  assert.deepEqual(
+    resolveDbSslConfig('postgres://u:p@roundhouse.proxy.rlwy.net:12345/railway', {
+      RAILWAY_PROJECT_ID: 'proj-123',
+    }),
+    { rejectUnauthorized: false }
+  );
+  // Non-Railway remote hosts MUST still enforce strict TLS even inside Railway
+  assert.deepEqual(
+    resolveDbSslConfig('postgres://u:p@localhost.evil.example:5432/db', {
+      RAILWAY_ENVIRONMENT: 'production',
+    }),
+    { rejectUnauthorized: true }
+  );
+});

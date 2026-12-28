@@ -19,6 +19,12 @@ function resolveSsl(databaseUrl) {
   const caFile = process.env.DB_SSL_CA_FILE?.trim();
   if (caPem) return { rejectUnauthorized: true, ca: caPem.replace(/\\n/g, '\n') };
   if (caFile) return { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+  const inRailway = Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID);
+  const isRailwayManagedHost =
+    host.endsWith('.railway.internal') || host.endsWith('.rlwy.net');
+  if (inRailway && isRailwayManagedHost) {
+    return { rejectUnauthorized: false };
+  }
   return { rejectUnauthorized: true };
 }
 

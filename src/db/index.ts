@@ -9,7 +9,7 @@ export type BibleDeskDb = NodePgDatabase<typeof schema> | PgliteDatabase<typeof 
 
 let dbInstance: BibleDeskDb | null = null;
 
-export type DbSslConfig = false | { rejectUnauthorized: true; ca?: string };
+export type DbSslConfig = false | { rejectUnauthorized: boolean; ca?: string };
 
 const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
@@ -45,6 +45,13 @@ export function resolveDbSslConfig(
   }
   if (caFile) {
     return { rejectUnauthorized: true, ca: fs.readFileSync(caFile, 'utf8') };
+  }
+
+  const inRailway = Boolean(env.RAILWAY_ENVIRONMENT || env.RAILWAY_PROJECT_ID);
+  const isRailwayManagedHost =
+    hostname.endsWith('.railway.internal') || hostname.endsWith('.rlwy.net');
+  if (inRailway && isRailwayManagedHost) {
+    return { rejectUnauthorized: false };
   }
 
   return { rejectUnauthorized: true };
