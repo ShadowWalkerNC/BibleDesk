@@ -1,7 +1,8 @@
-// Published Windows portable release only. This is independent of the web build.
-export const WINDOWS_VERSION = 'v1.0.0-beta.26';
-export const WINDOWS_NOTES = 'https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/' + WINDOWS_VERSION;
-export const INSTALLER_STATUS = 'A newer Windows installer is in private validation and is unavailable for public download.';
+// Public product label and immutable legacy package identity are separate.
+export const WINDOWS_VERSION = 'Version 1';
+export const WINDOWS_ARTIFACT_TAG = 'v1.0.0-beta.26';
+export const WINDOWS_NOTES = 'https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/' + WINDOWS_ARTIFACT_TAG;
+export const INSTALLER_STATUS = 'The one-click Windows installer is in final private validation and is not yet available for public download.';
 export const V26_RELEASE_URL =
   'https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.0-beta.26/BibleDesk-v26-Windows-x64-Portable.zip';
 export const V26_ZIP_SHA256 =

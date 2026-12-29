@@ -4,26 +4,26 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 **[Official website](https://bibledesk.up.railway.app/) · [Download for Windows](https://bibledesk.up.railway.app/download) · [Version roadmap](https://bibledesk.up.railway.app/#roadmap) · [Feedback](https://bibledesk.up.railway.app/feedback)**
 
-## Current Windows release
+## Version 1 — Windows baseline
 
-**v1.0.0-beta.26** is the current public Windows 10/11 x64 portable beta. [Release notes](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26).
+**Version 1** is available now for Windows 10/11 x64 as a portable ZIP with its setup helper.
 
-1. Download `BibleDesk-v26-Windows-x64-Portable.zip` from the official download page. Verify its SHA-256 against that page:
+1. Download Version 1 from the official download page. For compatibility the existing technical package is `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Verify its unchanged SHA-256 against that page:
    `166C13B0A55B99337EA1970E8312828E819572C58E3DE6344E504664D5ACAD27`.
 2. Extract the ZIP and run `SETUP-BIBLEDESK.cmd`. Choose a library folder for your reading position, notes and bookmarks.
 3. Read the bundled American Standard Version (ASV) and World English Bible (WEB) offline. Explore word-study source rows, cross-references, people and places, and reference resources. A contextual word-study match is not proof of exact translation alignment.
 
 Keep a separate backup of your library before changing or upgrading software. Local data is accessible to people with access to your device or its backups.
 
-A newer Windows installer is undergoing private validation. It is not publicly available. Stable V1 has no announced release date.
+The one-click Windows installer is in final private validation and is not yet available for public download. It will become the primary download after physical acceptance and release approval; the portable ZIP remains the available fallback.
 
 ## One product, one roadmap
 
-The native Rust desktop reader is the foundation. The public website is the download, roadmap and community resource hub. A new Rust-backed online reader and optional connected services are in private development; the existing Next.js reader and backend are transitional. They are not the new Rust service. The current Windows download does not sync libraries with a web account. Retired assistant and legacy integration routes are not supported product features.
+The native Rust desktop reader is the foundation. The public website is the download, roadmap and community resource hub. A new Rust-backed online reader and optional connected services are in private development, planned behind the same public website domain with guest reading and optional sign-in; the existing Next.js reader and backend are transitional. They are not the new Rust service. The current Windows download does not sync libraries with a web account. Retired assistant and legacy integration routes are not supported product features.
 
 | Milestone | Status and direction |
 | --- | --- |
-| V1 – Scripture study foundation | Windows portable beta available. New installer, accessibility, study improvements, signed updates and other native platforms remain subject to validation. |
+| V1 – Scripture study foundation | Version 1 Windows baseline available. New installer, accessibility, study improvements, signed updates and other native platforms remain subject to validation. |
 | V2 – Churches and libraries | Private loopback and fictional church prototype testing. Optional sync, church-owned or hosted services, tenant privacy, invitations, roles and shared resources are not released. |
 | V3 – Mobile and displays | Private responsive Rust-backed browser prototype. Android, iOS and TV releases remain future work. |
 | V4 – Deeper learning | Private source-backed study and reference prototype. Study guides, worksheets, devotional resources and print acceptance remain in validation. |
