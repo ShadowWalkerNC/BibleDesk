@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import PublicShell from '@/components/MarketingShowcase/PublicShell';
 import Sidebar from '@/components/Sidebar/Sidebar';
 import SlashCommandPalette from '@/components/SlashCommandPalette/SlashCommandPalette';
 import styles from './AppShell.module.css';
@@ -11,10 +12,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(true);
   const pathname = usePathname();
   const isTv = pathname?.startsWith('/tv') ?? false;
-  const isPublicRoot = pathname === '/';
+  const isPublicPage = ['/', '/download', '/developers', '/feedback'].includes(pathname);
 
   useEffect(() => {
-    if (isTv || isPublicRoot) return;
+    if (isTv || isPublicPage) return;
     try {
       const saved = window.localStorage.getItem('bibledesk_nav_expanded');
       if (saved === 'true' && window.innerWidth >= 1024) {
@@ -25,7 +26,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     } catch {
       setCollapsed(true);
     }
-  }, [isTv, isPublicRoot]);
+  }, [isTv, isPublicPage]);
 
   function handleToggle() {
     setCollapsed((prev) => {
@@ -39,7 +40,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     });
   }
 
-  if (isTv || isPublicRoot) {
+  if (isPublicPage) return <PublicShell>{children}</PublicShell>;
+
+  if (isTv) {
     return (
       <main id="main-content" className={styles.fullBleed}>
         {children}

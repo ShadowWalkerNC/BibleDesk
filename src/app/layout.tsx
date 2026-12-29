@@ -11,9 +11,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://bibledesk.up.railway.app'),
   title:       'BibleDesk — Calm, Offline-First Scripture Study',
-  description: 'Calm single-pane Scripture reading and source-backed study. Windows x64 portable beta with ASV & WEB bundled offline, plus responsive web reader.',
+  description: 'Read ASV and WEB offline, explore cross-references and keep local notes. Free Windows x64 portable beta.',
   keywords:    ['Bible study', 'Bible reader', 'offline Bible', 'ASV', 'WEB', 'scripture', 'reading plans'],
   authors:     [{ name: 'BibleDesk' }],
   manifest:    '/manifest.json',
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title:       'BibleDesk — Calm, Offline-First Scripture Study',
-    description: 'Read and study public-domain Scripture calmly offline on Windows or in the browser. Zero required accounts, zero ads.',
+    description: 'Read and study ASV and WEB offline on Windows. No account required.',
     type:        'website',
   },
 };
