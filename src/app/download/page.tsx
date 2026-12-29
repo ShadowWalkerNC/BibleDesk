@@ -13,7 +13,7 @@ import PageHeader from '@/components/PageHeader/PageHeader';
 import styles from './page.module.css';
 
 import {
-  WINDOWS_VERSION, WINDOWS_NOTES, INSTALLER_STATUS,
+  WINDOWS_VERSION, WINDOWS_ARTIFACT_TAG, WINDOWS_NOTES, INSTALLER_STATUS,
   V26_RELEASE_URL, V26_ZIP_SHA256, V26_EXE_SHA256, V26_SERVER_SHA256,
   V26_LAUNCHER_SHA256,
 } from '@/lib/windows-release';
@@ -25,12 +25,12 @@ export default function DownloadPage() {
         <PageHeader
           icon={BookOpen}
           title="Download BibleDesk for Windows"
-          subtitle="Free portable beta for Windows 10 and 11 (64-bit)."
+          subtitle="Version 1 baseline available for Windows 10 and 11 (64-bit)."
         />
 
         <p className={styles.disclaimer}>
-          {INSTALLER_STATUS} The current ZIP includes a setup script. You can read and take notes offline
-          without an account. The Windows beta does not sync your library with the web.
+          {INSTALLER_STATUS} Until the installer passes final acceptance, use the available Version 1 portable ZIP with its setup helper. You can read and take notes offline
+          without an account. The Version 1 Windows baseline does not sync your library with the web.
         </p>
 
         {/* 1. Windows Beta Portable & Safe CMD Setup */}
@@ -39,7 +39,7 @@ export default function DownloadPage() {
             <Monitor size={22} className={styles.sectionIcon} />
             <div>
               <h2 className={styles.sectionTitle}>
-                Windows Desktop Beta ({WINDOWS_VERSION} · x64)
+                {WINDOWS_VERSION} — Windows desktop
               </h2>
               <span className={styles.sectionTag}>
                 Windows 10 / 11 (64-bit) · 82.9 MiB portable ZIP
@@ -56,7 +56,7 @@ export default function DownloadPage() {
           <p>
             <a href={V26_RELEASE_URL} className={styles.outlineLink}>
               <Download size={14} />
-              <span>Download BibleDesk-v26-Windows-x64-Portable.zip</span>
+              <span>Download Version 1 portable ZIP</span>
             </a>
           </p>
 
@@ -79,7 +79,8 @@ export default function DownloadPage() {
             </li>
           </ol>
 
-          <h3 className={styles.sectionTitle}>SHA-256 checksums</h3>
+          <h3 className={styles.sectionTitle}>Technical package details and SHA-256 checksums</h3>
+          <p className={styles.hint}>The current Version 1 baseline uses the existing package and release tag <code>{WINDOWS_ARTIFACT_TAG}</code> for backward compatibility. The file and checksums have not changed.</p>
           <pre className={styles.codeBlock}>
             <code>{`BibleDesk-v26-Windows-x64-Portable.zip (86,894,038 bytes)
 SHA-256: ${V26_ZIP_SHA256}
@@ -107,7 +108,7 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
             <h2 className={styles.sectionTitle}>Online reading and sync</h2>
           </div>
           <p className={styles.sectionDesc}>
-            A new Rust-backed browser reader is in private testing. Optional sync and the new online experience are not part of the current Windows download.
+            A new Rust-backed browser reader is in private testing and is planned behind this same website domain. Guest reading and optional sign-in are planned; the existing Next.js reader is transitional. Optional sync and the new online experience are not part of the current Windows download.
             Your Windows notes stay on your device. Keep a private backup before moving to another computer.
           </p>
           <Link href="/feedback" className={styles.outlineLink}>Help / Feedback</Link>
@@ -127,7 +128,7 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
           href={WINDOWS_NOTES}
           className={styles.outlineLink}
         >
-          <span>View {WINDOWS_VERSION} release notes on GitHub</span>
+          <span>Technical release notes ({WINDOWS_ARTIFACT_TAG})</span>
           <ExternalLink size={12} />
         </Link>
       </div>
