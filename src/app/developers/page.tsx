@@ -16,7 +16,7 @@ export default function DevelopersPage() {
         <p>Review the existing source, edition provenance and release notes. Help verify accessibility, offline reading, data rights and rebuildable packages. Do not add unlicensed Scripture or share private study data.</p>
         <div className={styles.cardGrid}>
           <div className={styles.guideCard}><div><h3 className={styles.guideTitle}>Source and release notes</h3><p className={styles.guideText}>Inspect current source and verified artifacts before testing.</p></div><a href="https://github.com/ShadowWalkerNC/BibleDesk" className={styles.linkBtn}>GitHub repository</a></div>
-          <div className={styles.guideCard}><div><h3 className={styles.guideTitle}>Current reader</h3><p className={styles.guideText}>Guest reading is available. Native and web study parity and the canonical API are planned milestones.</p></div><Link href="/bible" className={styles.linkBtn}>Open reader</Link></div>
+          <div className={styles.guideCard}><div><h3 className={styles.guideTitle}>Windows beta</h3><p className={styles.guideText}>Test offline guest reading on Windows. Use a disposable library and fictional examples in reports.</p></div><Link href="/download" className={styles.linkBtn}>Download and verify</Link></div>
           <div className={styles.guideCard}><div><h3 className={styles.guideTitle}>Version roadmap</h3><p className={styles.guideText}>See supported platforms, release gates and planned features.</p></div><Link href="/#roadmap" className={styles.linkBtn}>View roadmap</Link></div>
         </div>
       </section>
