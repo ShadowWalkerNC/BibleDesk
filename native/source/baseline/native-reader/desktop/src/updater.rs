@@ -1,4 +1,5 @@
 //! Update orchestration. All network operations are explicit user actions.
+mod manual;
 use super::update_core::{self as core, Channel, Release};
 use eframe::egui;
 use sha2::{Digest, Sha256};
@@ -440,6 +441,7 @@ pub fn maybe_helper_mode() -> Option<io::Result<()>> {
 pub struct UpdateState {
     pub open: bool,
     beta: bool,
+    lookup: Option<mpsc::Receiver<String>>,
     message: String,
     offer: Option<Offer>,
     waiting: Option<mpsc::Receiver<io::Result<Option<Offer>>>>,
@@ -456,6 +458,18 @@ impl UpdateState {
         };
     }
     fn controls(&mut self, ui: &mut egui::Ui, dirty: bool, journal: &Path) {
+        if require_recovery().is_err() {
+            ui.label(RECOVERY_HOLD);
+            ui.label("A manual check contacts GitHub for the stable version only. No library, account or device details are included. Nothing is installed.");
+            if ui.button("Check for updates").clicked() {
+                let (tx, rx) = mpsc::channel();
+                self.lookup = Some(rx);
+                self.message = "Checking the official Windows release…".into();
+                std::thread::spawn(move || { let _ = tx.send(manual::check()); });
+            }
+            ui.hyperlink_to("Review official releases on GitHub", manual::RELEASES);
+            return;
+        }
         let previous = self.beta;
         ui.radio_value(&mut self.beta, false, "Stable releases");
         ui.radio_value(&mut self.beta, true, "Beta releases");
@@ -522,10 +536,19 @@ impl UpdateState {
     }
     pub fn ui(&mut self, ctx: &egui::Context, dirty: bool, journal: &Path) {
         if !self.open {
-            if self.waiting.is_some() || self.ready.is_some() || self.offer.is_some() {
+            if self.lookup.is_some() || self.waiting.is_some() || self.ready.is_some() || self.offer.is_some() {
                 self.dismiss();
             }
             return;
+        }
+        if let Some(rx) = &self.lookup {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
+                result => {
+                    self.lookup = None;
+                    self.message = result.unwrap_or_else(|_| "Version check unavailable.".into());
+                }
+            }
         }
         if let Some(rx) = &self.waiting {
             match rx.try_recv() {
@@ -572,7 +595,7 @@ impl UpdateState {
                 if self.waiting.is_some() && self.downloading {
                     ui.label("Closing cancels installation. The current download may finish in the background.");
                 }
-                ui.add_enabled_ui(self.waiting.is_none() && self.ready.is_none(), |ui| {
+                ui.add_enabled_ui(self.lookup.is_none() && self.waiting.is_none() && self.ready.is_none(), |ui| {
                     self.controls(ui, dirty, journal);
                 });
                 if !self.message.is_empty() {

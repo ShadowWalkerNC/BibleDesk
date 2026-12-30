@@ -207,6 +207,19 @@ begin
     not IsRC1Pair(Beta27Version, RC1ExeSha, RC1ManifestSha);
   if Result then Log('Upgrade guard verified exact beta.27 and RC1 pairs, rejected unknown, mixed and wrong-version inputs.');
 end;
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
+  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := '';
+  if MemoUserInfoInfo <> '' then Result := Result + MemoUserInfoInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then Result := Result + MemoDirInfo + NewLine + NewLine;
+  if MemoTypeInfo <> '' then Result := Result + MemoTypeInfo + NewLine + NewLine;
+  if MemoComponentsInfo <> '' then Result := Result + MemoComponentsInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then Result := Result + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo + NewLine + NewLine;
+  Result := Result + 'Automatic telemetry is off. Setup does not enable tracking. In BibleDesk, press F1 to review or remove optional version and platform details for each feedback draft.';
+end;
+
 procedure InitializeWizard;
 var
   PrevLibrary, Location, PreviousVersion: String;

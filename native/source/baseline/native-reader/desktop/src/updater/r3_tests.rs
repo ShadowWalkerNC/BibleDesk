@@ -258,6 +258,7 @@ fn r3_recovery_dialog_explains_hold_without_starting_work() {
         output.drop_without_applying_deltas();
     }
     assert!(seen);
+    assert!(state.lookup.is_none());
     assert!(state.waiting.is_none() && state.offer.is_none() && state.ready.is_none());
     assert!(PENDING.lock().unwrap().is_none());
     assert_eq!(fs::read_dir(stage).unwrap().count(), 0);
@@ -321,4 +322,21 @@ fn r3_settings_later_rejects_a_late_download_result() {
     assert!(tx.send(Ok(Some(signed_fixture().0))).is_err());
     assert!(PENDING.lock().unwrap().is_none());
     assert!(!path.exists());
+}
+
+#[test]
+fn manual_metadata_is_never_an_install_offer() {
+    let ctx = egui::Context::default();
+    let (tx, rx) = mpsc::channel();
+    let mut state = UpdateState { open: true, lookup: Some(rx), ..Default::default() };
+    tx.send("New version".to_string()).unwrap();
+    ctx.run_ui(Default::default(), |ui| state.ui(ui.ctx(), false, Path::new("unused")))
+        .drop_without_applying_deltas();
+    assert_eq!(state.message, "New version");
+    assert!(state.lookup.is_none() && state.waiting.is_none() && state.offer.is_none() && state.ready.is_none());
+    let (tx, rx) = mpsc::channel();
+    state.lookup = Some(rx);
+    state.dismiss();
+    assert!(tx.send("Late result".to_string()).is_err());
+    assert!(require_recovery().is_err());
 }

@@ -298,6 +298,13 @@ impl Reader {
             if show("privacy history search recent"){
                 ui.separator();ui.heading("Privacy & local data");setting_switch(ui,&mut d.history,"Recent searches");ui.small("Keep eight recent Bible searches in memory this session. Disabling clears the list on Apply; queries are never saved to disk.");
             }
+            if show("privacy telemetry feedback diagnostics support"){
+                ui.strong("Privacy and telemetry");
+                ui.label("Automatic telemetry is off. Optional version and platform apply only to a feedback draft. You can remove them before sending.");
+                if ui.button("Review feedback options").clicked() {
+                    self.feedback.open = true;
+                }
+            }
             if show("backup local data restore recover verification privacy"){
         let expand_backup = std::mem::take(&mut prefs.open_backup);
         let backup = egui::CollapsingHeader::new("Local backup")
