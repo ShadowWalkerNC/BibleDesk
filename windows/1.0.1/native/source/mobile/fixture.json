@@ -1,0 +1,54 @@
+{
+  "QA": {
+    "Garden": [
+      [
+        "At sunrise Lina opened the garden gate.",
+        "A small bird drank from the blue bowl.",
+        "She set a second bowl beneath the fig tree.",
+        "The children watered every seedling in turn."
+      ]
+    ],
+    "Harbor": [
+      [
+        "Mira arrived at the harbor before the market opened.",
+        "The tide had left a line of shells on the steps.",
+        "Beside the pier, a lantern still shone in the morning light.",
+        "A boat crossed the bay with its sail folded.",
+        "Mira raised a hand to the keeper of the light.",
+        "He pointed to a path along the quiet shore."
+      ],
+      [
+        "The path led to a row of painted doors.",
+        "Behind the green door, a baker was counting loaves.",
+        "She gave Mira a warm loaf wrapped in linen.",
+        "They sat together until the harbor bells rang."
+      ]
+    ]
+  },
+  "QB": {
+    "Garden": [
+      [
+        "Lina unlatched the garden gate at daybreak.",
+        "A bird dipped its beak in the blue bowl.",
+        "She placed another bowl under the fig tree.",
+        "The children took turns watering the young plants."
+      ]
+    ],
+    "Harbor": [
+      [
+        "Mira reached the harbor before the stalls opened.",
+        "A ribbon of shells marked the steps at low tide.",
+        null,
+        "A small boat crossed the bay under a furled sail.",
+        "Mira waved to the lighthouse keeper.",
+        "He showed her a path beside the water."
+      ],
+      [
+        "The path ended at a row of colorful doors.",
+        "A baker counted loaves behind the green door.",
+        "She wrapped warm bread in linen for Mira.",
+        "They sat until the bells sounded over the harbor."
+      ]
+    ]
+  }
+}

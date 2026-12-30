@@ -1,0 +1,63 @@
+{
+  "attribution": "OpenBible.info; source mainly Treasury of Scripture Knowledge",
+  "compressed_bytes": 1984416,
+  "compressed_sha256": "eb555c29fd4e27c1c6bde5c8271a20147e834ba9dcdba93101ae8b36aca49192",
+  "counts": {
+    "distinct_from_refs": 29364,
+    "distinct_target_labels": 62200,
+    "identical_triple_duplicates_preserved": 0,
+    "max_source_rows_per_origin": 97,
+    "negative_votes": 1166,
+    "positive_votes": 341506,
+    "ranges_cross_book": 18,
+    "ranges_cross_chapter_including_cross_book": 655,
+    "same_direction_pair_duplicates_preserved": 0,
+    "single_target_rows": 256649,
+    "singles_with_explicit_reverse_pair": 59756,
+    "source_books": 66,
+    "source_date": "2026-12-21",
+    "source_rows": 344799,
+    "target_endpoint_books": 66,
+    "target_ranges": 88150,
+    "vote_max": 1325,
+    "vote_min": -85,
+    "zero_votes": 2127
+  },
+  "derived_bytes": 10606520,
+  "derived_sha256": "1878bbcd1676659c57c718f9f46fa9b8440fd06f36bca9b2391c8ccaf65d5928",
+  "equal_number_local_endpoint_coverage": {
+    "ASV": {
+      "bundled_sha256": "203D5E9A4C31D20493B0FACEC055765267788904FD8B244024FBC525195B2E00",
+      "missing_distinct_endpoint_labels": 1,
+      "missing_distinct_origin_labels": 1,
+      "missing_origin_rows": 1,
+      "missing_target_end_rows": 4,
+      "missing_target_start_rows": 0,
+      "note": "Endpoint presence only; not alignment, range interior completeness, source versification equivalence, edition fidelity, or public text rights. No Scripture text emitted.",
+      "readable_verses": 31086,
+      "rows_all_origin_and_target_endpoints_present_by_equal_number_only": 344794
+    },
+    "WEB": {
+      "bundled_sha256": "D186F1AFFD7779D7FB129E0F57F6B5FE3F83FB1EEAD98F5C27C619D13BFA520E",
+      "missing_distinct_endpoint_labels": 4,
+      "missing_distinct_origin_labels": 4,
+      "missing_origin_rows": 93,
+      "missing_target_end_rows": 109,
+      "missing_target_start_rows": 105,
+      "note": "Endpoint presence only; not alignment, range interior completeness, source versification equivalence, edition fidelity, or public text rights. No Scripture text emitted.",
+      "readable_verses": 31098,
+      "rows_all_origin_and_target_endpoints_present_by_equal_number_only": 344597
+    }
+  },
+  "format": "UTF-8 ASCII subset TSV; ordinal 1-based data row after raw header; source and target OSIS labels unchanged; range endpoint labels preserved; raw signed vote unchanged; no sorting, deduplication, filtering, cap, verse-range expansion or generated reverse edges.",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "manifest_version": 1,
+  "source_identity": "OpenBible.info directed cross-references",
+  "source_member": "cross_references.txt",
+  "source_page": "https://www.openbible.info/labs/cross-references/",
+  "source_tsv_bytes": 8304054,
+  "source_tsv_sha256": "fdaae096aa1b1b4662031b035f4b616d2f9d71390407379f1a01322b4cbae5f7",
+  "source_url": "https://a.openbible.info/data/cross-references.zip",
+  "source_versification": "Raw OSIS coordinate labels; no exact selected-edition equivalence claim."
+}

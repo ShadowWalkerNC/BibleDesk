@@ -1,0 +1,157 @@
+name: Private platform acceptance (manual only)
+
+'on':
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Dedicated owner-controlled QA runner only'
+        type: choice
+        required: true
+        options: [windows, ios]
+      manifest_sha256:
+        description: 'Independently reviewed SHA256SUMS.txt SHA-256 (pre-staged private source)'
+        type: string
+        required: true
+      confirm_private_runner:
+        description: 'I approved this exact private candidate and available dedicated QA runner'
+        type: boolean
+        required: true
+        default: false
+
+# No checkout, repository write, artifact upload, deployment or signing.
+# No GitHub-hosted / paid runner. No pull_request, push or schedule trigger.
+permissions: {}
+concurrency:
+  group: bibledesk-private-platform-acceptance
+  cancel-in-progress: false
+
+jobs:
+  windows-private:
+    if: github.repository == 'ShadowWalkerNC/BibleDesk' && github.ref == 'refs/heads/main' && inputs.confirm_private_runner && inputs.platform == 'windows'
+    runs-on: [self-hosted, Windows, X64, bibledesk-private-qa]
+    timeout-minutes: 45
+    env:
+      EXPECTED_MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
+      CARGO_NET_OFFLINE: 'true'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Verify pre-staged reviewed source and copy only exact pins
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:EXPECTED_MANIFEST_SHA -notmatch '^[a-fA-F0-9]{64}$') { throw 'Exact approved manifest digest required' }
+          if (-not $env:BIBLEDESK_QA_WINDOWS_READY) { throw 'Dedicated private QA source folder not configured' }
+          $ready = (Resolve-Path -LiteralPath $env:BIBLEDESK_QA_WINDOWS_READY).Path
+          $readyItem = Get-Item -LiteralPath $ready
+          if (-not $readyItem.PSIsContainer -or ($readyItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'QA source root must be an ordinary local directory' }
+          $manifest = Join-Path $ready 'SHA256SUMS.txt'
+          $manifestItem = Get-Item -LiteralPath $manifest
+          if ($manifestItem.PSIsContainer -or ($manifestItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $manifestItem.Length -gt 262144) { throw 'Invalid manifest file' }
+          if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne $env:EXPECTED_MANIFEST_SHA) { throw 'Source manifest digest mismatch' }
+          if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($env:RUNNER_TEMP)).AvailableFreeSpace -lt 20GB) { throw '20 GiB QA disk floor not met' }
+          $stage = Join-Path $env:RUNNER_TEMP ('bibledesk-private-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          $required = @('source/baseline/native-reader/desktop/Cargo.toml','source/baseline/native-reader/desktop/Cargo.lock','source/baseline/native-reader/desktop/src/updater/transaction/runner.rs','source/baseline/native-reader/desktop/src/updater/transaction/release.rs','source/baseline/native-reader/tests/workshop.tsv','source/baseline/native-reader/tests/links.tsv','source/baseline/native-reader/tests/commentary.tsv')
+          foreach ($line in Get-Content -LiteralPath $manifest) {
+            if ($line -notmatch '^([a-f0-9]{64})  ((source|church-server)/[A-Za-z0-9_.\-/]+)$') { throw 'Nonliteral source pin' }
+            $hash = $Matches[1]; $rel = $Matches[2]
+            if ($rel -match '(^|/)\.\.?(/|$)|//|/src/data/bibles/|/target/|\.(exe|msi|zip|apk|ipa|pem|key)$' -or -not $seen.Add($rel)) { throw 'Forbidden, duplicate or held source path' }
+            $input = $ready
+            foreach ($part in $rel.Split('/')) {
+              $input = Join-Path $input $part
+              $item = Get-Item -LiteralPath $input
+              if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse input rejected' }
+            }
+            if ($item.PSIsContainer -or (Get-FileHash -LiteralPath $input -Algorithm SHA256).Hash -ne $hash) { throw 'Source bytes mismatch' }
+            $output = Join-Path $stage $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $output) | Out-Null
+            Copy-Item -LiteralPath $input -Destination $output
+            if ((Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash -ne $hash) { throw 'Staged bytes mismatch' }
+          }
+          foreach ($file in $required) { if (-not $seen.Contains($file)) { throw 'Incomplete reviewed Windows source' } }
+          if (@(Get-ChildItem -LiteralPath $stage -Recurse -File -Force).Count -ne $seen.Count) { throw 'Unexpected staged source' }
+          "BIBLEDESK_STAGE=$stage" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Existing MSVC toolchain and exact no-pack native source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = (& rustc -Vv) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or $v -notmatch 'host: x86_64-pc-windows-msvc') { throw 'Existing x64 MSVC Rust required' }
+          $link = Get-Command link.exe -ErrorAction Stop
+          if ($link.Source -notmatch 'Microsoft Visual Studio') { throw 'Preconfigured MSVC linker required' }
+          $env:CARGO_TARGET_DIR = Join-Path $env:BIBLEDESK_STAGE 'private-target'
+          Set-Location -LiteralPath (Join-Path $env:BIBLEDESK_STAGE 'source/baseline/native-reader/desktop')
+          cargo check --locked --offline --jobs 1 --target x86_64-pc-windows-msvc --bins
+          if ($LASTEXITCODE -ne 0) { throw 'Windows source-only compile failed; no dependency download authorized' }
+          $fixture = Join-Path $env:BIBLEDESK_STAGE 'private-fixture-temp'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          $env:TEMP = $fixture; $env:TMP = $fixture
+          $tests = @(
+            'updater::transaction::tests::named_stream_never_silently_dropped',
+            'updater::transaction::tests::durable_checkpoint_refuses_stale_corrupt_or_aliased_receipt',
+            'updater::transaction::tests::private_internal_runner_reopens_actual_crash_and_restores_prior',
+            'updater::transaction::tests::private_manifest_and_host_prepare_require_signed_exact_release'
+          )
+          $result = @(& cargo test --locked --offline --jobs 1 --target x86_64-pc-windows-msvc --bin bibledesk-desktop -- @tests --exact --test-threads=1 2>&1)
+          $code = $LASTEXITCODE
+          $result | Write-Host
+          if ($code -ne 0 -or ($result -join "`n") -notmatch '4 passed; 0 failed; 0 ignored') { throw 'Exactly four targeted Windows private updater tests must pass' }
+          Write-Host 'Private source-only updater gates passed; no installer, production signer, real profile or owner visual acceptance.'
+
+  ios-private:
+    if: github.repository == 'ShadowWalkerNC/BibleDesk' && github.ref == 'refs/heads/main' && inputs.confirm_private_runner && inputs.platform == 'ios'
+    runs-on: [self-hosted, macOS, bibledesk-private-qa]
+    timeout-minutes: 45
+    env:
+      EXPECTED_MANIFEST_SHA: ${{ inputs.manifest_sha256 }}
+    steps:
+      - name: Verify pre-staged exact iOS source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import hashlib, os, pathlib, re, shutil, stat, tempfile
+          expected=os.environ['EXPECTED_MANIFEST_SHA'].lower()
+          if not re.fullmatch(r'[0-9a-f]{64}',expected): raise SystemExit('Exact approved manifest digest required')
+          ready=pathlib.Path(os.environ['BIBLEDESK_QA_IOS_READY'])
+          if not ready.is_absolute() or ready.resolve(strict=True)!=ready or not ready.is_dir(): raise SystemExit('Ordinary absolute QA source required')
+          manifest=ready/'SHA256SUMS.txt'
+          if manifest.is_symlink() or not manifest.is_file() or manifest.stat().st_size>262144: raise SystemExit('Invalid manifest file')
+          if hashlib.sha256(manifest.read_bytes()).hexdigest()!=expected: raise SystemExit('Source manifest digest mismatch')
+          stage=pathlib.Path(tempfile.mkdtemp(prefix='bibledesk-ios-',dir=os.environ['RUNNER_TEMP']))
+          seen=set()
+          for line in manifest.read_text(encoding='utf-8').splitlines():
+              match=re.fullmatch(r'([0-9a-f]{64})  ([A-Za-z0-9_.\-/]+)',line)
+              if not match: raise SystemExit('Nonliteral source pin')
+              digest,relative=match.groups()
+              if any(x in ('','.','..') for x in relative.split('/')) or relative.lower() in seen or not relative.endswith(('.swift','.plist','.pbxproj','.xcscheme','.md','.mjs')): raise SystemExit('Invalid or duplicate iOS source path')
+              seen.add(relative.lower())
+              source=ready/relative
+              if source.resolve(strict=True)!=source or not stat.S_ISREG(source.stat().st_mode) or source.stat().st_size>2*1024*1024: raise SystemExit('Nonregular or oversized source')
+              data=source.read_bytes()
+              if hashlib.sha256(data).hexdigest()!=digest: raise SystemExit('Source bytes mismatch')
+              destination=stage/relative
+              destination.parent.mkdir(parents=True,exist_ok=True); destination.write_bytes(data)
+              if hashlib.sha256(destination.read_bytes()).hexdigest()!=digest: raise SystemExit('Staged bytes mismatch')
+          if len(seen)!=21 or not {'package.swift','bibledeskiosqa.xcodeproj/project.pbxproj','app/info.plist'}.issubset(seen): raise SystemExit('Exact 21-file iOS source expected')
+          with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as f: f.write(f'BIBLEDESK_STAGE={stage}\n')
+          PY
+
+      - name: Existing Swift and unsigned simulator build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$BIBLEDESK_STAGE"
+          swift --version
+          xcodebuild -version
+          swift test --scratch-path "$RUNNER_TEMP/bibledesk-swift-$(basename "$BIBLEDESK_STAGE")" 2>&1 | tee "$RUNNER_TEMP/bibledesk-swift-$(basename "$BIBLEDESK_STAGE").log"
+          grep -Eq 'Executed 31 tests, with 0 failures' "$RUNNER_TEMP/bibledesk-swift-$(basename "$BIBLEDESK_STAGE").log"
+          xcodebuild -project BibleDeskIOSQA.xcodeproj -scheme BibleDeskIOSQA -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/bibledesk-xcode-$(basename "$BIBLEDESK_STAGE")" -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY='' DEVELOPMENT_TEAM='' build
+          # The dedicated runner must already have a designated installed simulator.
+          test -n "${BIBLEDESK_QA_IOS_SIMULATOR_UDID:-}" || { echo 'Installed QA simulator not configured'; exit 1; }
+          [[ "$BIBLEDESK_QA_IOS_SIMULATOR_UDID" =~ ^[0-9A-Fa-f-]{36}$ ]] || exit 1
+          xcrun simctl list devices available -j | python3 -I -c 'import json,os,sys; d=json.load(sys.stdin); wanted=os.environ["BIBLEDESK_QA_IOS_SIMULATOR_UDID"]; assert any(x.get("udid")==wanted and x.get("isAvailable") for entries in d["devices"].values() for x in entries), "Configured simulator unavailable"'
+          xcodebuild -project BibleDeskIOSQA.xcodeproj -scheme BibleDeskIOSQA -destination "platform=iOS Simulator,id=$BIBLEDESK_QA_IOS_SIMULATOR_UDID" -derivedDataPath "$RUNNER_TEMP/bibledesk-xcode-$(basename "$BIBLEDESK_STAGE")" -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY='' DEVELOPMENT_TEAM='' test
+          echo 'Unsigned simulator gates completed; actual iPhone/iPad accessibility and owner acceptance remain separate.'

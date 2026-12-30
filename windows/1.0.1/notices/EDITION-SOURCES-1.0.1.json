@@ -1,0 +1,393 @@
+{
+  "schema": 1,
+  "scope": "windows-us-public-domain-1.0.0",
+  "public_distribution": true,
+  "book_order": [
+    "Genesis",
+    "Exodus",
+    "Leviticus",
+    "Numbers",
+    "Deuteronomy",
+    "Joshua",
+    "Judges",
+    "Ruth",
+    "1 Samuel",
+    "2 Samuel",
+    "1 Kings",
+    "2 Kings",
+    "1 Chronicles",
+    "2 Chronicles",
+    "Ezra",
+    "Nehemiah",
+    "Esther",
+    "Job",
+    "Psalms",
+    "Proverbs",
+    "Ecclesiastes",
+    "Song of Solomon",
+    "Isaiah",
+    "Jeremiah",
+    "Lamentations",
+    "Ezekiel",
+    "Daniel",
+    "Hosea",
+    "Joel",
+    "Amos",
+    "Obadiah",
+    "Jonah",
+    "Micah",
+    "Nahum",
+    "Habakkuk",
+    "Zephaniah",
+    "Haggai",
+    "Zechariah",
+    "Malachi",
+    "Matthew",
+    "Mark",
+    "Luke",
+    "John",
+    "Acts",
+    "Romans",
+    "1 Corinthians",
+    "2 Corinthians",
+    "Galatians",
+    "Ephesians",
+    "Philippians",
+    "Colossians",
+    "1 Thessalonians",
+    "2 Thessalonians",
+    "1 Timothy",
+    "2 Timothy",
+    "Titus",
+    "Philemon",
+    "Hebrews",
+    "James",
+    "1 Peter",
+    "2 Peter",
+    "1 John",
+    "2 John",
+    "3 John",
+    "Jude",
+    "Revelation"
+  ],
+  "editions": [
+    {
+      "id": "ASV",
+      "title": "American Standard Version (1901)",
+      "file": "asv.json",
+      "format": "publisher-vpl-json",
+      "sha256": "21c75042fd6822cd3512ce5208652e3e720d10d9aaa67b4218994715b4f1012a",
+      "bytes": 6449718,
+      "books": 66,
+      "chapters": 1189,
+      "slots": 31102,
+      "nonblank": 31086,
+      "blanks": [
+        [
+          "Matthew",
+          17,
+          21
+        ],
+        [
+          "Matthew",
+          18,
+          11
+        ],
+        [
+          "Matthew",
+          23,
+          14
+        ],
+        [
+          "Mark",
+          7,
+          16
+        ],
+        [
+          "Mark",
+          9,
+          44
+        ],
+        [
+          "Mark",
+          9,
+          46
+        ],
+        [
+          "Mark",
+          11,
+          26
+        ],
+        [
+          "Mark",
+          15,
+          28
+        ],
+        [
+          "Luke",
+          17,
+          36
+        ],
+        [
+          "Luke",
+          23,
+          17
+        ],
+        [
+          "John",
+          5,
+          4
+        ],
+        [
+          "Acts",
+          8,
+          37
+        ],
+        [
+          "Acts",
+          15,
+          34
+        ],
+        [
+          "Acts",
+          24,
+          7
+        ],
+        [
+          "Acts",
+          28,
+          29
+        ],
+        [
+          "Romans",
+          16,
+          24
+        ]
+      ],
+      "source": {
+        "publisher_edition": "eng-asv, American Standard Version (1901)",
+        "snapshot_date": "2026-12-25",
+        "source_url": "https://ebible.org/Scriptures/eng-asv_vpl.zip",
+        "archive_sha256": "8e6cf021ebc18e10865fbd53a908950ea3992f9e63060d835dd65b35a20389ca",
+        "source_member_sha256": "8924ef74086d572425b1e335f531c7c529a561969e5c851e456b84c2ce6ad858",
+        "proof_sha256": "6c427d47aece5651999c542668c2956b1a188dc286b94405620fa69783419b77",
+        "signer_fingerprint": "54D714D76956DA6673DC1EEA5F62009D93505F26",
+        "rights_url": "https://ebible.org/eng-asv/copyright.htm",
+        "rights_context": "Historical ASV 1901 US public-domain text; exact prior signed distributor VPL source; no territorial or global legal guarantee.",
+        "attribution": "American Standard Version (1901), eBible.org signed distributor snapshot; plain text.",
+        "selection_note": "66 books, exact signed source coordinates and 16 explicit publisher blank slots; no harmonization."
+      }
+    },
+    {
+      "id": "WEB",
+      "title": "World English Bible Classic (66-book selection)",
+      "file": "web.json",
+      "format": "publisher-vpl-json",
+      "sha256": "fd0f5dc56569dfc32153ddfe140f31188b1db5581b35e2a350d6b9ce3314c731",
+      "bytes": 6316321,
+      "books": 66,
+      "chapters": 1189,
+      "slots": 31103,
+      "nonblank": 31098,
+      "blanks": [
+        [
+          "Luke",
+          17,
+          36
+        ],
+        [
+          "Acts",
+          8,
+          37
+        ],
+        [
+          "Acts",
+          15,
+          34
+        ],
+        [
+          "Acts",
+          24,
+          7
+        ],
+        [
+          "Romans",
+          16,
+          25
+        ]
+      ],
+      "source": {
+        "publisher_edition": "eng-web (American English, Classic stable text edition)",
+        "snapshot_date": "2026-12-25",
+        "source_url": "https://ebible.org/Scriptures/eng-web_vpl.zip",
+        "archive_sha256": "47d9b75b92862233a200192b5b9d9eb9d4d76a5f18d985c0a95effd5c011927e",
+        "source_member_sha256": "1bb33b7f94b54c8dc57a38c6f105672c8757339915c5ff52e9db10e852338b21",
+        "proof_sha256": "07bb5100c36ab799ab8949b94c9e3d2b51436a688ab30202cd8d10206511a44d",
+        "signer_fingerprint": "54D714D76956DA6673DC1EEA5F62009D93505F26",
+        "rights_url": "https://www.ebible.org/eng-web/copyright.htm",
+        "rights_context": "Publisher dedicates translation text to public domain and allows redistribution. World English Bible is their trademark; use that name only for unchanged text. This is an explicit 66-book plain-text selection from the larger Classic ecumenical book set, not the complete source archive. Other content, audio, imagery and software are excluded. No blanket legal conclusion.",
+        "attribution": "World English Bible Classic, eBible.org; unchanged 66-book text selection. Preserve publisher name.",
+        "selection_note": "66-book selection excludes 15 additional source books; exact 5 explicit blanks, no remap."
+      }
+    },
+    {
+      "id": "DBY",
+      "title": "Darby Translation",
+      "file": "dby.json",
+      "format": "publisher-vpl-json",
+      "sha256": "622766bb78001ebf878a63b62a3b98973f4954d5cd6e1de7bc1a0117d17458ca",
+      "bytes": 6398436,
+      "books": 66,
+      "chapters": 1189,
+      "slots": 31099,
+      "nonblank": 31099,
+      "blanks": [],
+      "source": {
+        "publisher_edition": "engDBY",
+        "snapshot_date": "2019-11-15",
+        "source_url": "https://ebible.org/Scriptures/engDBY_vpl.zip",
+        "archive_sha256": "ad5ee51530b9ff73cbb42e7dc33894c651a33107869f1168c9a050d7ffc3a346",
+        "source_member_sha256": "d32881ff23f4ec80b643085b3dd60e908b74220d432578a06038aac6d6060f6f",
+        "proof_sha256": "72ef115aad40a30d802e08bddfd629abe31c7f4b888de6e627912c8c2a6294c0",
+        "signer_fingerprint": "54D714D76956DA6673DC1EEA5F62009D93505F26",
+        "rights_url": "https://www.ebible.org/engDBY/copyright.htm",
+        "rights_context": "Historical plain text identified as public domain by eBible.org. The selection excludes modern notes and formatting.",
+        "attribution": "Darby Translation, eBible.org signed source metadata.",
+        "selection_note": "66 retained source books, independently verified exact text; absent coordinates remain absent and are not explicit blanks."
+      }
+    },
+    {
+      "id": "YLT",
+      "title": "Young's Literal Translation",
+      "file": "ylt.json",
+      "format": "publisher-vpl-json",
+      "sha256": "118e88eb10ddfd32c6d6dc1c78f59bfa0793c9caadcb2bd5295b337a80b68609",
+      "bytes": 6463531,
+      "books": 66,
+      "chapters": 1189,
+      "slots": 31102,
+      "nonblank": 31102,
+      "blanks": [],
+      "source": {
+        "publisher_edition": "engylt",
+        "snapshot_date": "2019-10-20",
+        "source_url": "https://ebible.org/Scriptures/engylt_vpl.zip",
+        "archive_sha256": "0bfcab910250fc6722e9910b7aac8b9784a0b68f423df6005b150f5b6dfeab6a",
+        "source_member_sha256": "627d7af1a95d267a8f31f45b279b81385edaa646027a865a2939f0878d1b8533",
+        "proof_sha256": "72ef115aad40a30d802e08bddfd629abe31c7f4b888de6e627912c8c2a6294c0",
+        "signer_fingerprint": "54D714D76956DA6673DC1EEA5F62009D93505F26",
+        "rights_url": "https://www.ebible.org/engylt/copyright.htm",
+        "rights_context": "Historical plain text identified as public domain by eBible.org. The selection excludes modern notes and formatting.",
+        "attribution": "Young's Literal Translation, eBible.org signed source metadata.",
+        "selection_note": "66 retained source books, independently verified exact text; absent coordinates remain absent and are not explicit blanks."
+      }
+    },
+    {
+      "id": "BSB",
+      "title": "Berean Standard Bible — third printing",
+      "file": "bsb.tsv",
+      "format": "publisher-tsv-explicit-ledger",
+      "sha256": "690ee024ca9fa3673f5ffaf87bd961545c9bbc16b5b4ba2fab83d9338c3cf08e",
+      "bytes": 4426575,
+      "books": 66,
+      "chapters": 1189,
+      "slots": 31102,
+      "nonblank": 31086,
+      "blanks": [
+        [
+          "Matthew",
+          17,
+          21
+        ],
+        [
+          "Matthew",
+          18,
+          11
+        ],
+        [
+          "Matthew",
+          23,
+          14
+        ],
+        [
+          "Mark",
+          7,
+          16
+        ],
+        [
+          "Mark",
+          9,
+          44
+        ],
+        [
+          "Mark",
+          9,
+          46
+        ],
+        [
+          "Mark",
+          11,
+          26
+        ],
+        [
+          "Mark",
+          15,
+          28
+        ],
+        [
+          "Luke",
+          17,
+          36
+        ],
+        [
+          "Luke",
+          23,
+          17
+        ],
+        [
+          "John",
+          5,
+          4
+        ],
+        [
+          "Acts",
+          8,
+          37
+        ],
+        [
+          "Acts",
+          15,
+          34
+        ],
+        [
+          "Acts",
+          24,
+          7
+        ],
+        [
+          "Acts",
+          28,
+          29
+        ],
+        [
+          "Romans",
+          16,
+          24
+        ]
+      ],
+      "source": {
+        "publisher_edition": "Current / third printing as listed Dec 23 2026",
+        "snapshot_date": "2026-12-23",
+        "source_url": "https://bereanbible.com/bsb.xlsx",
+        "archive_sha256": null,
+        "source_member_sha256": "6152506a21bc3dd637248474254cc19cc58841de98f98137eec68cea6a9b38a2",
+        "proof_sha256": "d45ec9bc4cc5c5bfc8d94187c495d0c393ffd08018ad788626ccdfcc0971d6c9",
+        "signer_fingerprint": null,
+        "rights_url": "https://berean.bible/terms.htm",
+        "rights_context": "Public domain per publisher April 30 2023; clarification Dec 1 2026 applies to publisher downloadable files. Faithful text/name; attribution appreciated.",
+        "attribution": "The Holy Bible, Berean Standard Bible, BSB; Bible Hub, Discovery Bible, OpenBible.com, Berean Bible Translation Committee; dedicated to the public domain.",
+        "selection_note": "No changes to any nonblank verse text. Split verse reference into fields, map the source book label Psalm to Psalms for canonical naming, omit only 16 publisher-blank verse slots so reader can show absent references rather than provide fabricated text. Preserve order and uniqueness; new plain UTF-8 TSV. Verified exact roundtrip all 31,086 nonblank verses."
+      }
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+[
+  {
+    "path": "Apache-2.0.txt",
+    "bytes": 10280,
+    "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+  },
+  {
+    "path": "approved-private-us-editions\\asv.json",
+    "bytes": 6449718,
+    "sha256": "21c75042fd6822cd3512ce5208652e3e720d10d9aaa67b4218994715b4f1012a"
+  },
+  {
+    "path": "approved-private-us-editions\\bsb.tsv",
+    "bytes": 4426575,
+    "sha256": "690ee024ca9fa3673f5ffaf87bd961545c9bbc16b5b4ba2fab83d9338c3cf08e"
+  },
+  {
+    "path": "approved-private-us-editions\\dby.json",
+    "bytes": 6398436,
+    "sha256": "622766bb78001ebf878a63b62a3b98973f4954d5cd6e1de7bc1a0117d17458ca"
+  },
+  {
+    "path": "approved-private-us-editions\\ylt.json",
+    "bytes": 6463531,
+    "sha256": "118e88eb10ddfd32c6d6dc1c78f59bfa0793c9caadcb2bd5295b337a80b68609"
+  },
+  {
+    "path": "brand\\icon.ico",
+    "bytes": 19888,
+    "sha256": "d8fcb9290b8ebee1e1a75ac4e22f2d2ec0884a818e588fb47fc9c052ae191188"
+  },
+  {
+    "path": "BSD-2-Clause.txt",
+    "bytes": 1267,
+    "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df"
+  },
+  {
+    "path": "CHANGELOG.md",
+    "bytes": 618,
+    "sha256": "73afc4fc34dbb16d574c3fc10d14380a6bfa6898560abea8b7172ada1b679371"
+  },
+  {
+    "path": "EDITION-SOURCES-1.0.1.json",
+    "bytes": 11038,
+    "sha256": "dae15207dc662027cf262889f3d32f6c840010cfad4adc2fce6e78b97b1c0f04"
+  },
+  {
+    "path": "Inter-OFL.txt",
+    "bytes": 4377,
+    "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+  },
+  {
+    "path": "ISC.txt",
+    "bytes": 730,
+    "sha256": "0ff61769b238634e042ab759dddfd104a8e69d091e3600ae3410e401a6164381"
+  },
+  {
+    "path": "LICENSE.txt",
+    "bytes": 1100,
+    "sha256": "7c1a7976f6d6091f292106c38acced3aaf9e1d7d2c989d956a4c3769f46243f2"
+  },
+  {
+    "path": "LLVM-exception.txt",
+    "bytes": 919,
+    "sha256": "e34c58338bd89d43e709e226610d8f32b3e3c47f4ad9a99a8dc1d4ac7842488e"
+  },
+  {
+    "path": "MIT.txt",
+    "bytes": 1078,
+    "sha256": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0"
+  },
+  {
+    "path": "OFL-1.1.txt",
+    "bytes": 4016,
+    "sha256": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd"
+  },
+  {
+    "path": "README.md",
+    "bytes": 3320,
+    "sha256": "e7157329e19438e2d5b53986b520a6515eecd7ed53549c7c6b5284bbfdd3761b"
+  },
+  {
+    "path": "Rust notices.html",
+    "bytes": 1499465,
+    "sha256": "5647be074c8edf7339fd863055923a8fc80bc5610a8d4661ec3b767b9d392c27"
+  },
+  {
+    "path": "TEXT-SOURCES.txt",
+    "bytes": 2950,
+    "sha256": "fa8e61aa0434e3963ad291c79862833e96add02ed1ce9947f50c5ce40b3e1891"
+  },
+  {
+    "path": "THIRD-PARTY.txt",
+    "bytes": 426557,
+    "sha256": "511a88ced01400f771b6817165c3d4cfcc2549f15608f18ea119a30c6a9e3d10"
+  },
+  {
+    "path": "Unicode-3.0.txt",
+    "bytes": 1995,
+    "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443"
+  },
+  {
+    "path": "UNSIGNED-NOTICE.txt",
+    "bytes": 1073,
+    "sha256": "1eaee3da57a8d242772a25294be74de82602b7f87bc5b58fe57c44a79094bf3c"
+  }
+]
