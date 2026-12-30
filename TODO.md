@@ -1,9 +1,17 @@
 # BibleDesk release plan
 
 > **Phase:** Phase 0 — local-first Bible foundation
-> **Updated:** 2026-12-27
+> **Updated:** 2026-12-30
 
-## Verified in the current branch
+## Windows release evidence
+
+- [x] Pin the beta.26 portable ZIP and check its tag, file size and SHA-256 against GitHub and the website.
+- [ ] Verify the final signed installer and matching executable, library retention and recovery on Windows before changing the published download.
+- [ ] Confirm edition rights, production guest access and church isolation against the exact hosted build. Keep sample prayer and sermon records out of release data.
+
+The remaining checklist records earlier web work. Legacy AI, iPhone, TV and sermon entries are outside the current release scope.
+
+## Historical web checklist
 
 - [x] Reopen a saved highlight at its verse and show the matching local note without a second chapter fetch.
 - [x] Keep all seven Study tools visible and keyboard accessible in the mobile sheet and desktop drawer.

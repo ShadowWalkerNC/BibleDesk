@@ -1,21 +1,21 @@
 # BibleDesk
 
-BibleDesk is a free, open-source, local-first Scripture study application. Read the Bible, follow source-backed references and keep personal notes on your own device. No account, AI assistant or provider key is required for offline Windows reading.
+BibleDesk is a free, open-source, local-first Scripture study application. Read the Bible, follow source-backed references and keep personal notes on your own device. Offline Windows reading requires no account or provider key. BibleDesk excludes AI features.
 
 **[Official website](https://bibledesk.up.railway.app/) · [Download for Windows](https://bibledesk.up.railway.app/download) · [Version roadmap](https://bibledesk.up.railway.app/#roadmap) · [Feedback](https://bibledesk.up.railway.app/feedback)**
 
-## Version 1 — Windows baseline
+## Windows preview • v1.0.0-beta.26
 
-**Version 1** is available now for Windows 10/11 x64 as a portable ZIP with its setup helper.
+The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows 10 and 11 x64. GitHub lists this portable ZIP as a prerelease. It includes a setup helper. The standalone Windows installer is still in private testing.
 
-1. Download the current V1 preview from the official download page. The immutable public package is `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Verify its unchanged SHA-256 against that page:
+1. Download `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Check the file size (86,894,038 bytes) and SHA-256 before extracting it.
    `166C13B0A55B99337EA1970E8312828E819572C58E3DE6344E504664D5ACAD27`.
 2. Extract the ZIP and run `SETUP-BIBLEDESK.cmd`. Choose a library folder for your reading position, notes and bookmarks.
 3. Read the bundled American Standard Version (ASV) and World English Bible (WEB) offline. Explore word-study source rows, cross-references, people and places, and reference resources. A contextual word-study match is not proof of exact translation alignment.
 
 Keep a separate backup of your library before changing or upgrading software. Local data is accessible to people with access to your device or its backups.
 
-The one-click Windows installer is in final private validation and is not yet available for public download. It will become the primary download after physical acceptance and release approval; the portable ZIP remains the available fallback.
+The [Windows download record](docs/windows-preview.json) identifies the public file. The version reported by the website health endpoint belongs to the web service. Check the release tag above when reporting a desktop issue.
 
 ## One product, one roadmap
 
@@ -23,13 +23,13 @@ The native Rust desktop reader is the foundation. The public website is the down
 
 | Milestone | Status and direction |
 | --- | --- |
-| V1 – Scripture study foundation | Version 1 Windows baseline available. New installer, accessibility, study improvements, signed updates and other native platforms remain subject to validation. |
-| V2 – Churches and libraries | Private loopback and fictional church prototype testing. Optional sync, church-owned or hosted services, tenant privacy, invitations, roles and shared resources are not released. |
-| V3 – Mobile and displays | Private responsive Rust-backed browser prototype. Android, iOS and TV releases remain future work. |
-| V4 – Deeper learning | Private source-backed study and reference prototype. Study guides, worksheets, devotional resources and print acceptance remain in validation. |
-| V5 – Operations and community | Private source recovery rehearsal. Installed updates, production recovery, monitoring and support readiness remain to be validated. |
+| V1 – Scripture study foundation | Windows beta.26 portable preview available. New installer, accessibility, study improvements, signed updates and other native platforms remain subject to validation. |
+| V2 – Churches and libraries | Private tests cover local connections and separation between church workspaces. Optional sync, church-owned or hosted services, tenant privacy, invitations, roles and shared resources are not released. |
+| V3 – Mobile and displays | A Rust-backed mobile browser reader is in private testing. Android phone work follows desktop and server acceptance. iPhone and TV are deferred. |
+| V4 – Deeper learning | A private prototype links study references to their source edition. Study guides, worksheets, devotional resources and print acceptance remain in validation. |
+| V5 – Operations and community | Feedback drafts and a private recovery rehearsal are available for review. Installed updates, production recovery, monitoring and support readiness remain to be validated. |
 
-These milestones are not public release dates or platform availability promises.
+The roadmap describes development work without assigning release dates. Sermon workflows are deferred.
 
 ## Contribute
 
@@ -43,7 +43,7 @@ npm run dev -- --hostname 127.0.0.1
 npm run typecheck
 ```
 
-Open `http://127.0.0.1:3000`. Existing architecture, deployment and operations documents describe historical web infrastructure and may not reflect the current Rust roadmap. Do not use old assistant/provider instructions as current capabilities, or connect development instances to production data.
+Open `http://127.0.0.1:3000`. Run `node scripts/verify-windows-preview.mjs` to compare the download record with the website source and this README offline. Existing architecture, deployment and operations documents describe historical web infrastructure and may not reflect the current Rust roadmap. Do not use old assistant/provider instructions as current capabilities, or connect development instances to production data.
 
 Use the [developer resources](https://bibledesk.up.railway.app/developers) and [feedback page](https://bibledesk.up.railway.app/feedback). Feedback is a reviewed local email draft; nothing is automatically sent or posted to GitHub. Include the version, platform and steps to reproduce, using fictional examples. Leave out names, prayer requests, private notes and credentials.
 
