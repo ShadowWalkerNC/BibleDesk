@@ -3,6 +3,15 @@
 > **Phase:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Post-1.0.0 maintenance
+
+See the [version matrix and rollback gates](ROADMAP.md). The current Windows tag is immutable.
+
+- [x] Separate public health from admin diagnostics, retire the onboarding sample request and expose per-draft support controls.
+- [ ] Replace archived promotional images only with regular installed 1.0.0 captures verified against the desktop digest.
+- [ ] Before restoring browser import, preview conflicts, verify owner and edition, take a recoverable backup and require separate consent for each destination.
+- [ ] Test the manual stable release lookup in the next native build. Keep automatic install blocked pending signature and rollback acceptance.
+
 ## Windows distribution
 
 - [x] Preserve the Windows 1.0.0 source and verify the exact unsigned installer inventory, starter and four optional edition hashes.

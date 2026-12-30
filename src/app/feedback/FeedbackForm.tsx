@@ -5,7 +5,7 @@ import styles from './page.module.css';
 
 import { prepareDraft, topics } from './draft';
 
-export default function FeedbackForm({ webVersion }: { webVersion: string }) {
+export default function FeedbackForm({ webVersion, telemetry = false }: { webVersion: string; telemetry?: boolean }) {
   const [topic, setTopic] = useState(topics[0]);
   const [summary, setSummary] = useState('');
   const [details, setDetails] = useState('');
@@ -43,7 +43,12 @@ export default function FeedbackForm({ webVersion }: { webVersion: string }) {
   return (
     <div className={styles.page}>
       <a href="/">Back to BibleDesk</a>
-      <h1>Feedback</h1>
+      <h1>{telemetry ? 'Telemetry and feedback' : 'Feedback'}</h1>
+      {telemetry && <>
+        <p><strong>Automatic telemetry is off.</strong> There is no background reporting switch. The optional setting below applies only to this draft. No tracking preference is stored.</p>
+        <p>Enter a summary to enable the version and window size option. Check the preview, then uncheck the option to remove those details. Editing or clearing the draft also resets it. This cannot recall email you have already sent.</p>
+      </>}
+      <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms and sources</a>{!telemetry && <> · <a href="/telemetry">Telemetry controls</a></>}</p>
       <p>Prepare a draft for BibleDesk support. Only you can send it from your email app.</p>
       <p>Leave out names, prayer requests, private notes and passwords. No files or support details are attached automatically. Sending email reveals your email address.</p>
       <fieldset>

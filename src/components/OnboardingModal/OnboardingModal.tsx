@@ -27,7 +27,6 @@ export interface UserOnboardingPreferences {
   translation: TranslationId;
   studyPersona: 'devotional' | 'theological' | 'pastoral' | 'group';
   themePreference: 'parchment' | 'light' | 'dark';
-  loadSampleWorkspace?: boolean;
 }
 
 const PERSONAS = [
@@ -62,7 +61,6 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
   const [step, setStep] = useState(1);
   const [translation, setTranslation] = useState<TranslationId>('web');
   const [studyPersona, setStudyPersona] = useState<'devotional' | 'theological' | 'pastoral' | 'group'>('devotional');
-  const [loadSampleWorkspace, setLoadSampleWorkspace] = useState(true);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -81,24 +79,10 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
       localStorage.setItem('bibledesk_study_persona', studyPersona);
     }
 
-    // If user requested sample workspace, seed it
-    if (loadSampleWorkspace) {
-      try {
-        fetch('/api/system/repair', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'seed_sample_data' }),
-        }).catch(() => {});
-      } catch {
-        // Continue seamlessly
-      }
-    }
-
     const prefs: UserOnboardingPreferences = {
       translation,
       studyPersona,
       themePreference: 'parchment',
-      loadSampleWorkspace,
     };
 
     onComplete?.(prefs);
@@ -264,7 +248,7 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
           </div>
         )}
 
-        {/* ── STEP 3: Workspace Starter ── */}
+        {/* ── STEP 3: Workspace ── */}
         {step === 3 && (
           <div className={styles.stepContent}>
             <div className={styles.stepBadge}>
@@ -272,38 +256,7 @@ export default function OnboardingModal({ forceOpen = false, onClose, onComplete
               <span>Step 3 of 4 · Workspace</span>
             </div>
             <h2 className={`${styles.stepTitle} text-serif`}>Prepare your study workspace</h2>
-            <p className={styles.stepDescription}>Choose whether to load sample study material. Reading does not require an account.</p>
-            {/* Starter Study Workspace Toggle */}
-            <div
-              style={{
-                background: 'rgba(107, 142, 123, 0.1)',
-                border: '1px solid rgba(107, 142, 123, 0.25)',
-                borderRadius: '0.65rem',
-                padding: '0.85rem 1rem',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '10px',
-                marginBottom: '1rem',
-                cursor: 'pointer',
-              }}
-              onClick={() => setLoadSampleWorkspace(!loadSampleWorkspace)}
-            >
-              <input
-                type="checkbox"
-                checked={loadSampleWorkspace}
-                onChange={(e) => setLoadSampleWorkspace(e.target.checked)}
-                style={{ marginTop: '3px', cursor: 'pointer' }}
-              />
-              <div>
-                <strong style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
-                  Load Starter Study Workspace
-                </strong>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
-                  Pre-loads sample personal notes, thematic study collections, and a reading plan so you can immediately see a working workspace.
-                </p>
-              </div>
-            </div>
-
+            <p className={styles.stepDescription}>Reading does not require an account. Choose a passage and add your own notes when you are ready.</p>
             <div className={styles.guaranteePill}>
               <Check size={15} color="#059669" />
               <span>Scripture reading, concordance search, Strong’s lexicons, and cross-references are available without an account.</span>
