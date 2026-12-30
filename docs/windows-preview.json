@@ -1,0 +1,11 @@
+{
+  "tag": "v1.0.0-beta.26",
+  "prerelease": true,
+  "platform": "windows-x64",
+  "format": "portable-zip",
+  "name": "BibleDesk-v26-Windows-x64-Portable.zip",
+  "bytes": 86894038,
+  "sha256": "166c13b0a55b99337ea1970e8312828e819572c58e3de6344e504664d5acad27",
+  "download": "https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.0-beta.26/BibleDesk-v26-Windows-x64-Portable.zip",
+  "notes": "https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26"
+}

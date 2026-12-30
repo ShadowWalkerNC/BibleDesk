@@ -10,7 +10,7 @@
 // auth + RLS + moderation). Prayer content is sensitive; local-first is the
 // project's identity.
 
-import { 
+import type {
   PrayerContact, 
   PrayerCommitment, 
   PrayerCheckin, 
@@ -39,54 +39,6 @@ export const FOLLOWUP_TEMPLATES = [
     id: 'gentle_checkin',
     title: 'No-Pressure Follow-up',
     text: 'Checking in after your prayer request. No pressure to reply, just wanted you to know I\'m standing with you.'
-  }
-];
-
-export const DEFAULT_CONTACTS: PrayerContact[] = [
-  {
-    id: 'default-contact-1',
-    display_name: 'Sarah (Family)',
-    category: 'Family',
-    is_sensitive: false,
-    is_archived: false,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
-  },
-  {
-    id: 'default-contact-2',
-    display_name: 'Pastor David & Leadership',
-    category: 'Church',
-    is_sensitive: false,
-    is_archived: false,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
-  }
-];
-
-export const DEFAULT_COMMITMENTS: PrayerCommitment[] = [
-  {
-    id: 'default-commit-1',
-    contact_id: 'default-contact-1',
-    title: 'Health, peace, and spiritual strength',
-    private_details: 'Recovering from surgery, praying for restorative rest and God\'s peace.',
-    recurrence_rule: 'daily',
-    timezone: 'UTC',
-    next_due_at: new Date().toISOString(),
-    status: 'active',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
-  },
-  {
-    id: 'default-commit-2',
-    contact_id: 'default-contact-2',
-    title: 'Wisdom for sermon series and community outreach',
-    private_details: 'Guiding the church body through current season.',
-    recurrence_rule: 'weekly',
-    timezone: 'UTC',
-    next_due_at: new Date(Date.now() - 3600000).toISOString(), // Due now
-    status: 'active',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
   }
 ];
 
@@ -151,31 +103,21 @@ export function calculateNextDue(
 }
 
 export function loadPrayerCareStore(): PrayerCareStore {
-  if (typeof window === 'undefined') {
-    return { contacts: DEFAULT_CONTACTS, commitments: DEFAULT_COMMITMENTS, checkins: [], followups: [] };
-  }
+  const empty: PrayerCareStore = { contacts: [], commitments: [], checkins: [], followups: [] };
+  if (typeof window === 'undefined') return empty;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const initial: PrayerCareStore = {
-        contacts: DEFAULT_CONTACTS,
-        commitments: DEFAULT_COMMITMENTS,
-        checkins: [],
-        followups: []
-      };
-      savePrayerCareStore(initial);
-      return initial;
-    }
+    if (!raw) return empty;
     const parsed = JSON.parse(raw);
     return {
-      contacts: parsed.contacts || DEFAULT_CONTACTS,
-      commitments: parsed.commitments || DEFAULT_COMMITMENTS,
+      contacts: parsed.contacts || [],
+      commitments: parsed.commitments || [],
       checkins: parsed.checkins || [],
       followups: parsed.followups || []
     };
-  } catch (err) {
-    console.error('Failed to load prayer circle store:', err);
-    return { contacts: DEFAULT_CONTACTS, commitments: DEFAULT_COMMITMENTS, checkins: [], followups: [] };
+  } catch {
+    // Leave unreadable records in place. Reading never initializes or replaces storage.
+    return empty;
   }
 }
 

@@ -1,7 +1,13 @@
 # BibleDesk Architecture
 
 > **Status:** Phase 0 — local-first Bible foundation
-> **Updated:** 2026-12-27
+> **Updated:** 2026-12-30
+
+## Release identity
+
+The website package version identifies the transitional web service. Its health response does not attest to a desktop installer, database readiness or sync. The Windows [preview record](docs/windows-preview.json) pins the public GitHub prerelease. The private Rust candidate keeps its own build and edition identities. Preserve existing reading records under their original editions.
+
+The sections below describe the legacy web architecture. AI integrations and archived shells are excluded from the release scope.
 
 BibleDesk is a Next.js 16 and React 19 web application. Its product center is the bundled public-domain Bible reader and search experience. AI, JWT accounts on Railway PostgreSQL, public prayer, and Google Prayer Care exports are optional server capabilities.
 
