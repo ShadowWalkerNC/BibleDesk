@@ -3,6 +3,10 @@
 > **Status:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Windows 1.0.0
+
+The Git tree under `windows/1.0.0/` preserves the exact native release snapshot. The web build excludes this directory. [Desktop verification metadata](docs/windows-1.0.0.json) identifies the unsigned U.S. build independently of the web service and the public portable preview. The landing page and download page read the Windows installer record. The beta.26 ZIP has a separate historical record.
+
 ## Hosted release identity and support
 
 The health endpoint reports process availability and the web package version. The feedback page passes only that version from the server to the form. Optional window grouping uses a local media query on request. No analytics endpoint, identifiers, storage or background reporting are involved in this feature. Windows downloads use their own tag and digest.
@@ -30,7 +34,7 @@ BibleDesk is a Next.js 16 and React 19 web application. Its product center is th
 | `/study-resources` | Plans, daily reading, memory, catechisms, creeds and encouragement in one hub |
 | `/prayer` | Local private commitments and the consent-based public Prayer Atlas |
 | `/developers` | REST API, SDK and MCP documentation |
-| `/download` | PWA installation guidance and accurate status of parked native shells |
+| `/download` | Windows 1.0.0 Setup, checksums and previous portable preview |
 | `/pricing` | Transparent 100% free + BYOK access explanation (paid checkout disabled with HTTP `410`) |
 | `/login` | JWT email/password auth (`/api/auth/*`), with a local profile only in explicitly local/development builds |
 | `/mod` | Server-authorized moderation UI |

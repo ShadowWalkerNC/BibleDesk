@@ -3,6 +3,11 @@
 > **Phase:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Windows distribution
+
+- [x] Preserve the Windows 1.0.0 source and verify the exact unsigned installer inventory, starter and four optional edition hashes.
+- [ ] Record clean install, upgrade, uninstall and library preservation on the exact 1.0.0 installer. Earlier candidate results are separate.
+
 ## Release and community
 
 Keep the verified portable preview until the final installer, included edition files, delivery territory and signature status match the release evidence. Check the download, README and GitHub asset together. Publish community invitations only after verifying an official public destination. Keep support context opt-in and separate from issue consent.

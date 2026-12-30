@@ -1,8 +1,7 @@
-// Public product label and immutable legacy package identity are separate.
+// Historical portable preview only. See docs/windows-1.0.0.json for Setup.
 export const WINDOWS_VERSION = 'V1 preview (v1.0.0-beta.26)';
 export const WINDOWS_ARTIFACT_TAG = 'v1.0.0-beta.26';
 export const WINDOWS_NOTES = 'https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/' + WINDOWS_ARTIFACT_TAG;
-export const INSTALLER_STATUS = 'The one-click Windows installer is in final private validation and is not yet available for public download.';
 export const V26_RELEASE_URL =
   'https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.0-beta.26/BibleDesk-v26-Windows-x64-Portable.zip';
 export const V26_ZIP_SHA256 =

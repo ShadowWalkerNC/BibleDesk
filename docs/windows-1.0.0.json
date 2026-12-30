@@ -1,0 +1,58 @@
+{
+  "version": "1.0.0",
+  "tag": "v1.0.0",
+  "releaseScope": "Windows x64, U.S. edition",
+  "nativeCommit": "b4305cbb15bb802880cc628b80091028b8723157",
+  "nativeTree": "2bdca0e147fb115a225dea2a3e2c621ff455ec49",
+  "nativeSource": "https://github.com/ShadowWalkerNC/BibleDesk/tree/b4305cbb15bb802880cc628b80091028b8723157",
+  "sourceManifestSha256": "154c7cbc71342e43b589ec1c70a2d9dbfa8a83b13fc3ebd61f693a7755372acb",
+  "platform": "windows-x64",
+  "territory": "US",
+  "filename": "BibleDesk-1.0.0-Windows-x64-Setup.exe",
+  "bytes": 46829758,
+  "sha256": "9d26753a98b06746790d1338bff3e2b72145efc54afc8e7ff0a79b8d117ac787",
+  "signed": false,
+  "download": "https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.0/BibleDesk-1.0.0-Windows-x64-Setup.exe",
+  "desktopSha256": "9c6d36f32b091399e53a330840e0dfd8cb3187d44fdf9d6b578c8ac9dd37aea9",
+  "desktopBytes": 19036672,
+  "payloads": 22,
+  "automaticUpdates": false,
+  "editions": [
+    {
+      "id": "WEB",
+      "title": "World English Bible Classic (66-book selection)",
+      "sha256": "fd0f5dc56569dfc32153ddfe140f31188b1db5581b35e2a350d6b9ce3314c731",
+      "bytes": 6316321,
+      "rights": "https://www.ebible.org/eng-web/copyright.htm"
+    },
+    {
+      "id": "ASV",
+      "title": "American Standard Version (1901)",
+      "sha256": "21c75042fd6822cd3512ce5208652e3e720d10d9aaa67b4218994715b4f1012a",
+      "bytes": 6449718,
+      "rights": "https://ebible.org/eng-asv/copyright.htm"
+    },
+    {
+      "id": "DBY",
+      "title": "Darby Translation",
+      "sha256": "622766bb78001ebf878a63b62a3b98973f4954d5cd6e1de7bc1a0117d17458ca",
+      "bytes": 6398436,
+      "rights": "https://www.ebible.org/engDBY/copyright.htm"
+    },
+    {
+      "id": "YLT",
+      "title": "Young's Literal Translation",
+      "sha256": "118e88eb10ddfd32c6d6dc1c78f59bfa0793c9caadcb2bd5295b337a80b68609",
+      "bytes": 6463531,
+      "rights": "https://www.ebible.org/engylt/copyright.htm"
+    },
+    {
+      "id": "BSB",
+      "title": "Berean Standard Bible, Third Printing",
+      "sha256": "690ee024ca9fa3673f5ffaf87bd961545c9bbc16b5b4ba2fab83d9338c3cf08e",
+      "bytes": 4426575,
+      "rights": "https://berean.bible/terms.htm"
+    }
+  ],
+  "notes": "https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0"
+}

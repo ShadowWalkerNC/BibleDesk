@@ -5,16 +5,16 @@ import {
 } from 'lucide-react';
 import styles from './MarketingShowcase.module.css';
 
-import { INSTALLER_STATUS, WINDOWS_VERSION } from '@/lib/windows-release';
+import WINDOWS_SOURCE from '../../../docs/windows-1.0.0.json';
 
 export { V26_RELEASE_URL, V26_ZIP_SHA256, V26_EXE_SHA256, V26_SERVER_SHA256 } from '@/lib/windows-release';
 
 const milestones = [
   {
-    id: 'V1', title: 'Scripture study foundation', status: 'Baseline available',
+    id: 'V1', title: 'Scripture study foundation', status: 'Windows 1.0.0 available',
     items: [
-      'The public Windows beta.26 preview includes offline reading, local notes, search and study tools.',
-      'The public Windows beta.26 preview is available as the portable ZIP with its setup helper. The one-click installer is in final private validation; physical install, upgrade, removal and recovery must pass before it becomes the primary download.',
+      'Read WEB Classic offline with local notes and search. Choose up to four additional editions in Setup.',
+      'The Windows installer is unsigned. Verify the checksum and back up your library before installing.',
       'We plan accessibility and study tool improvements for V1.1, a shared Rust server with optional sync for V1.2, and Mac and Linux packages for V1.3.',
       'Planned signed updates with stable and beta channels and the choice to defer.',
     ],
@@ -43,14 +43,14 @@ export default function MarketingShowcase() {
       <section className={styles.hero}>
         <div className={styles.heroInner}>
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}><span className={styles.liveDot} /> Windows · {WINDOWS_VERSION}</p>
+            <p className={styles.eyebrow}><span className={styles.liveDot} /> Windows · {WINDOWS_SOURCE.version}</p>
             <h1>Read the Word.<br /><em>Explore its context.</em></h1>
             <p className={styles.lead}>Read the Bible for free, even offline. Follow cross-references, explore the original languages and keep your notes beside the passage.</p>
             <div className={styles.actions}>
               <Link href="/download" className={styles.primary}><Download size={18} /> Download for Windows <ArrowRight size={17} /></Link>
               <a href="#experience" className={styles.secondary}>See BibleDesk <ArrowDown size={16} /></a>
             </div>
-            <p className={styles.fine}>Windows 10/11 x64 · 82.9 MiB portable ZIP · ASV and WEB included. No account needed for offline reading.</p>
+            <p className={styles.fine}>Windows 10/11 x64 · U.S. edition · Unsigned installer · WEB Classic included. No account needed for offline reading.</p>
             <Link href="/download" className={styles.textLink}>Setup guide and checksums <ArrowRight size={14} /></Link>
           </div>
           <figure className={styles.heroFigure}>
@@ -74,7 +74,7 @@ export default function MarketingShowcase() {
         <div className={styles.sectionHeader}>
           <p className={styles.eyebrowLight}>The experience</p>
           <h2 id="shots-heading">Scripture stays at the center.</h2>
-          <p>Open study tools when you need them, then return to the text. These screenshots show the current beta.26 Windows preview.</p>
+          <p>Open study tools when you need them, then return to the text. These screenshots show the earlier beta.26 Windows preview.</p>
         </div>
         <div className={styles.gallery}>
           <figure className={styles.featureShot}>
@@ -102,11 +102,11 @@ export default function MarketingShowcase() {
             <article id="readers" className={styles.card}>
               <BookOpen size={26} /><h3>Individual readers</h3>
               <p>Compare ASV and WEB, look up words and save your observations. Keep a backup of your local library, especially before changing computers.</p>
-              <Link href="/download" className={styles.textLink}>Get the Windows preview <ArrowRight size={15} /></Link>
+              <Link href="/download" className={styles.textLink}>Get BibleDesk for Windows <ArrowRight size={15} /></Link>
             </article>
             <article id="churches" className={styles.card}>
               <Users size={26} /><h3>Churches and groups</h3>
-              <p>The Windows preview lets you preview Church on one computer. Use fictional examples. Shared study spaces with invitations and roles are planned for V2.</p>
+              <p>Shared study spaces with invitations and roles are planned for V2.</p>
               <a href="#roadmap" className={styles.textLink}>Explore the Church roadmap <ArrowRight size={15} /></a>
             </article>
             <article id="developers" className={styles.card}>
@@ -126,9 +126,9 @@ export default function MarketingShowcase() {
             <p>The beta.26 Windows preview is available now. Private validation and prototype milestones are not public releases. Physical acceptance and production readiness remain separate gates; release dates are open.</p>
           </div>
           <aside id="matrix-heading" className={styles.releaseCard} aria-label="Current release status">
-            <div className={styles.releaseBadge}><CheckCircle2 size={16} /> Windows preview available</div>
-            <h3>{WINDOWS_VERSION}</h3>
-            <p>Windows x64 portable ZIP. {INSTALLER_STATUS}</p>
+            <div className={styles.releaseBadge}><CheckCircle2 size={16} /> Windows installer available</div>
+            <h3>{WINDOWS_SOURCE.version}</h3>
+            <p>Windows x64 · U.S. edition · Unsigned Setup.exe. Automatic updates are off.</p>
             <Link href="/download" className={styles.textLink}>Download and technical details <ArrowRight size={14} /></Link>
           </aside>
         </div>
@@ -149,7 +149,7 @@ export default function MarketingShowcase() {
         <div className={styles.onlineInner}>
           <div><p className={styles.eyebrow}>Web reader</p><h2 id="online-heading">Read in your browser.</h2>
           <p>Open a passage, search a translation or follow cross-references without signing in. The web reader has its own edition list. The new Rust service is still in development.</p><Link href="/bible" className={styles.primary}>Open web reader <ArrowRight size={17} /></Link></div>
-          <div className={styles.previewBox}><Globe size={28} /><h3>Your library today</h3><p>The Windows preview keeps your notes on this computer. It does not sync them with a web account. Back up your library somewhere only you can access.</p><span className={styles.planned}><Clock size={15} /> Desktop sync unavailable</span></div>
+          <div className={styles.previewBox}><Globe size={28} /><h3>Your library today</h3><p>BibleDesk for Windows keeps your notes on this computer. It does not sync them with a web account. Back up your library somewhere only you can access.</p><span className={styles.planned}><Clock size={15} /> Desktop sync unavailable</span></div>
         </div>
       </section>
 
@@ -166,7 +166,7 @@ export default function MarketingShowcase() {
         <div className={styles.footerInner}><div><strong>BibleDesk</strong><p>Scripture study. Local first. Source-backed.</p></div>
           <nav aria-label="Footer navigation"><Link href="/download">Downloads</Link><a href="#roadmap">Roadmap</a><Link href="/developers">Developers</Link><Link href="/feedback">Feedback</Link><a href="https://github.com/ShadowWalkerNC/BibleDesk/releases">GitHub releases</a></nav>
         </div>
-        <div className={styles.footerBottom}>BibleDesk for Windows · {WINDOWS_VERSION} · Free to read offline<br />Hosted web/API · <a href="/api/health">service health and version</a></div>
+        <div className={styles.footerBottom}>BibleDesk for Windows · {WINDOWS_SOURCE.version} · Free to read offline<br />Hosted web/API · <a href="/api/health">service health and version</a></div>
       </footer>
     </>
   );

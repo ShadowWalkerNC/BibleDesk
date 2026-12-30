@@ -1,3 +1,4 @@
+import WINDOWS_SOURCE from '../../../docs/windows-1.0.0.json';
 import Link from 'next/link';
 import { TRANSLATIONS } from '@/types';
 import {
@@ -14,7 +15,7 @@ import PageHeader from '@/components/PageHeader/PageHeader';
 import styles from './page.module.css';
 
 import {
-  WINDOWS_VERSION, WINDOWS_ARTIFACT_TAG, WINDOWS_NOTES, INSTALLER_STATUS,
+  WINDOWS_VERSION, WINDOWS_ARTIFACT_TAG, WINDOWS_NOTES,
   V26_RELEASE_URL, V26_ZIP_SHA256, V26_EXE_SHA256, V26_SERVER_SHA256,
   V26_LAUNCHER_SHA256,
 } from '@/lib/windows-release';
@@ -26,16 +27,47 @@ export default function DownloadPage() {
         <PageHeader
           icon={BookOpen}
           title="Download BibleDesk for Windows"
-          subtitle="V1 preview available for Windows 10 and 11 (64-bit)."
+          subtitle="Windows 10 and 11 (64-bit) · U.S. edition"
         />
 
-        <p className={styles.disclaimer}>
-          {INSTALLER_STATUS} Until the installer passes final acceptance, use the available beta.26 portable ZIP with its setup helper. You can read and take notes offline
-          without an account. The Windows preview does not sync your library with the web.
-        </p>
+        <section className={`${styles.card} glass-card`} aria-labelledby="setup-heading">
+          <div className={styles.sectionHeader}>
+            <Monitor size={22} className={styles.sectionIcon} />
+            <h2 className={styles.sectionTitle} id="setup-heading">BibleDesk {WINDOWS_SOURCE.version} for Windows</h2>
+          </div>
+          <p className={styles.sectionDesc}>
+            Read offline without an account. Setup includes World English Bible Classic (66 books).
+            Choose ASV 1901, Darby, Young’s Literal or Berean Standard Bible (Third Printing) during installation.
+          </p>
+          <p className={styles.disclaimer}>
+            <strong>Unsigned installer and app.</strong> Windows may show an unknown publisher.
+            Check the file before running it. A matching hash verifies the file against this record, not the publisher’s identity.
+          </p>
+          <p>
+            <a href={WINDOWS_SOURCE.download} className={styles.outlineLink}>
+              <Download size={14} aria-hidden="true" /> Download Setup.exe ({(WINDOWS_SOURCE.bytes / 1048576).toFixed(1)} MiB)
+            </a>
+          </p>
+          <ol className={styles.steps}>
+            <li><ShieldCheck size={14} aria-hidden="true" /><span>In PowerShell, run this command in the download folder. Stop if the SHA-256 differs.</span></li>
+          </ol>
+          <pre className={styles.codeBlock}><code>{`Get-FileHash -Algorithm SHA256 .\\${WINDOWS_SOURCE.filename}
+${WINDOWS_SOURCE.bytes.toLocaleString('en-US')} bytes
+SHA-256: ${WINDOWS_SOURCE.sha256}`}</code></pre>
+          <p className={styles.sectionDesc}>
+            Close BibleDesk and back up your entire library. Run Setup under your usual Windows account.
+            For a new installation, choose separate app and library folders. On upgrade, keep the registered library.
+            If Setup cannot verify the old installation, stop and keep your files.
+          </p>
+          <p className={styles.hint}>
+            Automatic updates are off. Press F1 for feedback. Review the draft before sending from your email app.
+            Version and platform are optional and off by default.
+          </p>
+          <a href={WINDOWS_SOURCE.notes} className={styles.outlineLink}>Release notes and source <ExternalLink size={15} /></a>
+        </section>
 
-        {/* 1. Windows Beta Portable & Safe CMD Setup */}
-        <section className={`${styles.card} glass-card`}>
+        <details className={`${styles.card} glass-card`}>
+          <summary>Earlier portable preview · beta.26 ZIP and checksums</summary>
           <div className={styles.sectionHeader}>
             <Monitor size={22} className={styles.sectionIcon} />
             <div>
@@ -81,7 +113,7 @@ export default function DownloadPage() {
           </ol>
 
           <h3 className={styles.sectionTitle}>Technical package details and SHA-256 checksums</h3>
-          <p className={styles.hint}>The current public Windows preview uses the immutable package and release tag <code>{WINDOWS_ARTIFACT_TAG}</code> ; it is not a new stable installer. The file and checksums have not changed.</p>
+          <p className={styles.hint}>The older Windows preview uses the immutable package and release tag <code>{WINDOWS_ARTIFACT_TAG}</code>. Its checksums apply only to this preview.</p>
           <pre className={styles.codeBlock}>
             <code>{`BibleDesk-v26-Windows-x64-Portable.zip (86,894,038 bytes)
 SHA-256: ${V26_ZIP_SHA256}
@@ -101,7 +133,8 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
             If you used the setup script, replace &quot;path&quot; with that installation folder in
             {' '}<code>SETUP-BIBLEDESK.cmd /UNINSTALL /INSTALLDIR &quot;path&quot;</code>. Keep your library separate.
           </p>
-        </section>
+          <a href={WINDOWS_NOTES} className={styles.outlineLink}>Preview release notes</a>
+        </details>
 
         <section className={`${styles.card} glass-card`}>
           <div className={styles.sectionHeader}>
@@ -114,8 +147,8 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
             Strong’s numbers open dictionary entries. The web reader has no verified word-by-word links.
           </p>
           <p className={styles.sectionDesc}>
-            For offline Windows reading, the public beta.26 download includes ASV and WEB.
-            Separate edition packs are unavailable for public download. The new Windows installer is still in testing.
+            Use Setup to select offline editions.
+            Separate edition packs are unavailable for public download.
             Your Windows library does not sync with the web reader. Keep a private backup before moving computers.
           </p>
           <Link href="/feedback" className={styles.outlineLink}>Help / Feedback</Link>
@@ -125,19 +158,12 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
           <h2 className={styles.sectionTitle}>Planned platforms and updates</h2>
           <p className={styles.sectionDesc}>
             Plans include Mac, Linux, shared church spaces and Android.
-            The Windows Church preview runs on one computer. Use fictional examples only.
+
             We also plan signed updates with a choice of stable or beta releases.
           </p>
         </section>
 
         <Link href="/#roadmap" className={styles.outlineLink}>View the V1–V5 roadmap</Link>
-        <Link
-          href={WINDOWS_NOTES}
-          className={styles.outlineLink}
-        >
-          <span>Technical release notes ({WINDOWS_ARTIFACT_TAG})</span>
-          <ExternalLink size={12} />
-        </Link>
       </div>
     </div>
   );
