@@ -36,6 +36,7 @@ import { BIBLE_BOOKS, getBookChapters, getNextChapter, getPrevChapter, parseRefe
 import { READING_PLANS } from '@/lib/plansData';
 import { TRANSLATIONS, isPublicTranslation, isStoredTranslation, type TranslationId, type BibleVerse, type BibleAnswer } from '@/types';
 import { authHeaders, getAuthToken, getAuthUser, subscribeAuth } from '@/lib/client-auth';
+import type { SearchResultItem } from '@/lib/bible-local';
 import styles from './page.module.css';
 import { dictionaryId, derivationParts, matchesTarget, mergeReferences } from './study-links';
 
@@ -139,10 +140,17 @@ function BibleReaderContent() {
   const [isKnowledgeDrawerOpen, setIsKnowledgeDrawerOpen] = useState(false);
   // e-Sword parity states
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchTotal, setSearchTotal] = useState(0);
+  const [submittedSearch, setSubmittedSearch] = useState<{ query: string } | null>(null);
+  const [searchResponse, setSearchResponse] = useState<{
+    request: typeof submittedSearch;
+    edition: TranslationId;
+    results: SearchResultItem[];
+    total: number;
+    error?: string;
+  } | null>(null);
+  const matches = searchResponse?.request === submittedSearch && searchResponse?.edition === selectedTranslation
+    ? searchResponse : null;
+  const searching = !!submittedSearch && !matches;
 
   // Cross-references (B03: real TSK data via /api/bible/lexicon?reference=)
   interface CrossRefItem { reference: string; text: string; connectionReason: string; }
@@ -378,7 +386,7 @@ function BibleReaderContent() {
     const qParam = searchParams.get('q');
     if (qParam && qParam.trim()) {
       setActiveTab('search');
-      void runSearch(qParam.trim());
+      runSearch(qParam.trim());
     }
 
     // ?strongs=... — open the lexicon view for that code via B03's fetch path.
@@ -906,41 +914,49 @@ function BibleReaderContent() {
     }
   };
 
-  // Concordance Search Handlers
-  const runSearch = async (query: string) => {
+  function runSearch(query: string) {
     const q = query.trim();
     if (!q) return;
-
     setSearchQuery(q);
-    setSearching(true);
-    setSearchError(null);
-    try {
-      const res = await fetch(`/api/bible/search?query=${encodeURIComponent(q)}&translation=${selectedTranslation}`);
-      const data = await res.json();
-      if (data.success) {
-        setSearchResults(data.results);
-        setSearchTotal(data.total);
-      } else {
-        setSearchError(data.error || 'Search query failed.');
-        setSearchResults([]);
-        setSearchTotal(0);
-      }
-    } catch (err) {
-      console.error('[bible] search query error:', err);
-      setSearchError('Search request timed out or failed.');
-      setSearchResults([]);
-      setSearchTotal(0);
-    } finally {
-      setSearching(false);
+    const code = dictionaryId(q);
+    if (code) {
+      setSubmittedSearch(null);
+      openStudyPanel('connected');
+      openStrongsDefinition(code);
+      return;
     }
-  };
+    setSubmittedSearch({ query: q });
+  }
 
-  const handleSearchSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await runSearch(searchQuery);
-  };
+  useEffect(() => {
+    if (!submittedSearch) return;
+    const edition = selectedTranslation;
+    const { query } = submittedSearch;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ query, translation: edition });
+    async function search() {
+      try {
+        const res = await fetch(`/api/bible/search?${params}`, { signal: controller.signal });
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        // The server normalizes Psalm references. The request object keeps results scoped across spelling changes.
+        if (!res.ok || !data.success || data.translation !== edition || data.source !== 'local') {
+          setSearchResponse({ request: submittedSearch, edition, results: [], total: 0,
+            error: data.error || 'No verified search results for this edition.' });
+          return;
+        }
+        setSearchResponse({ request: submittedSearch, edition, results: data.results, total: data.total });
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearchResponse({ request: submittedSearch, edition, results: [], total: 0, error: 'Search unavailable. Try again.' });
+        }
+      }
+    }
+    void search();
+    return () => controller.abort();
+  }, [submittedSearch, selectedTranslation]);
 
-  const handleNavigateFromSearch = (res: any) => {
+  const handleNavigateFromSearch = (res: SearchResultItem) => {
     const canonicalBook = normalizeCanonicalBook(String(res.book)) ?? res.book;
     startTransition(() => {
       setVerseJump({ verse: res.verse });
@@ -1667,12 +1683,13 @@ function BibleReaderContent() {
                 {activeTab === 'search' && (
                   <div id="search-tab" className={styles.tabPanel}>
                     <div className={styles.searchContainer}>
-                      <form onSubmit={handleSearchSubmit} className={styles.searchForm}>
+                      <form onSubmit={e => { e.preventDefault(); runSearch(searchQuery); }} className={styles.searchForm}>
                         <input
                           type="text"
                           value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search word, phrase, or Strong's tag (e.g. grace, G2889)..."
+                          onChange={e => { setSearchQuery(e.target.value); setSubmittedSearch(null); }}
+                          aria-label="Search Scripture or look up a Strong’s number"
+                          placeholder="Word, phrase or Strong’s number"
                           className={styles.searchInput}
                         />
                         <button type="submit" disabled={searching} className={styles.searchBtn}>
@@ -1680,31 +1697,35 @@ function BibleReaderContent() {
                         </button>
                       </form>
 
-                      {searchError && <p className={styles.searchError}>⚠️ {searchError}</p>}
-
                       {searching ? (
                         <div className={styles.tabLoading}>
                           <span className={styles.pulseGlow} />
                           <p>Searching the scriptures…</p>
                         </div>
-                      ) : searchResults.length > 0 ? (
+                      ) : matches?.error ? (
+                        <p role="alert" className={styles.searchError}>{matches.error}</p>
+                      ) : matches ? (
                         <div className={styles.searchResultsList}>
-                          <p className={styles.searchCount}>Found {searchTotal} occurrences (showing top {searchResults.length}):</p>
-                          {searchResults.map((res, i) => (
-                            <div
+                          <p role="status" className={styles.searchCount}>
+                            {matches.total
+                              ? `${matches.total} matching ${matches.total === 1 ? 'verse' : 'verses'} in ${matches.edition.toUpperCase()} · showing ${matches.results.length}`
+                              : `No matching verses in ${matches.edition.toUpperCase()}. Try a different word or phrase.`}
+                          </p>
+                          {matches.results.map((res, i) => (
+                            <button type="button" style={{ color: 'inherit', textAlign: 'start', whiteSpace: 'normal' }}
                               key={i}
                               className={styles.searchCard}
                               onClick={() => handleNavigateFromSearch(res)}
                               title={`Jump to ${res.reference} in the reader`}
                             >
                               <span className={styles.searchRef}><BookOpen size={13} style={{ marginRight: '4px', verticalAlign: 'middle' }} />{res.reference}</span>
-                              <p className={`${styles.searchText} text-serif`}>&quot;{res.text}&quot;</p>
-                            </div>
+                              <span className={`${styles.searchText} text-serif`}>&quot;{res.text}&quot;</span>
+                            </button>
                           ))}
                         </div>
                       ) : (
                         <p className={styles.searchHint}>
-                          Type a keyword (e.g. &quot;covenant&quot;, &quot;repent&quot;) or a Strong&apos;s concordance tag (e.g. &quot;G746&quot;, &quot;H430&quot;) to run a full-text search.
+                          Search {selectedTranslation.toUpperCase()} for words or phrases. Enter a Strong’s number such as H2617 to open the dictionary. This edition has no verified word links.
                         </p>
                       )}
                     </div>

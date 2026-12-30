@@ -5,6 +5,8 @@
 
 ## Reader acceptance
 
+- [x] Separate text search from dictionary lookup and keep counts scoped to the selected web edition.
+
 - [ ] Verify H2617 to H2616 and back with keyboard, touch and Hebrew diacritics. Confirm John 3:16 to Romans 5:8 and back restores the exact target and edition.
 - [ ] Require exact source and token identities before enabling inline links or displaying counts for any edition.
 

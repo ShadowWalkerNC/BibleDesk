@@ -5,7 +5,7 @@
 
 ## Reader study boundaries
 
-Keep dictionary lookups separate from verse evidence. The reference trail retains the edition and verse. Database results rank destinations. Only the translation-specific local reference response supplies preview text. Discard superseded responses and exclude other targets from Study Sheet exports.
+Web text search uses the selected local module. A miss returns zero matching verses without forwarding the query to another service. Keep dictionary lookups separate from verse evidence. The reference trail retains the edition and verse. Database results rank destinations. Only the translation-specific local reference response supplies preview text. Discard superseded responses and exclude other targets from Study Sheet exports.
 
 ## Release identity
 
