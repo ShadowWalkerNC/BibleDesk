@@ -541,3 +541,108 @@
     display: flex;
   }
 }
+
+/* The existing More menu renders a fixed sheet, not a third flex child. */
+.mobileDrawerOverlay {
+  display: none;
+}
+
+@media (max-width: 768px), (max-height: 520px) and (max-width: 932px) {
+  .mobileDrawerOverlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 201;
+    align-items: flex-end;
+    background: rgba(20, 34, 52, 0.45);
+  }
+
+  .mobileDrawerContent {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    width: 100%;
+    min-width: 0;
+    max-height: 90vh;
+    max-height: 90dvh;
+    padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #142234;
+    color: #e5ebf3;
+    border-top: 1px solid rgba(225, 190, 126, 0.35);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 32px rgba(20, 34, 52, 0.28);
+  }
+
+  .mobileDrawerHandleBar { display: flex; justify-content: center; }
+  .mobileDrawerHandle {
+    width: 32px;
+    height: 4px;
+    border-radius: 2px;
+    background: #cbd5e1;
+  }
+
+  .mobileDrawerHeader,
+  .mobileDrawerBrand,
+  .mobileUserRow {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  .mobileDrawerHeader { justify-content: space-between; }
+
+  .mobileDrawerCloseBtn,
+  .mobileQuickJumpBtn,
+  .mobileCategoryCard,
+  .mobileSignInBtn {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.55rem 0.65rem;
+    box-sizing: border-box;
+    border: 1px solid rgba(229, 235, 243, 0.20);
+    border-radius: var(--radius-xs);
+    background: #1f3147;
+    color: #e5ebf3;
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .mobileDrawerCloseBtn { width: 44px; justify-content: center; padding: 0; flex-shrink: 0; }
+  .mobileQuickJumpBtn { width: 100%; }
+  .mobileDrawerLinks { display: grid; gap: 0.75rem; min-width: 0; }
+  .mobileCategory { display: grid; gap: 0.35rem; min-width: 0; }
+  .mobileCategoryTitle { color: #e1be7e; font-size: 0.8rem; font-weight: 600; }
+
+  .mobileCategoryGrid {
+    display: grid;
+    gap: 0.35rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mobileCategoryCard {
+    font-size: 0.84rem;
+    overflow-wrap: anywhere;
+  }
+
+  .mobileCategoryCard:hover,
+  .mobileSignInBtn:hover { color: #e1be7e; background: #2e4359; }
+  .mobileCategoryCardActive { color: #e1be7e; border-color: #e1be7e; }
+  .mobileCategoryIcon,
+  .mobileQuickJumpBtn svg,
+  .mobileSignInBtn svg { flex-shrink: 0; }
+  .mobileDrawerFooter { border-top: 1px solid rgba(229, 235, 243, 0.15); padding-top: 0.6rem; }
+  .mobileSignInBtn { justify-content: center; }
+  .mobileDrawerCloseBtn:focus-visible,
+  .mobileQuickJumpBtn:focus-visible,
+  .mobileCategoryCard:focus-visible,
+  .mobileSignInBtn:focus-visible { outline: 2px solid #e1be7e; outline-offset: 2px; }
+}
