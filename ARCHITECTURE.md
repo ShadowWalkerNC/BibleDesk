@@ -3,6 +3,10 @@
 > **Status:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Public boundaries after 1.0.0
+
+The hosted guest surface exposes service health, policies and a reviewed support draft. The telemetry page reuses the feedback form. It has no automatic reporting or saved tracking consent. Detailed diagnostics require a verified administrator on every deployment. Browser repair and sample seeding are retired. Browser-only export does not request account rows. The separate signed-in option requires an unchanged session. Browser restore remains unavailable because the older path could overwrite local records and send writes without a verified restore plan.
+
 ## Windows 1.0.0
 
 The Git tree under `windows/1.0.0/` preserves the exact native release snapshot. The web build excludes this directory. [Desktop verification metadata](docs/windows-1.0.0.json) identifies the unsigned U.S. build independently of the web service and the public portable preview. The landing page and download page read the Windows installer record. The beta.26 ZIP has a separate historical record.

@@ -15,7 +15,7 @@ const milestones = [
     items: [
       'Read WEB Classic offline with local notes and search. Choose up to four additional editions in Setup.',
       'The Windows installer is unsigned. Verify the checksum and back up your library before installing.',
-      'We plan accessibility and study tool improvements for V1.1, a shared Rust server with optional sync for V1.2, and Mac and Linux packages for V1.3.',
+      'We plan accessibility and study tool improvements for V1.1, a shared Rust server with optional sync for V2, and separate Mac and Linux packages after platform testing.',
       'Planned signed updates with stable and beta channels and the choice to defer.',
     ],
   },
@@ -24,8 +24,8 @@ const milestones = [
     items: ['Private loopback sync and fictional church tests have passed. Desktop integration and real hosted service are not released.', 'Church-owned or hosted server with separate data, invitations and roles.', 'Groups, pastor-published resources, sermon scheduling, private or consent-based prayer, approved casting.', 'V2.1 additional editions only with verified source and permissions.'],
   },
   {
-    id: 'V3', title: 'Mobile and displays', status: 'Private browser prototype',
-    items: ['A private Rust-backed browser reader has passed fictional-data and responsive checks; it is not an app-store release.', 'Android development is deferred; iOS and TV remain future platforms.', 'Test the shared reader on touchscreens and televisions, including navigation by remote control.'],
+    id: 'V3', title: 'Android phone and tablet', status: 'Private browser prototype',
+    items: ['A private Rust-backed browser reader has passed fictional-data and responsive checks; it is not an app-store release.', 'Android phone and tablet source is under review. No Android package is available.', 'Verify touch, accessibility and offline reading on physical phones and tablets.'],
   },
   {
     id: 'V4', title: 'Deeper learning', status: 'Private prototype',
@@ -54,7 +54,7 @@ export default function MarketingShowcase() {
             <Link href="/download" className={styles.textLink}>Setup guide and checksums <ArrowRight size={14} /></Link>
           </div>
           <figure className={styles.heroFigure}>
-            <div className={styles.frameLabel}><span><Monitor size={15} /> BibleDesk desktop</span><span>beta.26 preview</span></div>
+            <div className={styles.frameLabel}><span><Monitor size={15} /> BibleDesk desktop</span><span>Archived beta.26</span></div>
             <img src="/screenshots/01_v26_1280x720_slim_rail.png" alt="Actual BibleDesk beta.26 Windows preview, showing Genesis chapter one on a cream reading canvas with a compact blue navigation rail" className={styles.heroImage} width={1254} height={694} />
             <figcaption>Genesis 1 · American Standard Version</figcaption>
           </figure>
@@ -74,7 +74,7 @@ export default function MarketingShowcase() {
         <div className={styles.sectionHeader}>
           <p className={styles.eyebrowLight}>The experience</p>
           <h2 id="shots-heading">Scripture stays at the center.</h2>
-          <p>Open study tools when you need them, then return to the text. These screenshots show the earlier beta.26 Windows preview.</p>
+          <p>Open study tools when you need them, then return to the text. Archived screenshots below show the earlier beta.26 preview. The current installer is version {WINDOWS_SOURCE.version}.</p>
         </div>
         <div className={styles.gallery}>
           <figure className={styles.featureShot}>
@@ -123,7 +123,7 @@ export default function MarketingShowcase() {
           <div className={styles.sectionHeader}>
             <p className={styles.eyebrowLight}>Version roadmap</p>
             <h2 id="roadmap-heading">From V1 to V5.</h2>
-            <p>The beta.26 Windows preview is available now. Private validation and prototype milestones are not public releases. Physical acceptance and production readiness remain separate gates; release dates are open.</p>
+            <p>Windows {WINDOWS_SOURCE.version} is available now. Private prototypes and rehearsals are not public releases.</p>
           </div>
           <aside id="matrix-heading" className={styles.releaseCard} aria-label="Current release status">
             <div className={styles.releaseBadge}><CheckCircle2 size={16} /> Windows installer available</div>
@@ -164,7 +164,7 @@ export default function MarketingShowcase() {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}><div><strong>BibleDesk</strong><p>Scripture study. Local first. Source-backed.</p></div>
-          <nav aria-label="Footer navigation"><Link href="/download">Downloads</Link><a href="#roadmap">Roadmap</a><Link href="/developers">Developers</Link><Link href="/feedback">Feedback</Link><a href="https://github.com/ShadowWalkerNC/BibleDesk/releases">GitHub releases</a></nav>
+          <nav aria-label="Footer navigation"><Link href="/download">Downloads</Link><a href="#roadmap">Roadmap</a><Link href="/developers">Developers</Link><Link href="/feedback">Feedback</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms and sources</Link><Link href="/telemetry">Telemetry</Link><Link href="/pricing">Pricing</Link><a href="https://github.com/ShadowWalkerNC/BibleDesk/releases">GitHub releases</a></nav>
         </div>
         <div className={styles.footerBottom}>BibleDesk for Windows · {WINDOWS_SOURCE.version} · Free to read offline<br />Hosted web/API · <a href="/api/health">service health and version</a></div>
       </footer>

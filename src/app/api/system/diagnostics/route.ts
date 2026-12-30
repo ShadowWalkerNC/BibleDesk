@@ -5,19 +5,12 @@ import { getDb } from '@/db';
 import { TRANSLATIONS } from '@/types';
 import { scriptureVerses, studyNotes, studyCollections } from '@/db/schema';
 import { sql } from 'drizzle-orm';
-import { isDatabaseConfigured } from '@/lib/answers';
+import webPackage from '../../../../../package.json';
 import { getAuthenticatedUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 function isAuthorizedDiagnosticsCaller(user: { id: string; email?: string } | null): boolean {
-  if (
-    process.env.NODE_ENV !== 'production' ||
-    process.env.NEXT_PUBLIC_SELF_HOSTED === 'true' ||
-    process.env.NEXT_PUBLIC_COMMUNITY_MODE === 'true'
-  ) {
-    return true;
-  }
   if (!user) return false;
   const adminIds = (process.env.ADMIN_USER_IDS || '')
     .split(',')
@@ -32,7 +25,10 @@ export async function GET(req: NextRequest) {
   let overallHealthy = true;
   const issues: string[] = [];
   const user = await getAuthenticatedUser(req);
-  const privileged = isAuthorizedDiagnosticsCaller(user);
+  if (!isAuthorizedDiagnosticsCaller(user)) {
+    return NextResponse.json({ success: false, error: 'Administrator access required.' },
+      { status: user ? 403 : 401, headers: { 'Cache-Control': 'no-store' } });
+  }
 
   // 1. Offline Scripture Modules Check
   const bibleFiles = TRANSLATIONS.map(t => `${t.id}.json`);
@@ -52,9 +48,7 @@ export async function GET(req: NextRequest) {
     checks.scriptures = {
       status: 'error',
       label: 'Offline Scripture Library',
-      description: privileged
-        ? `Some Bible files are missing (${missingBibles.join(', ')}).`
-        : 'Some offline Bible translation files are unavailable.',
+      description: `Some Bible files are missing (${missingBibles.join(', ')}).`,
       action: 'Restore the bundled public-domain translation modules.',
     };
   }
@@ -86,28 +80,20 @@ export async function GET(req: NextRequest) {
     await db.execute(sql`SELECT 1`);
     const dbLatency = Date.now() - dbStart;
 
-    if (privileged) {
-      const [verseCountRes, notesCountRes, collectionsCountRes] = await Promise.all([
-        db.select({ count: sql<number>`count(*)` }).from(scriptureVerses),
-        db.select({ count: sql<number>`count(*)` }).from(studyNotes),
-        db.select({ count: sql<number>`count(*)` }).from(studyCollections),
-      ]);
-      checks.database = {
-        status: 'healthy',
-        label: 'Relational Database Engine',
-        description: `Database is responsive (${dbLatency}ms latency). All core tables and indexes are active.`,
-        verseCount: Number(verseCountRes[0]?.count || 0),
-        notesCount: Number(notesCountRes[0]?.count || 0),
-        collectionsCount: Number(collectionsCountRes[0]?.count || 0),
-        databaseType: process.env.DATABASE_URL ? 'PostgreSQL Server' : 'Embedded WASM PostgreSQL (PGlite)',
-      };
-    } else {
-      checks.database = {
-        status: 'healthy',
-        label: 'Relational Database Engine',
-        description: `Database is responsive (${dbLatency}ms latency).`,
-      };
-    }
+    const [verseCountRes, notesCountRes, collectionsCountRes] = await Promise.all([
+      db.select({ count: sql<number>`count(*)` }).from(scriptureVerses),
+      db.select({ count: sql<number>`count(*)` }).from(studyNotes),
+      db.select({ count: sql<number>`count(*)` }).from(studyCollections),
+    ]);
+    checks.database = {
+      status: 'healthy',
+      label: 'Relational Database Engine',
+      description: `Database is responsive (${dbLatency}ms latency). Selected tables responded.`,
+      verseCount: Number(verseCountRes[0]?.count || 0),
+      notesCount: Number(notesCountRes[0]?.count || 0),
+      collectionsCount: Number(collectionsCountRes[0]?.count || 0),
+      databaseType: process.env.DATABASE_URL ? 'PostgreSQL Server' : 'Embedded WASM PostgreSQL (PGlite)',
+    };
   } catch (err: unknown) {
     overallHealthy = false;
     issues.push('Database connection error');
@@ -120,15 +106,11 @@ export async function GET(req: NextRequest) {
     };
   }
 
-  // 5. Cloud Sync & Security Check
-  const dbConfigured = isDatabaseConfigured();
   checks.cloudSync = {
-    status: 'healthy',
-    label: 'Account & Multi-Device Sync',
-    description: dbConfigured
-      ? 'Cloud account synchronization is active and secure.'
-      : 'Local-first privacy mode: your study notes and prayer commitments remain securely stored on this device.',
-    cloudActive: dbConfigured,
+    status: 'unavailable',
+    label: 'Desktop sync',
+    description: 'Desktop libraries do not sync with the web service.',
+    cloudActive: false,
   };
 
   const totalDuration = Date.now() - startedAt;
@@ -136,26 +118,18 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     success: true,
     overallStatus: overallHealthy ? (issues.length > 0 ? 'warning' : 'healthy') : 'error',
-    headline: overallHealthy
-      ? 'All BibleDesk services and databases are healthy.'
+    headline: overallHealthy && issues.length === 0
+      ? 'The selected service checks passed.'
       : 'One or more components need attention.',
     issues,
     checks,
     diagnosticsDurationMs: totalDuration,
     timestamp: new Date().toISOString(),
-    ...(privileged
-      ? {
-          systemInfo: {
-            platform: process.platform,
-            nodeVersion: process.version,
-            environment: process.env.NODE_ENV || 'development',
-            appVersion: '1.0.0',
-          },
-        }
-      : {
-          systemInfo: {
-            appVersion: '1.0.0',
-          },
-        }),
-  });
+    systemInfo: {
+      platform: process.platform,
+      nodeVersion: process.version,
+      environment: process.env.NODE_ENV || 'development',
+      appVersion: webPackage.version,
+    },
+  }, { headers: { 'Cache-Control': 'no-store' } });
 }

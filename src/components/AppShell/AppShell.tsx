@@ -12,7 +12,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(true);
   const pathname = usePathname();
   const isTv = pathname?.startsWith('/tv') ?? false;
-  const isPublicPage = ['/', '/download', '/developers', '/feedback'].includes(pathname);
+  const isPublicPage = ['/', '/download', '/developers', '/feedback', '/privacy', '/terms', '/telemetry', '/pricing', '/system'].includes(pathname);
 
   useEffect(() => {
     if (isTv || isPublicPage) return;

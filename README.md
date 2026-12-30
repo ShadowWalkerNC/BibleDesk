@@ -4,11 +4,15 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 **[Official website](https://bibledesk.up.railway.app/) · [Download for Windows](https://bibledesk.up.railway.app/download) · [Version roadmap](https://bibledesk.up.railway.app/#roadmap) · [Feedback](https://bibledesk.up.railway.app/feedback)**
 
+[Release roadmap and feature matrix](ROADMAP.md) · [Privacy](https://bibledesk.up.railway.app/privacy) · [Terms and sources](https://bibledesk.up.railway.app/terms) · [Telemetry and feedback](https://bibledesk.up.railway.app/telemetry)
+
 ## Reading and support
 
 [Open the guest reader](https://bibledesk.up.railway.app/bible) without signing in. The hosted reader and Windows app have different edition lists. A web account does not sync your Windows library.
 
 [GitHub releases](https://github.com/ShadowWalkerNC/BibleDesk/releases) lists published downloads. [GitHub issues](https://github.com/ShadowWalkerNC/BibleDesk/issues) are public. Use fictional examples and leave out personal details. On the [feedback page](https://bibledesk.up.railway.app/feedback), you can add just the website version and a compact or wide window label to a draft. Both are off by default. Review the draft and send it from your email app. Permission to prepare a redacted issue is a separate choice.
+
+Use [study export](https://bibledesk.up.railway.app/system) on a private browser profile. Choose browser-only data or explicitly include signed-in notes and collections. Protect the unencrypted file. Browser maintenance and overwrite restore are disabled. Keep any earlier backups.
 
 ## Web study tools
 
