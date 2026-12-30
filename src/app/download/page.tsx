@@ -43,6 +43,11 @@ export default function DownloadPage() {
             <strong>Unsigned installer and app.</strong> Windows may show an unknown publisher.
             Check the file before running it. A matching hash verifies the file against this record, not the publisher’s identity.
           </p>
+          <p className={styles.sectionDesc}>
+            <strong>Using the beta.26 portable preview?</strong> Setup cannot upgrade that version in place.
+            Keep your existing app, back up the whole library and do not reuse either folder for a new installation.
+            {' '}<Link href="/feedback">Ask for help before moving your library</Link>.
+          </p>
           <p>
             <a href={WINDOWS_SOURCE.download} className={styles.outlineLink}>
               <Download size={14} aria-hidden="true" /> Download Setup.exe ({(WINDOWS_SOURCE.bytes / 1048576).toFixed(1)} MiB)
@@ -56,7 +61,7 @@ ${WINDOWS_SOURCE.bytes.toLocaleString('en-US')} bytes
 SHA-256: ${WINDOWS_SOURCE.sha256}`}</code></pre>
           <p className={styles.sectionDesc}>
             Close BibleDesk and back up your entire library. Run Setup under your usual Windows account.
-            For a new installation, choose separate app and library folders. On upgrade, keep the registered library.
+            For a new installation, choose separate app and library folders. For a recognized beta.27 or RC1 upgrade, keep the registered library.
             If Setup cannot verify the old installation, stop and keep your files.
           </p>
           <p className={styles.hint}>
