@@ -420,7 +420,10 @@ function BibleReaderContent() {
   const [loadingCompare, setLoadingCompare] = useState(false);
 
   // Personal notes state
-  const [notes, setNotes] = useState('');
+  const [note, setNote] = useState<{ key: string; text: string } | null>(null);
+  const noteKey = studyTarget ? `biblenote:${studyTarget.book}:${studyTarget.chapter}:${studyTarget.verse}` : null;
+  const notes = note && note.key === noteKey ? note.text : '';
+  const pendingNoteRead = useRef<AbortController | null>(null);
 
   // Highlights state (localStorage)
   const [highlights, setHighlights] = useState<Record<string, string>>({});
@@ -599,7 +602,8 @@ function BibleReaderContent() {
 
         if (!active) return;
 
-        if (!responses[0].ok || !dataA.success) {
+        if (!responses[0].ok || !dataA.success || !dataA.passage?.verses?.length) {
+          setSelectedVerse(null);
           setChapterError(dataA.error || 'Failed to load chapter.');
           setVerses([]);
           setVersesB([]);
@@ -640,6 +644,7 @@ function BibleReaderContent() {
       } catch (err) {
         console.error('[bible] chapter fetch error:', err);
         if (active) {
+          setSelectedVerse(null);
           setChapterError('Connection error. Could not fetch chapter data.');
         }
       } finally {
@@ -753,39 +758,34 @@ function BibleReaderContent() {
 
   // 4. Load Personal Notes (Local + Cloud Sync for signed-in / self-hosted users only)
   useEffect(() => {
-    if (!selectedVerse) return;
-    const vBook = selectedVerse.book_name || selectedBook;
-    const vChapter = selectedVerse.chapter || selectedChapter;
-    const key = `biblenote:${vBook}:${vChapter}:${selectedVerse.verse}`;
+    if (!noteKey || !selectedVerse) return;
+    const key = noteKey;
     const savedNote = localStorage.getItem(key) || '';
-    setNotes(savedNote);
-
+    setNote({ key, text: savedNote });
     if (!hasCloudSync) return;
 
-    const ref = `${vBook} ${vChapter}:${selectedVerse.verse}`;
-
-    // Load from PostgreSQL database when cloud sync is active
-    fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, { headers: authHeaders() })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.success && Array.isArray(data.notes) && data.notes.length > 0) {
-          const dbNote = data.notes[0].content;
-          setNotes(dbNote);
-          localStorage.setItem(key, dbNote);
-        }
+    const ref = `${selectedBook} ${selectedChapter}:${selectedVerse.verse}`;
+    const read = new AbortController();
+    pendingNoteRead.current = read;
+    fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, { headers: authHeaders(), signal: read.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        const text = data?.notes?.[0]?.content;
+        if (read.signal.aborted || !data?.success || typeof text !== 'string') return;
+        setNote({ key, text });
+        localStorage.setItem(key, text);
       })
-      .catch((err) => console.warn('[notes] Database load failed:', err));
-
-  }, [selectedVerse, selectedBook, selectedChapter, currentUser, hasCloudSync]);
+      .catch(() => { if (!read.signal.aborted) console.warn('[notes] Database load failed'); });
+    return () => read.abort();
+  }, [noteKey, selectedVerse, selectedBook, selectedChapter, currentUser, hasCloudSync]);
 
   // 5. Save Note Helper (Local + Debounced Database Upsert & Delete)
   const handleSaveNote = (val: string) => {
-    if (!selectedVerse) return;
-    setNotes(val);
-    const vBook = selectedVerse.book_name || selectedBook;
-    const vChapter = selectedVerse.chapter || selectedChapter;
-    const key = `biblenote:${vBook}:${vChapter}:${selectedVerse.verse}`;
-    const ref = `${vBook} ${vChapter}:${selectedVerse.verse}`;
+    if (!selectedVerse || !noteKey) return;
+    pendingNoteRead.current?.abort();
+    const key = noteKey;
+    setNote({ key, text: val });
+    const ref = `${selectedBook} ${selectedChapter}:${selectedVerse.verse}`;
 
     // Always update local cache immediately for instant offline responsiveness (Rule 8: Local-first)
     if (val.trim()) {
@@ -951,6 +951,14 @@ function BibleReaderContent() {
     });
   };
 
+  function retainReadingAnchor() {
+    // A new reference wins over the old displayed verse while its chapter loads.
+    if (verseJump !== appliedJump.current) return;
+    if (selectedVerse?.book_name === selectedBook && selectedVerse.chapter === selectedChapter) {
+      setVerseJump({ verse: selectedVerse.verse });
+    }
+  }
+
   function followReference(refStr: string) {
     if (!studyTarget) return;
     const match = refStr.match(/^((?:\d\s+)?[A-Za-z\s]+?)\s+([1-9]\d*):([1-9]\d*)$/);
@@ -1068,7 +1076,7 @@ function BibleReaderContent() {
               <select
                 id="translation-select"
                 value={selectedTranslation}
-                onChange={(e) => setSelectedTranslation(e.target.value as TranslationId)}
+                onChange={(e) => { retainReadingAnchor(); setSelectedTranslation(e.target.value as TranslationId); }}
                 className={styles.select}
               >
                 {TRANSLATIONS.map((t) => (
@@ -1082,7 +1090,7 @@ function BibleReaderContent() {
                 type="checkbox"
                 id="parallel-toggle"
                 checked={parallelMode}
-                onChange={(e) => setParallelMode(e.target.checked)}
+                onChange={(e) => { retainReadingAnchor(); setParallelMode(e.target.checked); }}
                 className={styles.checkbox}
               />
               <label htmlFor="parallel-toggle" className={styles.checkboxLabel}>Parallel View</label>
@@ -1094,7 +1102,7 @@ function BibleReaderContent() {
                 <select
                   id="translation-b-select"
                   value={translationB}
-                  onChange={(e) => setTranslationB(e.target.value as TranslationId)}
+                  onChange={(e) => { retainReadingAnchor(); setTranslationB(e.target.value as TranslationId); }}
                   className={styles.select}
                 >
                   {TRANSLATIONS.map((t) => (
@@ -1703,6 +1711,16 @@ function BibleReaderContent() {
                   </div>
                 )}
 
+                {activeTab === 'references' && previousReference && (
+                  <button type="button" className={styles.retryBtn} style={{ minHeight: 44 }}
+                    onClick={() => {
+                      setReferenceTrail(trail => trail.slice(0, -1));
+                      visitReference(previousReference);
+                    }}>
+                    Back to {previousReference.book} {previousReference.chapter}:{previousReference.verse} ({previousReference.edition.toUpperCase()})
+                  </button>
+                )}
+
                 {/* Other study tabs require a selected verse */}
                 {activeTab !== 'search' && activeTab !== 'connected' && !selectedVerse && (
                   <div className={styles.noSelection}>
@@ -1711,7 +1729,7 @@ function BibleReaderContent() {
                   </div>
                 )}
 
-                {activeTab !== 'search' && selectedVerse && (
+                {activeTab !== 'search' && !loadingChapter && selectedVerse && (
                   <>
                     {/* Selected Verse Info Bar */}
                     <div className={styles.verseInfoBanner}>
@@ -1750,15 +1768,6 @@ function BibleReaderContent() {
                           Cross-references · {selectedTranslation.toUpperCase()} previews
                         </span>
                       </div>
-                      {previousReference && (
-                        <button type="button" className={styles.retryBtn} style={{ minHeight: 44 }}
-                          onClick={() => {
-                            setReferenceTrail(trail => trail.slice(0, -1));
-                            visitReference(previousReference);
-                          }}>
-                          Back to {previousReference.book} {previousReference.chapter}:{previousReference.verse} ({previousReference.edition.toUpperCase()})
-                        </button>
-                      )}
                       {loadingRefs || loadingChapter ? (
                         <div className={styles.tabLoading}>
                           <span className={styles.pulseGlow} />

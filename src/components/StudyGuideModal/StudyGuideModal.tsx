@@ -82,14 +82,16 @@ export default function StudyGuideModal({
             />
             <span>Cross-References</span>
           </label>
-          <label className={styles.optionCheck}>
-            <input
-              type="checkbox"
-              checked={includeStrongs}
-              onChange={(e) => setIncludeStrongs(e.target.checked)}
-            />
-            <span>Lexicon Insights</span>
-          </label>
+          {strongsData.length > 0 && (
+            <label className={styles.optionCheck}>
+              <input
+                type="checkbox"
+                checked={includeStrongs}
+                onChange={(e) => setIncludeStrongs(e.target.checked)}
+              />
+              <span>Lexicon Insights</span>
+            </label>
+          )}
         </div>
 
         {/* Printable Worksheet Body */}

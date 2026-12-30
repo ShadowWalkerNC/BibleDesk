@@ -22,6 +22,6 @@ type Reference = { reference: string; text: string; connectionReason?: string };
 export function mergeReferences(ranked: { target_reference: string }[], local: Reference[]) {
   // Database target_text does not identify its translation. Preserve ranking, never mix its text into previews.
   const previews = new Map(local.map(row => [row.reference, row.text]));
-  const targets = ranked.length ? ranked.map(row => row.target_reference) : local.map(row => row.reference);
-  return targets.map(reference => ({ reference, text: previews.get(reference) ?? '', connectionReason: 'Cross-reference' }));
+  const targets = new Set([...ranked.map(row => row.target_reference), ...previews.keys()]);
+  return [...targets].map(reference => ({ reference, text: previews.get(reference) ?? '', connectionReason: 'Cross-reference' }));
 }

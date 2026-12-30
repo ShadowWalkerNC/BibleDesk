@@ -28,6 +28,10 @@ test('Only explicit dictionary IDs link. Never infer an alignment from an Englis
 
 test('Preserve database destinations, taking previews solely from the selected edition', () => {
   const refs = read('cross_references')['John 3:16'];
+  const merged = mergeReferences(refs.slice(0, 5).map(target_reference => ({ target_reference })),
+    refs.map(reference => ({ reference, text: '' })));
+  assert.deepEqual(merged.map(row => row.reference), refs);
+  assert.ok(merged.some(row => row.reference === 'John 3:36'));
   assert.ok(refs.includes('Romans 5:8'));
   const rows = mergeReferences([{ target_reference: 'Romans 5:8' }, {target_reference:'John 3:17', target_text:'unscoped'}],
     [{reference:'Romans 5:8', text:'fixture in selected edition'}]);
