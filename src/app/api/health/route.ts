@@ -1,3 +1,4 @@
+import webPackage from '../../../../package.json';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +10,7 @@ export async function GET() {
       service: 'bibledesk',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
-      version: '1.0.0',
+      version: webPackage.version,
     },
     {
       status: 200,

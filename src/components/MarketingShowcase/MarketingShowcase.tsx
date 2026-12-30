@@ -147,16 +147,16 @@ export default function MarketingShowcase() {
 
       <section className={styles.online} aria-labelledby="online-heading">
         <div className={styles.onlineInner}>
-          <div><p className={styles.eyebrow}>Planned online reader</p><h2 id="online-heading">One reader, across your devices.</h2>
-          <p>The new Rust-backed online reader is planned behind this same website domain. Guest reading and optional sign-in for sync or church features are the goal. The existing Next.js reader is transitional; the new service is not released.</p></div>
-          <div className={styles.previewBox}><Globe size={28} /><h3>Your library today</h3><p>The Windows preview keeps your notes on this computer. It does not sync them with a web account. Back up your library somewhere only you can access.</p><span className={styles.planned}><Clock size={15} /> Online reader in development</span></div>
+          <div><p className={styles.eyebrow}>Web reader</p><h2 id="online-heading">Read in your browser.</h2>
+          <p>Open a passage, search a translation or follow cross-references without signing in. The web reader has its own edition list. The new Rust service is still in development.</p><Link href="/bible" className={styles.primary}>Open web reader <ArrowRight size={17} /></Link></div>
+          <div className={styles.previewBox}><Globe size={28} /><h3>Your library today</h3><p>The Windows preview keeps your notes on this computer. It does not sync them with a web account. Back up your library somewhere only you can access.</p><span className={styles.planned}><Clock size={15} /> Desktop sync unavailable</span></div>
         </div>
       </section>
 
       <section className={styles.section} id="community">
         <div className={styles.sectionHeader}><p className={styles.eyebrowLight}>Build with us</p><h2>Community and feedback.</h2><p>Make BibleDesk better through verified reports, accessible study tools and careful source contributions.</p></div>
         <div className={styles.cards}>
-          <article className={styles.card}><Users size={25} /><h3>Community on Discord</h3><p>We’ll share an invitation here once we confirm the official community link.</p><span className={styles.planned}><Clock size={15} /> Invite pending</span></article>
+          <article className={styles.card}><Users size={25} /><h3>Community reports</h3><p>Check GitHub for known issues before reporting a problem. Posts there are public. Keep personal details out of reports.</p><a href="https://github.com/ShadowWalkerNC/BibleDesk/issues" className={styles.textLink}>Browse public issues <ExternalLink size={14} /></a></article>
           <article className={styles.card}><Code2 size={25} /><h3>Contribute</h3><p>Browse source, releases and contribution resources. Follow the edition and rights review process.</p><a href="https://github.com/ShadowWalkerNC/BibleDesk" className={styles.textLink}>View GitHub repository <ExternalLink size={14} /></a></article>
           <article className={styles.card}><MessageSquare size={25} /><h3>Share feedback</h3><p>Tell us what happened using fictional examples. Leave out names and private notes. Review the email draft before sending.</p><Link href="/feedback" className={styles.textLink}>Help / Feedback <ArrowRight size={15} /></Link></article>
         </div>
@@ -164,7 +164,7 @@ export default function MarketingShowcase() {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}><div><strong>BibleDesk</strong><p>Scripture study. Local first. Source-backed.</p></div>
-          <nav aria-label="Footer navigation"><Link href="/download">Downloads</Link><a href="#roadmap">Roadmap</a><Link href="/developers">Developers</Link><Link href="/feedback">Feedback</Link></nav>
+          <nav aria-label="Footer navigation"><Link href="/download">Downloads</Link><a href="#roadmap">Roadmap</a><Link href="/developers">Developers</Link><Link href="/feedback">Feedback</Link><a href="https://github.com/ShadowWalkerNC/BibleDesk/releases">GitHub releases</a></nav>
         </div>
         <div className={styles.footerBottom}>BibleDesk for Windows · {WINDOWS_VERSION} · Free to read offline<br />Hosted web/API · <a href="/api/health">service health and version</a></div>
       </footer>
