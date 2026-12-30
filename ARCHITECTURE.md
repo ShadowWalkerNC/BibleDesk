@@ -3,6 +3,10 @@
 > **Status:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Reader study boundaries
+
+Keep dictionary lookups separate from verse evidence. The reference trail retains the edition and verse. Database results rank destinations. Only the translation-specific local reference response supplies preview text. Discard superseded responses and exclude other targets from Study Sheet exports.
+
 ## Release identity
 
 The website package version identifies the transitional web service. Its health response does not attest to a desktop installer, database readiness or sync. The Windows [preview record](docs/windows-preview.json) pins the public GitHub prerelease. The private Rust candidate keeps its own build and edition identities. Preserve existing reading records under their original editions.

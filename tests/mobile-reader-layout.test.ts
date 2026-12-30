@@ -19,7 +19,7 @@ test('BibleDesk /bible mobile Study/Hub sheets provide visible drawer, touch clo
   assert.match(tsx, /aria-controls="bibledesk-hub-panel"/);
   assert.match(tsx, /e\.key !== 'Escape'/);
   // Verse quick actions must actually open the Study drawer instead of only changing hidden tab state
-  assert.match(tsx, /openStudyPanel\('study', e\.currentTarget\)/);
+  assert.match(tsx, /openStudyPanel\('references', e\.currentTarget\)/);
   assert.match(tsx, /openStudyPanel\('compare', e\.currentTarget\)/);
   // Focus return calls target?.focus()
   assert.match(tsx, /studyCloseBtnRef\.current\?\.focus\(\)/);

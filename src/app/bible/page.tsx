@@ -37,6 +37,7 @@ import { READING_PLANS } from '@/lib/plansData';
 import { TRANSLATIONS, isPublicTranslation, isStoredTranslation, type TranslationId, type BibleVerse, type BibleAnswer } from '@/types';
 import { authHeaders, getAuthToken, getAuthUser, subscribeAuth } from '@/lib/client-auth';
 import styles from './page.module.css';
+import { dictionaryId, derivationParts, matchesTarget, mergeReferences } from './study-links';
 
 const STUDY_TABS = [
   ['search', 'Search'],
@@ -145,7 +146,16 @@ function BibleReaderContent() {
 
   // Cross-references (B03: real TSK data via /api/bible/lexicon?reference=)
   interface CrossRefItem { reference: string; text: string; connectionReason: string; }
-  const [crossRefs, setCrossRefs] = useState<CrossRefItem[]>([]);
+  const studyTarget = selectedVerse && !loadingChapter && !chapterError
+    && selectedVerse.book_name === selectedBook && selectedVerse.chapter === selectedChapter
+    ? { book: selectedBook, chapter: selectedChapter, verse: selectedVerse.verse, edition: selectedTranslation }
+    : null;
+  type Target = NonNullable<typeof studyTarget>;
+  const [referenceTrail, setReferenceTrail] = useState<Target[]>([]);
+  const previousReference = referenceTrail.at(-1);
+  const [referenceResult, setReferenceResult] = useState<{ target: Target; rows: CrossRefItem[] } | null>(null);
+  const crossRefs = referenceResult && matchesTarget(studyTarget, referenceResult.target) ? referenceResult.rows : [];
+  const [refRetry, setRefRetry] = useState(0);
   const [loadingRefs, setLoadingRefs] = useState(false);
   const [refsError, setRefsError] = useState<string | null>(null);
 
@@ -160,6 +170,11 @@ function BibleReaderContent() {
     kjv_def: string;
   }
   const [strongsCode, setStrongsCode] = useState<string | null>(null);
+  const [lookupInput, setLookupInput] = useState('');
+  const [lookupRetry, setLookupRetry] = useState(0);
+  const [dictionaryTrail, setDictionaryTrail] = useState<string[]>([]);
+  const definitionHeading = useRef<HTMLHeadingElement>(null);
+  const lookupField = useRef<HTMLInputElement>(null);
   const [strongsDef, setStrongsDef] = useState<LexiconDefinition | null>(null);
   const [loadingStrongs, setLoadingStrongs] = useState(false);
   const [strongsError, setStrongsError] = useState<string | null>(null);
@@ -369,8 +384,8 @@ function BibleReaderContent() {
     // ?strongs=... — open the lexicon view for that code via B03's fetch path.
     const strongsParam = searchParams.get('strongs');
     if (strongsParam && strongsParam.trim()) {
-      setActiveTab('connected');
-      void openStrongsDefinition(strongsParam.trim());
+      openStudyPanel('connected');
+      openStrongsDefinition(strongsParam);
     }
 
     // ?tour=1 — re-open onboarding setup wizard
@@ -405,7 +420,10 @@ function BibleReaderContent() {
   const [loadingCompare, setLoadingCompare] = useState(false);
 
   // Personal notes state
-  const [notes, setNotes] = useState('');
+  const [note, setNote] = useState<{ key: string; text: string } | null>(null);
+  const noteKey = studyTarget ? `biblenote:${studyTarget.book}:${studyTarget.chapter}:${studyTarget.verse}` : null;
+  const notes = note && note.key === noteKey ? note.text : '';
+  const pendingNoteRead = useRef<AbortController | null>(null);
 
   // Highlights state (localStorage)
   const [highlights, setHighlights] = useState<Record<string, string>>({});
@@ -584,7 +602,8 @@ function BibleReaderContent() {
 
         if (!active) return;
 
-        if (!responses[0].ok || !dataA.success) {
+        if (!responses[0].ok || !dataA.success || !dataA.passage?.verses?.length) {
+          setSelectedVerse(null);
           setChapterError(dataA.error || 'Failed to load chapter.');
           setVerses([]);
           setVersesB([]);
@@ -602,13 +621,18 @@ function BibleReaderContent() {
             const pendingVerseTarget = verseJump !== appliedJump.current ? verseJump?.verse : undefined;
             appliedJump.current = verseJump;
             const targetVerse = pendingVerseTarget
-              ? dataA.passage.verses.find((x: BibleVerse) => x.verse === pendingVerseTarget) || dataA.passage.verses[0]
+              ? dataA.passage.verses.find((x: BibleVerse) => x.verse === pendingVerseTarget) ?? null
               : dataA.passage.verses[0];
             setSelectedVerse(targetVerse);
+            if (!targetVerse) {
+              showToast('Verse unavailable in this edition.', 'error');
+              return;
+            }
 
             // Scroll to the targeted verse if page loaded in dynamic search context
             if (pendingVerseTarget) {
               setTimeout(() => {
+                if (!active) return;
                 const element = document.getElementById(`verse-${pendingVerseTarget}`);
                 if (element && readerScrollRef.current) {
                   element.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -620,6 +644,7 @@ function BibleReaderContent() {
       } catch (err) {
         console.error('[bible] chapter fetch error:', err);
         if (active) {
+          setSelectedVerse(null);
           setChapterError('Connection error. Could not fetch chapter data.');
         }
       } finally {
@@ -636,60 +661,43 @@ function BibleReaderContent() {
   // 2b. Fetch TSK cross-references for the References tab (B03). Only fires
   // while the References tab is visible; uses the real local lexicon route.
   useEffect(() => {
-    if (!selectedVerse || activeTab !== 'references') return;
-    const verse = selectedVerse;
-
-    let active = true;
+    if (!studyTarget || activeTab !== 'references') {
+      setLoadingRefs(false);
+      return;
+    }
+    const target = studyTarget;
+    const abort = new AbortController();
+    const reference = `${target.book} ${target.chapter}:${target.verse}`;
     async function fetchRefs() {
       setLoadingRefs(true);
       setRefsError(null);
-      setCrossRefs([]);
+      setReferenceResult(null);
       try {
-        const reference = `${verse.book_name || selectedBook} ${verse.chapter || selectedChapter}:${verse.verse}`;
-        // 1. Query stored PostgreSQL database cross-references first
-        const dbRes = await fetch(`/api/cross-references?reference=${encodeURIComponent(reference)}`);
-        if (dbRes.ok) {
-          const dbData = await dbRes.json();
-          if (dbData.success && Array.isArray(dbData.crossReferences) && dbData.crossReferences.length > 0) {
-            if (!active) return;
-            setCrossRefs(dbData.crossReferences.map((r: any) => ({
-              reference: r.target_reference,
-              text: r.target_text || '',
-              connectionReason: r.connection_type || 'Thematic Cross-Reference',
-            })));
-            return;
-          }
+        // Only the local TSK endpoint resolves previews in the requested edition.
+        const query = new URLSearchParams({ reference, translation: target.edition });
+        async function getRows(path: string) {
+          const response = await fetch(path, { signal: abort.signal });
+          if (!response.ok) return null;
+          const data = await response.json();
+          return data.success && data.reference === reference && Array.isArray(data.crossReferences)
+            ? data.crossReferences : null;
         }
-
-        // 2. Fallback to TSK cross-reference engine if DB has no stored entries
-        const res = await fetch(`/api/bible/lexicon?reference=${encodeURIComponent(reference)}`);
-        const data = await res.json();
-
-        if (!active) return;
-
-        if (!res.ok || !data.success) {
-          setRefsError('Cross-references unavailable right now.');
-          setCrossRefs([]);
-        } else {
-          // The engine returns what TSK has for this verse (truncated at 15 upstream) — display it as-is.
-          setCrossRefs(data.crossReferences ?? []);
-        }
-      } catch (err) {
-        console.error('[bible] cross-refs fetch error:', err);
-        if (active) {
-          setRefsError('Cross-references unavailable right now.');
-          setCrossRefs([]);
-        }
+        const [ranked, local] = await Promise.all([
+          getRows(`/api/cross-references?reference=${encodeURIComponent(reference)}`).catch(() => null),
+          getRows(`/api/bible/lexicon?${query}`).catch(() => null),
+        ]);
+        if (abort.signal.aborted) return;
+        if (!ranked && !local) throw new Error('No cross-reference response');
+        setReferenceResult({ target, rows: mergeReferences(ranked ?? [], local ?? []) });
+      } catch {
+        if (!abort.signal.aborted) setRefsError('Cross-references unavailable right now.');
       } finally {
-        if (active) setLoadingRefs(false);
+        if (!abort.signal.aborted) setLoadingRefs(false);
       }
     }
-
-    fetchRefs();
-    return () => {
-      active = false;
-    };
-  }, [selectedVerse, selectedBook, selectedChapter, activeTab]);
+    void fetchRefs();
+    return () => abort.abort();
+  }, [selectedVerse, selectedBook, selectedChapter, selectedTranslation, loadingChapter, chapterError, activeTab, refRetry, verseJump]);
 
   // 3. Fetch Comparison Translations
   useEffect(() => {
@@ -750,39 +758,34 @@ function BibleReaderContent() {
 
   // 4. Load Personal Notes (Local + Cloud Sync for signed-in / self-hosted users only)
   useEffect(() => {
-    if (!selectedVerse) return;
-    const vBook = selectedVerse.book_name || selectedBook;
-    const vChapter = selectedVerse.chapter || selectedChapter;
-    const key = `biblenote:${vBook}:${vChapter}:${selectedVerse.verse}`;
+    if (!noteKey || !selectedVerse) return;
+    const key = noteKey;
     const savedNote = localStorage.getItem(key) || '';
-    setNotes(savedNote);
-
+    setNote({ key, text: savedNote });
     if (!hasCloudSync) return;
 
-    const ref = `${vBook} ${vChapter}:${selectedVerse.verse}`;
-
-    // Load from PostgreSQL database when cloud sync is active
-    fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, { headers: authHeaders() })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.success && Array.isArray(data.notes) && data.notes.length > 0) {
-          const dbNote = data.notes[0].content;
-          setNotes(dbNote);
-          localStorage.setItem(key, dbNote);
-        }
+    const ref = `${selectedBook} ${selectedChapter}:${selectedVerse.verse}`;
+    const read = new AbortController();
+    pendingNoteRead.current = read;
+    fetch(`/api/notes?reference=${encodeURIComponent(ref)}`, { headers: authHeaders(), signal: read.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        const text = data?.notes?.[0]?.content;
+        if (read.signal.aborted || !data?.success || typeof text !== 'string') return;
+        setNote({ key, text });
+        localStorage.setItem(key, text);
       })
-      .catch((err) => console.warn('[notes] Database load failed:', err));
-
-  }, [selectedVerse, selectedBook, selectedChapter, currentUser, hasCloudSync]);
+      .catch(() => { if (!read.signal.aborted) console.warn('[notes] Database load failed'); });
+    return () => read.abort();
+  }, [noteKey, selectedVerse, selectedBook, selectedChapter, currentUser, hasCloudSync]);
 
   // 5. Save Note Helper (Local + Debounced Database Upsert & Delete)
   const handleSaveNote = (val: string) => {
-    if (!selectedVerse) return;
-    setNotes(val);
-    const vBook = selectedVerse.book_name || selectedBook;
-    const vChapter = selectedVerse.chapter || selectedChapter;
-    const key = `biblenote:${vBook}:${vChapter}:${selectedVerse.verse}`;
-    const ref = `${vBook} ${vChapter}:${selectedVerse.verse}`;
+    if (!selectedVerse || !noteKey) return;
+    pendingNoteRead.current?.abort();
+    const key = noteKey;
+    setNote({ key, text: val });
+    const ref = `${selectedBook} ${selectedChapter}:${selectedVerse.verse}`;
 
     // Always update local cache immediately for instant offline responsiveness (Rule 8: Local-first)
     if (val.trim()) {
@@ -948,59 +951,71 @@ function BibleReaderContent() {
     });
   };
 
-  // Jump to cross reference handler
-  const handleJumpToReference = (refStr: string) => {
-    // Parse reference string like "Romans 5:8" or "1 John 3:16" or "Matthew 1:1"
-    const match = refStr.match(/^((?:\d\s+)?[A-Za-z\s]+?)\s+(\d+):(\d+)/);
-    if (match) {
-      const canonicalBook = normalizeCanonicalBook(match[1]);
-      const chapterNum = parseInt(match[2], 10);
-      const verseNum = parseInt(match[3], 10);
-
-      // Verify book exists
-      if (canonicalBook) {
-        startTransition(() => {
-          setVerseJump({ verse: verseNum });
-          setSelectedBook(canonicalBook);
-          setSelectedChapter(chapterNum);
-          setActiveTab('references');
-        });
-      } else {
-        showToast(`Could not navigate to "${refStr}"`, 'error');
-      }
-    }
-  };
-
-  // B03: fetch a real Strong's definition from the local lexicon route when a
-  // Strong's chip is clicked. Chips carry real codes (curated map); the
-  // definition card below shows the dictionary data with a Dictionary badge.
-  async function openStrongsDefinition(code: string) {
-    setStrongsCode(code);
-    setStrongsDef(null);
-    setStrongsError(null);
-    setLoadingStrongs(true);
-    try {
-      const res = await fetch(`/api/bible/lexicon?strongs=${encodeURIComponent(code)}`);
-      const data = await res.json();
-      if (!res.ok || !data.success || !data.definition) {
-        setStrongsError(data.error || 'Definition unavailable right now.');
-        setStrongsDef(null);
-      } else {
-        setStrongsDef(data.definition);
-      }
-    } catch (err) {
-      console.error('[bible] strongs fetch error:', err);
-      setStrongsError('Definition unavailable right now.');
-      setStrongsDef(null);
-    } finally {
-      setLoadingStrongs(false);
+  function retainReadingAnchor() {
+    // A new reference wins over the old displayed verse while its chapter loads.
+    if (verseJump !== appliedJump.current) return;
+    if (selectedVerse?.book_name === selectedBook && selectedVerse.chapter === selectedChapter) {
+      setVerseJump({ verse: selectedVerse.verse });
     }
   }
 
-  // Render translation text without pretending it has word-level Strong's tags.
-  const renderInteractiveVerseText = (v: BibleVerse) => {
-    return v.text;
-  };
+  function followReference(refStr: string) {
+    if (!studyTarget) return;
+    const match = refStr.match(/^((?:\d\s+)?[A-Za-z\s]+?)\s+([1-9]\d*):([1-9]\d*)$/);
+    const book = match && normalizeCanonicalBook(match[1]);
+    if (!match || !book || Number(match[2]) > getBookChapters(book)) {
+      showToast('Reference unavailable.', 'error');
+      return;
+    }
+    setReferenceTrail(trail => [...trail.slice(-19), studyTarget]);
+    visitReference({ edition: selectedTranslation, book, chapter: Number(match[2]), verse: Number(match[3]) });
+  }
+
+  function visitReference(target: Target) {
+    setSelectedTranslation(target.edition);
+    setSelectedBook(target.book);
+    setSelectedChapter(target.chapter);
+    setVerseJump({ verse: target.verse });
+    activeStudyTabRef.current?.focus();
+  }
+
+  function openStrongsDefinition(value: string, related = false) {
+    const code = dictionaryId(value);
+    setLookupInput(code || value);
+    if (code && code === strongsCode && !strongsError) {
+      definitionHeading.current?.focus();
+      return;
+    }
+    if (related && strongsCode) setDictionaryTrail(trail => [...trail.slice(-19), strongsCode]);
+    else setDictionaryTrail([]);
+    setStrongsDef(null);
+    if (code && code === strongsCode) setLookupRetry(n => n + 1);
+    setStrongsCode(code);
+    setStrongsError(code ? null : 'Use a G or H followed by a number, for example H2617.');
+    setLoadingStrongs(!!code);
+    requestAnimationFrame(() => definitionHeading.current?.focus());
+  }
+
+  useEffect(() => {
+    if (!strongsCode) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetch(`/api/bible/lexicon?strongs=${strongsCode}`, { signal })
+      .then(async res => {
+        const data = await res.json();
+        if (signal.aborted) return;
+        if (!res.ok || !data.success || data.definition?.number !== strongsCode) {
+          setStrongsError('No matching dictionary entry.');
+          return;
+        }
+        setStrongsDef(data.definition);
+      })
+      .catch(() => { if (!signal.aborted) setStrongsError('Definition unavailable right now.'); })
+      .finally(() => { if (!signal.aborted) setLoadingStrongs(false); });
+    return () => controller.abort();
+  }, [strongsCode, lookupRetry]);
+
+  // Keep translation text plain until there is exact edition and token evidence.
 
   // Trigger custom event once chapter finishes loading
   useEffect(() => {
@@ -1061,7 +1076,7 @@ function BibleReaderContent() {
               <select
                 id="translation-select"
                 value={selectedTranslation}
-                onChange={(e) => setSelectedTranslation(e.target.value as TranslationId)}
+                onChange={(e) => { retainReadingAnchor(); setSelectedTranslation(e.target.value as TranslationId); }}
                 className={styles.select}
               >
                 {TRANSLATIONS.map((t) => (
@@ -1075,7 +1090,7 @@ function BibleReaderContent() {
                 type="checkbox"
                 id="parallel-toggle"
                 checked={parallelMode}
-                onChange={(e) => setParallelMode(e.target.checked)}
+                onChange={(e) => { retainReadingAnchor(); setParallelMode(e.target.checked); }}
                 className={styles.checkbox}
               />
               <label htmlFor="parallel-toggle" className={styles.checkboxLabel}>Parallel View</label>
@@ -1087,7 +1102,7 @@ function BibleReaderContent() {
                 <select
                   id="translation-b-select"
                   value={translationB}
-                  onChange={(e) => setTranslationB(e.target.value as TranslationId)}
+                  onChange={(e) => { retainReadingAnchor(); setTranslationB(e.target.value as TranslationId); }}
                   className={styles.select}
                 >
                   {TRANSLATIONS.map((t) => (
@@ -1480,15 +1495,15 @@ function BibleReaderContent() {
                         {parallelMode ? (
                           <div className={styles.parallelColumns}>
                             <div className={`${styles.verseText} text-serif`}>
-                              {renderInteractiveVerseText(v)}
+                              {v.text}
                             </div>
                             <div className={`${styles.verseText} text-serif`}>
-                              {vB ? renderInteractiveVerseText(vB) : <span className={styles.missingVerse}>—</span>}
+                              {vB ? vB.text : <span className={styles.missingVerse}>—</span>}
                             </div>
                           </div>
                         ) : (
                           <p className={`${styles.verseText} text-serif`}>
-                            {renderInteractiveVerseText(v)}
+                            {v.text}
                           </p>
                         )}
                         
@@ -1696,6 +1711,16 @@ function BibleReaderContent() {
                   </div>
                 )}
 
+                {activeTab === 'references' && previousReference && (
+                  <button type="button" className={styles.retryBtn} style={{ minHeight: 44 }}
+                    onClick={() => {
+                      setReferenceTrail(trail => trail.slice(0, -1));
+                      visitReference(previousReference);
+                    }}>
+                    Back to {previousReference.book} {previousReference.chapter}:{previousReference.verse} ({previousReference.edition.toUpperCase()})
+                  </button>
+                )}
+
                 {/* Other study tabs require a selected verse */}
                 {activeTab !== 'search' && activeTab !== 'connected' && !selectedVerse && (
                   <div className={styles.noSelection}>
@@ -1704,7 +1729,7 @@ function BibleReaderContent() {
                   </div>
                 )}
 
-                {activeTab !== 'search' && selectedVerse && (
+                {activeTab !== 'search' && !loadingChapter && selectedVerse && (
                   <>
                     {/* Selected Verse Info Bar */}
                     <div className={styles.verseInfoBanner}>
@@ -1740,10 +1765,10 @@ function BibleReaderContent() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem' }}>
                         <ProvenanceBadge variant="dictionary" />
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                          Treasury of Scripture Knowledge
+                          Cross-references · {selectedTranslation.toUpperCase()} previews
                         </span>
                       </div>
-                      {loadingRefs ? (
+                      {loadingRefs || loadingChapter ? (
                         <div className={styles.tabLoading}>
                           <span className={styles.pulseGlow} />
                           <p>Loading cross-references…</p>
@@ -1752,11 +1777,7 @@ function BibleReaderContent() {
                         <div className={styles.errorBox}>
                           <p>⚠️ {refsError}</p>
                           <button
-                            onClick={() => {
-                              const v = selectedVerse;
-                              setSelectedVerse(null);
-                              setTimeout(() => setSelectedVerse(v), 50);
-                            }}
+                            onClick={() => setRefRetry(n => n + 1)}
                             className={styles.retryBtn}
                           >
                             Retry Cross-References
@@ -1765,19 +1786,16 @@ function BibleReaderContent() {
                       ) : crossRefs.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                           {crossRefs.map((r, i) => (
-                            <div
-                              key={i}
-                              className={styles.searchCard}
-                              onClick={() => handleJumpToReference(r.reference)}
-                              title={`Jump to ${r.reference} in the reader`}
-                            >
-                              <span className={styles.searchRef}><BookOpen size={13} style={{ marginRight: '4px', verticalAlign: 'middle' }} />{r.reference}</span>
-                              {r.text && <p className={`${styles.searchText} text-serif`}>&quot;{r.text}&quot;</p>}
-                            </div>
+                            <button type="button" key={i} className={styles.searchCard}
+                              style={{ minHeight: 44, textAlign: 'start', whiteSpace: 'normal', color: 'inherit' }}
+                              onClick={() => followReference(r.reference)}>
+                              <span className={styles.searchRef}>{r.reference} · {selectedTranslation.toUpperCase()}</span>
+                              {r.text && <span className={`${styles.searchText} text-serif`} style={{ display: 'block' }}>{r.text}</span>}
+                            </button>
                           ))}
                         </div>
                       ) : (
-                        <p className={styles.emptyState}>No cross-references found for this verse in the Treasury of Scripture Knowledge.</p>
+                        <p className={styles.emptyState}>No cross-references found for this verse.</p>
                       )}
                     </div>
                   )}
@@ -1844,38 +1862,30 @@ function BibleReaderContent() {
                           <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700, color: 'var(--text-muted)' }}>
                             Original Languages (Strong&apos;s)
                           </span>{' '}
-                          <ProvenanceBadge variant="curated" />
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.3rem' }}>
-                            {conn.strongs.map((s) => (
-                              <a
-                                key={s.code}
-                                href={`/bible?strongs=${encodeURIComponent(s.code)}`}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  openStrongsDefinition(s.code);
-                                }}
-                                style={{ background: 'rgba(181, 132, 20, 0.1)', border: '1px solid rgba(181, 132, 20, 0.25)', borderRadius: '4px', padding: '3px 8px', fontSize: '0.78rem', cursor: 'pointer', textDecoration: 'none', color: 'inherit' }}
-                                title={s.definition}
-                              >
-                                <strong>{s.code}</strong> {s.lemma} ({s.transliteration})
-                              </a>
-                            ))}
-                            {conn.strongs.length === 0 && !strongsCode && (
-                              <span className={styles.searchHint}>
-                                No verse-level Strong&apos;s tags are available for this passage yet. Look up a known G/H number directly; BibleDesk will not guess the underlying word.
-                              </span>
-                            )}
-                          </div>
-                          {/* B03: real dictionary definition for the clicked chip */}
-                          {strongsCode && (
-                            <div className={styles.searchCard} style={{ cursor: 'default', marginTop: '0.5rem' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                                <span className={styles.searchRef}>
-                                  <BookOpen size={13} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
-                                  {strongsCode}{strongsDef ? ` — ${strongsDef.lemma}` : ''}
-                                </span>
-                                <ProvenanceBadge variant="dictionary" />
-                              </div>
+                          <p className={styles.searchHint}>
+                            {selectedTranslation.toUpperCase()} has no verified word alignment here. Look up a dictionary entry independently.
+                          </p>
+                          <form onSubmit={event => { event.preventDefault(); openStrongsDefinition(lookupInput); }}
+                            style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            <input ref={lookupField} aria-label="Strong’s number" placeholder="H2617 or G25"
+                              autoComplete="off" maxLength={12} value={lookupInput}
+                              onChange={e => { setLookupInput(e.target.value); if (strongsError) { setStrongsError(null); setStrongsCode(null); } }}
+                              style={{ minHeight: 44, minWidth: 0, flex: '1 1 8rem', fontSize: '1rem' }} />
+                            <button type="submit" className={styles.retryBtn} style={{ minHeight: 44 }}>Look up</button>
+                          </form>
+                          {(strongsCode || strongsError) && (
+                            <div className={styles.searchCard} style={{ cursor: 'default', marginTop: '0.5rem', overflowWrap: 'anywhere' }}>
+                              <h4 ref={definitionHeading} tabIndex={-1} aria-live="polite" style={{ lineHeight: 1.7 }}>
+                                {strongsCode || 'Dictionary'}
+                                {strongsDef && <bdi lang={strongsCode?.startsWith('H') ? 'he' : 'grc'} dir="auto" style={{ fontSize: '1.35rem' }}> {strongsDef.lemma}</bdi>}
+                              </h4>
+                              <small>Strong’s dictionary · Open Scriptures</small>
+                              {dictionaryTrail.length > 0 && (
+                                <button type="button" className={styles.retryBtn} style={{ minHeight: 44 }} onClick={() => {
+                                  openStrongsDefinition(dictionaryTrail[dictionaryTrail.length - 1]);
+                                  setDictionaryTrail(dictionaryTrail.slice(0, -1));
+                                }}>Back to {dictionaryTrail.at(-1)}</button>
+                              )}
                               {loadingStrongs ? (
                                 <p className={styles.searchHint}>Loading definition…</p>
                               ) : strongsError ? (
@@ -1894,13 +1904,17 @@ function BibleReaderContent() {
                                   </p>
                                   {strongsDef.derivation && (
                                     <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0.25rem 0 0' }}>
-                                      {strongsDef.derivation}
+                                      {derivationParts(strongsDef.derivation).map((part, i) =>
+                                        part.code ? <button type="button" key={i} className={styles.retryBtn}
+                                          style={{ minHeight: 44, minWidth: 44 }} onClick={() => openStrongsDefinition(part.code!, true)}>
+                                          {part.text}
+                                        </button> : part.text)}
                                     </p>
                                   )}
                                 </>
                               ) : null}
                               <button
-                                onClick={() => { setStrongsCode(null); setStrongsDef(null); setStrongsError(null); }}
+                                onClick={() => { setStrongsCode(null); setStrongsDef(null); setStrongsError(null); setDictionaryTrail([]); lookupField.current?.focus(); }}
                                 className={styles.retryBtn}
                                 style={{ marginTop: '0.5rem' }}
                               >
@@ -2015,11 +2029,6 @@ function BibleReaderContent() {
         verses={verses}
         notes={notes}
         crossRefs={crossRefs.map(r => ({ to: r.reference }))}
-        strongsData={
-          strongsDef
-            ? [{ code: strongsDef.number, lemma: strongsDef.lemma, definition: strongsDef.strongs_def }]
-            : []
-        }
       />
 
       <OnboardingModal
