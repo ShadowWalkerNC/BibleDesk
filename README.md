@@ -26,6 +26,8 @@ In the web reader, open Study. Search shows matching verses in the selected edit
 
 The installer and app are unsigned. Windows may show an unknown publisher. The U.S. edition is publicly accessible on GitHub without a location check. The source includes the unchanged 66-book WEB Classic starter. The installer offers ASV, Darby, Young’s Literal and Berean Standard Bible Third Printing as optional files. Those four files are absent from the source archive. KJV is excluded. See the [edition notices](windows/1.0.0/notices/TEXT-SOURCES.txt).
 
+**Using the beta.26 portable preview?** Setup does not upgrade beta.26 in place. Keep your app, make a private backup of the whole library, and do not reuse the old folders for a new install. Do not uninstall to bypass an upgrade check. See the [supported upgrade instructions](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0).
+
 Before running Setup, verify `BibleDesk-1.0.0-Windows-x64-Setup.exe` (46,829,758 bytes) using `Get-FileHash -Algorithm SHA256`. The expected digest is `9d26753a98b06746790d1338bff3e2b72145efc54afc8e7ff0a79b8d117ac787`. Stop on a mismatch. A hash does not authenticate an unsigned publisher. Back up the entire library before upgrading. Follow the [Windows instructions](windows/1.0.0/notices/README.md). Automatic updates are disabled.
 
 ## Earlier Windows preview • v1.0.0-beta.26
