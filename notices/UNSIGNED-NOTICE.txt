@@ -1,7 +1,11 @@
-BibleDesk 1.0.0 for Windows x64
+BibleDesk 1.0.1 for Windows x64
 
 This installer and app are unsigned. Windows may show an unknown publisher. Check the setup file's SHA-256 against the release checksum before continuing. If you cannot verify the file, cancel.
 
 Close BibleDesk and back up your library before upgrading. Keep the program and your studies in separate folders. The installer preserves your registered library on supported upgrades.
 
 This United States edition includes WEB Classic. The other four offline Bible editions are optional. Detailed text sources and license notices are installed with the application.
+
+Telemetry is off by default. Settings can enable two local interface performance counters for one session. Turning measurement off clears them. No automatic reporting occurs. F1 lets you review a message and choose what to send with your own email app.
+
+Checking for updates contacts GitHub only when you request it. GitHub receives your network address. The check does not install software. Read the current Windows privacy and terms information in notices/1.0.1/README.md.

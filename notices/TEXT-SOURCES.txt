@@ -1,4 +1,4 @@
-BibleDesk 1.0.0 | United States text sources
+BibleDesk 1.0.1 | United States text sources
 
 ASV - eng-asv, American Standard Version (1901)
 American Standard Version (1901), eBible.org signed distributor snapshot; plain text.

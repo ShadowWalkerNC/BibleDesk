@@ -19,11 +19,11 @@
 #if LowerCase(GetSHA256OfFile(SourceDir + "\BSD-2-Clause.txt")) != "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df"
 #error "Unexpected bytes in BSD-2-Clause.txt"
 #endif
-#if LowerCase(GetSHA256OfFile(SourceDir + "\CHANGELOG.md")) != "6c5d6c8fff2e945d1f9abd9d25137ab65941429148e01b0a98a1cc6bcb1040d9"
+#if LowerCase(GetSHA256OfFile(SourceDir + "\CHANGELOG.md")) != "73afc4fc34dbb16d574c3fc10d14380a6bfa6898560abea8b7172ada1b679371"
 #error "Unexpected bytes in CHANGELOG.md"
 #endif
-#if LowerCase(GetSHA256OfFile(SourceDir + "\EDITION-SOURCES-1.0.0.json")) != "dae15207dc662027cf262889f3d32f6c840010cfad4adc2fce6e78b97b1c0f04"
-#error "Unexpected bytes in EDITION-SOURCES-1.0.0.json"
+#if LowerCase(GetSHA256OfFile(SourceDir + "\EDITION-SOURCES-1.0.1.json")) != "dae15207dc662027cf262889f3d32f6c840010cfad4adc2fce6e78b97b1c0f04"
+#error "Unexpected bytes in EDITION-SOURCES-1.0.1.json"
 #endif
 #if LowerCase(GetSHA256OfFile(SourceDir + "\Inter-OFL.txt")) != "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
 #error "Unexpected bytes in Inter-OFL.txt"
@@ -43,13 +43,13 @@
 #if LowerCase(GetSHA256OfFile(SourceDir + "\OFL-1.1.txt")) != "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd"
 #error "Unexpected bytes in OFL-1.1.txt"
 #endif
-#if LowerCase(GetSHA256OfFile(SourceDir + "\README.md")) != "caa36bcd94e671d04dec93ef3bad9c349dbe4537e15b7d1d7e8e76ca35f700aa"
+#if LowerCase(GetSHA256OfFile(SourceDir + "\README.md")) != "e7157329e19438e2d5b53986b520a6515eecd7ed53549c7c6b5284bbfdd3761b"
 #error "Unexpected bytes in README.md"
 #endif
 #if LowerCase(GetSHA256OfFile(SourceDir + "\Rust notices.html")) != "5647be074c8edf7339fd863055923a8fc80bc5610a8d4661ec3b767b9d392c27"
 #error "Unexpected bytes in Rust notices.html"
 #endif
-#if LowerCase(GetSHA256OfFile(SourceDir + "\TEXT-SOURCES.txt")) != "8957fbb612d451fe40009e0f14340d5236420d29b7cd23d6e00631a329dfaa38"
+#if LowerCase(GetSHA256OfFile(SourceDir + "\TEXT-SOURCES.txt")) != "fa8e61aa0434e3963ad291c79862833e96add02ed1ce9947f50c5ce40b3e1891"
 #error "Unexpected bytes in TEXT-SOURCES.txt"
 #endif
 #if LowerCase(GetSHA256OfFile(SourceDir + "\THIRD-PARTY.txt")) != "511a88ced01400f771b6817165c3d4cfcc2549f15608f18ea119a30c6a9e3d10"
@@ -58,6 +58,6 @@
 #if LowerCase(GetSHA256OfFile(SourceDir + "\Unicode-3.0.txt")) != "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443"
 #error "Unexpected bytes in Unicode-3.0.txt"
 #endif
-#if LowerCase(GetSHA256OfFile(SourceDir + "\UNSIGNED-NOTICE.txt")) != "5404f09281c5848e6b1a90aa40183f52110258008d7b64a3de2aab4fc20aa870"
+#if LowerCase(GetSHA256OfFile(SourceDir + "\UNSIGNED-NOTICE.txt")) != "1eaee3da57a8d242772a25294be74de82602b7f87bc5b58fe57c44a79094bf3c"
 #error "Unexpected bytes in UNSIGNED-NOTICE.txt"
 #endif

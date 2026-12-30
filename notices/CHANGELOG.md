@@ -1,8 +1,8 @@
-# BibleDesk 1.0.0
+# BibleDesk 1.0.1 for Windows
 
-- Added offline reading and comparison for the four optional US editions alongside WEB Classic.
-- Kept historical reading and note identifiers. Successful retention no longer triggers a reader warning.
-- Added an optional version and platform line to the reviewed F1 email draft.
-- Preserved the registered library during supported upgrades.
+- Check the latest stable Windows release manually from Help. The app never runs a downloaded installer.
+- Measure interface performance locally for the current session if desired. Turn measurement off to clear it.
+- Review and optionally add a snapshot to an F1 draft. Editing the message resets consent.
+- Upgrade supported installations, including verified 1.0.0 and RC1, while keeping the registered library.
 
-This release is unsigned. Automatic updates and automatic diagnostic uploads are disabled. Missing editions require the matching original source. An unverified predecessor cannot be upgraded in place.
+Setup and the application are unsigned. A portable beta.26 installation is outside the supported in-place upgrade path. Preserve older libraries and original edition files.

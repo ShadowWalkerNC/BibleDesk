@@ -1,0 +1,32 @@
+{
+  "inno/BibleDesk.iss": {
+    "before": "40c1f1fee2819f540c72f65ceca8b8efb18550d6ac58156681679ff1ba589332",
+    "blob": "9472f30af0c8c7d23a1a07c1798a99061d3d2878",
+    "after": "12debfc4799d8d7f08b1dae0649bc8914b3dca9cd6f575757696182afe6ffc20"
+  },
+  "native/source/baseline/native-reader/desktop/src/feedback.rs": {
+    "before": "74bce207b691395cbc9f80f5a1330e606202c115a758eeafc88b39d9bb404a92",
+    "blob": "70227b3cd8da14ced791ff65d6a001cd78a45d0c",
+    "after": "7a89a44f32ae20615716839e46e96e4c4c9d528fcaccf986e60963b99c6d91e3"
+  },
+  "native/source/baseline/native-reader/desktop/src/preferences.rs": {
+    "before": "6d8042c1e85da10344269a659ee1407c0912646d3c8df49f14e48e64c99b85d5",
+    "blob": "0b9a142ffe64d4140c44de0b1f7db72a10ad7fde",
+    "after": "c858296f691c7fe2bae846c1d7ec4ebdccffd94d100d669898a5de9014930723"
+  },
+  "native/source/baseline/native-reader/desktop/src/updater.rs": {
+    "before": "95bf54a92df8ee2f56dd02903308724af7c0071c6a7ef7f4080019ab28b8ea1c",
+    "blob": "670254b9de7179ccc771442421ed7a0151aed093",
+    "after": "19b56d53f4f4db47d5ac9425a604a2ff587e53d894ad43a6ff3aa82b05abae4e"
+  },
+  "native/source/baseline/native-reader/desktop/src/updater/manual.rs": {
+    "before": null,
+    "blob": "bdb00a1c806c50aa7bbc371b43601a590a729606",
+    "after": "3a4b6d17603908e5906d718663bf4f54bf0ffb9a4278164ed01ee2469c47ad99"
+  },
+  "native/source/baseline/native-reader/desktop/src/updater/r3_tests.rs": {
+    "before": "c5ceb21b2b3005a01cbb3312916d7e9b9cce286895e46168f8f04ee48b9bf9f8",
+    "blob": "7660bcb4e33d22b78f04fa58a495ae68c9700ab6",
+    "after": "bac6f5c0663d075b82f6ab2750720cc46ada3eae32829a1d61e3fcfa81083bf9"
+  }
+}

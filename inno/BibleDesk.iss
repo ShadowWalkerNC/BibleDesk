@@ -1,4 +1,4 @@
-; BibleDesk 1.0.0. Interactive per-user setup or verified upgrade.
+; BibleDesk 1.0.1. Interactive per-user setup or verified upgrade.
 ; Never compile from a historical release folder; never advertise until acceptance.
 #ifndef SourceDir
   #error "Pass the independently verified new payload directory as /DSourceDir"
@@ -77,6 +77,8 @@ const
   // Approved predecessor pair from the frozen private input-lock. Never used as new release pins.
   BaseExeSha = 'f264962bf9f29daa377e528a0e533219c7105d83d85cf7a5cde40791ee1d862c';
   BaseManifestSha = '64c8bae3551cd9cb1788f5f67f68b5da7763df45e31de9e51f9f6ff07f558872';
+  Stable100ExeSha = '9c6d36f32b091399e53a330840e0dfd8cb3187d44fdf9d6b578c8ac9dd37aea9';
+  Stable100ManifestSha = 'b722240b7d7cd18f669750aa85bfb0ab71994584db42b852b67235adf00e1b16';
   RC1ExeSha = '8747a6a45a2e4f23bc5df36d152180d2cf1bac9db5bb5d76b751791049ea0661';
   RC1ManifestSha = '3dc35f1757b15de34d177927c8c1632b6de7dc0aaa8c8d1f73c227b6a6ba7826';
   Beta27ExeSha = 'e73220de5319773701bbcbccf8d54b9eba5c1cc53ec2092850bdff679b95892f';
@@ -188,6 +190,20 @@ begin
   if V <> '1.0.0-rc.1' then Exit;
   Result := IsRC1Pair(V, GetSHA256OfFile(ExePath), GetSHA256OfFile(ManifestPath));
 end;
+function IsStable100Pair(V, ProgramHash, ManifestHash: String): Boolean;
+begin
+  Result := (V = '1.0.0') and (CompareText(ProgramHash, Stable100ExeSha) = 0) and
+    (CompareText(ManifestHash, Stable100ManifestSha) = 0);
+end;
+function RegisteredStable100(ExePath, ManifestPath: String): Boolean;
+var
+  V: String;
+begin
+  Result := False;
+  if not RegQueryStringValue(HKCU64, InnoKey, 'DisplayVersion', V) then Exit;
+  if V <> '1.0.0' then Exit;
+  Result := IsStable100Pair(V, GetSHA256OfFile(ExePath), GetSHA256OfFile(ManifestPath));
+end;
 function InitializeSetup: Boolean;
 var
   Unknown: String;
@@ -205,8 +221,26 @@ begin
     not IsRC1Pair('1.0.0-rc.1', Unknown, RC1ManifestSha) and
     not IsRC1Pair('1.0.0-rc.1', RC1ExeSha, Unknown) and
     not IsRC1Pair(Beta27Version, RC1ExeSha, RC1ManifestSha);
-  if Result then Log('Upgrade guard verified exact beta.27 and RC1 pairs, rejected unknown, mixed and wrong-version inputs.');
+  Result := Result and IsStable100Pair('1.0.0', Stable100ExeSha, Stable100ManifestSha) and
+    not IsStable100Pair('1.0.0', Stable100ExeSha, RC1ManifestSha) and
+    not IsStable100Pair('1.0.0', Unknown, Stable100ManifestSha) and
+    not IsStable100Pair('1.0.0', Stable100ExeSha, Unknown) and
+    not IsStable100Pair(Beta27Version, Stable100ExeSha, Stable100ManifestSha);
+  if Result then Log('Upgrade guard verified beta.27, RC1 and 1.0.0 pairs and rejected unknown, mixed and wrong-version inputs.');
 end;
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
+  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := '';
+  if MemoUserInfoInfo <> '' then Result := Result + MemoUserInfoInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then Result := Result + MemoDirInfo + NewLine + NewLine;
+  if MemoTypeInfo <> '' then Result := Result + MemoTypeInfo + NewLine + NewLine;
+  if MemoComponentsInfo <> '' then Result := Result + MemoComponentsInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then Result := Result + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo + NewLine + NewLine;
+  Result := Result + 'Performance telemetry is off by default. Enable it in Settings for this session only. F1 lets you review and share optional details manually. Setup never turns on reporting.';
+end;
+
 procedure InitializeWizard;
 var
   PrevLibrary, Location, PreviousVersion: String;
@@ -214,7 +248,7 @@ begin
   if (not WizardSilent) and (not AllowSameAppIdUpgrade) and
       RegQueryStringValue(HKCU64, InnoKey, 'InstallLocation', Location) and
       RegQueryStringValue(HKCU64, InnoKey, 'DisplayVersion', PreviousVersion) and
-      ((PreviousVersion = '1.0.0-rc.1') or (PreviousVersion = Beta27Version)) and
+      ((PreviousVersion = '1.0.0') or (PreviousVersion = '1.0.0-rc.1') or (PreviousVersion = Beta27Version)) and
       PlainFixedDirectory(Location) and (not HasNSISRegistration) then begin
     InteractiveUpgrade := MsgBox('Upgrade BibleDesk in the registered folder and keep your existing library? Close BibleDesk and verify your backup before continuing. Setup will check the installed files before replacing them.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
     if InteractiveUpgrade then WizardForm.DirEdit.Text := RemoveBackslashUnlessRoot(Location);
@@ -337,6 +371,10 @@ begin
     if MatchesFile(PriorExePath, BaseExeSha) and MatchesFile(ManifestPath, BaseManifestSha) then begin
       PriorExeBackupSha256 := BaseExeSha;
       PriorManifestSha256 := BaseManifestSha;
+    end else if RegisteredStable100(PriorExePath, ManifestPath) then begin
+      PriorExeBackupSha256 := Stable100ExeSha;
+      PriorManifestSha256 := Stable100ManifestSha;
+      Log('Verified registered stable 1.0.0 predecessor pair.');
     end else if RegisteredRC1(PriorExePath, ManifestPath) then begin
       PriorExeBackupSha256 := RC1ExeSha;
       PriorManifestSha256 := RC1ManifestSha;

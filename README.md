@@ -1,8 +1,8 @@
-# BibleDesk for Windows 1.0.0
+# BibleDesk for Windows 1.0.1
 
 This release snapshot contains the native source, pinned edition metadata, Inno Setup recipe and licenses. See notices/README.md for user instructions. Documents inside the original native tree may describe historical review builds.
 
-The Windows x64 build uses MSVC and the Windows SDK, Rust 1.99.0, and the locked desktop dependencies. Set BIBLEDESK_NATIVE_WORK_DIR to the absolute native directory. From native/source/baseline/native-reader/desktop run
+The Windows x64 build uses MSVC and the Windows SDK, Rust 1.99.0, and the locked desktop dependencies. Set BIBLEDESK_RELEASE_VERSION to 1.0.1 and BIBLEDESK_NATIVE_WORK_DIR to the absolute native directory. From native/source/baseline/native-reader/desktop run
 
     cargo build --offline --locked --jobs 1 --release --features clean-distribution --bin bibledesk-desktop
 

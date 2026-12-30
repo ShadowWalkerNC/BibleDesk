@@ -285,7 +285,11 @@ impl eframe::App for Reader {
             else{self.study.consume_close_confirmation();}
         }
         self.church.tick_hosted(ui.ctx());
+        let timing = self.feedback.start_sample();
         self.render(ui);
+        if let Some(start) = timing {
+            self.feedback.record_sample(start.elapsed());
+        }
         let blocked = self.nav_locked();
         self.updater.ui(ui.ctx(), blocked, &self.journal);
         self.note_close_confirmation(ui.ctx());
@@ -661,6 +665,8 @@ impl Reader {
                         }
                     });
                     ui.menu_button("Help",|ui|{
+                        ui.label(concat!("BibleDesk ", env!("BIBLEDESK_PRODUCT_VERSION")));
+                        if ui.button("Software updates").clicked(){self.updater.open=true;ui.close();}
                         if ui.button("Feedback (F1)").clicked(){self.feedback.open=true;ui.close();}
                     });
                     ui.menu_button("Preferences",|ui|{

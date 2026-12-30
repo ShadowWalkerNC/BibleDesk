@@ -20,7 +20,7 @@ fn exact_digest(path: &Path, expected: &str) -> io::Result<bool> {
 // Existing Windows SDK resource compiler, no additional crate or package.
 fn windows_brand_resource() {
     let version = include_str!("product-version.txt").trim();
-    assert_eq!(version, "1.0.0", "unapproved candidate version");
+    assert_eq!(version, "1.0.1", "unapproved candidate version");
     println!("cargo:rerun-if-changed=product-version.txt");
     println!("cargo:rerun-if-changed=bibledesk.rc");
     println!("cargo:rustc-env=BIBLEDESK_PRODUCT_VERSION={version}");
