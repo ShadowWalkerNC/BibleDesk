@@ -1,0 +1,38 @@
+[package]
+name="bibledesk-desktop"
+version="1.0.0"
+edition="2021"
+publish=false
+default-run="bibledesk-desktop"
+
+[features]
+# Private comparison only. No text is included by this feature.
+publisher-review = []
+# Separate private reading sessions. No adoption on startup.
+publisher-reading = ["publisher-review"]
+# Private-only native account client; no runtime issuer or public default.
+private-desktop-host = ["dep:bibledesk-api", "bibledesk-api/private-desktop-host", "dep:zeroize"]
+private-edition-client = ["dep:bibledesk-api", "bibledesk-api/private-edition-client"]
+clean-distribution = ["private-edition-client", "bibledesk-api/clean-distribution"]
+
+[dependencies]
+crc32fast = "=1.5.6"
+flate2 = "=1.1.11"
+eframe={version="=0.37.0",default-features=false,features=["default_fonts","glow"]}
+bibledesk-native-reader={path="..",features=["local-study-json"]}
+bibledesk-api={path="../../..",default-features=false,optional=true}
+zeroize={version="=1.9.0",optional=true}
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+sha2 = "=0.10.9"
+ring = "=0.17.14"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "=2.2.0"
+
+[build-dependencies]
+serde_json = "1"
+sha2 = "=0.10.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_UI_Input_XboxController", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }

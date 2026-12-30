@@ -43,3 +43,6 @@ Thumbs.db
 .vscode
 .idea
 *.swp
+
+# Windows release sources are independent of the hosted web build.
+/windows/

@@ -6,7 +6,7 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 ## Reading and support
 
-[Open the guest reader](https://bibledesk.up.railway.app/bible) without signing in. The hosted reader and Windows preview have different edition lists. A web account does not sync your Windows library.
+[Open the guest reader](https://bibledesk.up.railway.app/bible) without signing in. The hosted reader and Windows app have different edition lists. A web account does not sync your Windows library.
 
 [GitHub releases](https://github.com/ShadowWalkerNC/BibleDesk/releases) lists published downloads. [GitHub issues](https://github.com/ShadowWalkerNC/BibleDesk/issues) are public. Use fictional examples and leave out personal details. On the [feedback page](https://bibledesk.up.railway.app/feedback), you can add just the website version and a compact or wide window label to a draft. Both are off by default. Review the draft and send it from your email app. Permission to prepare a redacted issue is a separate choice.
 
@@ -14,9 +14,19 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 In the web reader, open Study. Search shows matching verses in the selected edition. A Strong’s number opens the Connected dictionary. Enter a Strong’s number such as H2617 to look up a dictionary entry and follow numbered links in its derivation. These lookups are independent of the words in your translation. Use Cross-Refs to visit a linked verse and return to the previous passage.
 
-## Windows preview • v1.0.0-beta.26
+## Windows 1.0.0 · U.S. edition
 
-The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows 10 and 11 x64. GitHub lists this portable ZIP as a prerelease. It includes a setup helper. The standalone Windows installer is still in private testing.
+[Native reader and installer recipe](windows/1.0.0/README.md) · [Exact source commit](https://github.com/ShadowWalkerNC/BibleDesk/tree/b4305cbb15bb802880cc628b80091028b8723157) · [Verification record](docs/windows-1.0.0.json)
+
+[Download Setup for Windows x64](https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.0/BibleDesk-1.0.0-Windows-x64-Setup.exe) · [Release notes](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0)
+
+The installer and app are unsigned. Windows may show an unknown publisher. The U.S. edition is publicly accessible on GitHub without a location check. The source includes the unchanged 66-book WEB Classic starter. The installer offers ASV, Darby, Young’s Literal and Berean Standard Bible Third Printing as optional files. Those four files are absent from the source archive. KJV is excluded. See the [edition notices](windows/1.0.0/notices/TEXT-SOURCES.txt).
+
+Before running Setup, verify `BibleDesk-1.0.0-Windows-x64-Setup.exe` (46,829,758 bytes) using `Get-FileHash -Algorithm SHA256`. The expected digest is `9d26753a98b06746790d1338bff3e2b72145efc54afc8e7ff0a79b8d117ac787`. Stop on a mismatch. A hash does not authenticate an unsigned publisher. Back up the entire library before upgrading. Follow the [Windows instructions](windows/1.0.0/notices/README.md). Automatic updates are disabled.
+
+## Earlier Windows preview • v1.0.0-beta.26
+
+The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows 10 and 11 x64. GitHub lists this portable ZIP as a prerelease. It includes a setup helper. Use the installer above for 1.0.0.
 
 1. Download `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Check the file size (86,894,038 bytes) and SHA-256 before extracting it.
    `166C13B0A55B99337EA1970E8312828E819572C58E3DE6344E504664D5ACAD27`.
@@ -25,7 +35,7 @@ The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows
 
 Keep a separate backup of your library before changing or upgrading software. Local data is accessible to people with access to your device or its backups.
 
-The [Windows download record](docs/windows-preview.json) identifies the public file. The version reported by the website health endpoint belongs to the web service. Check the release tag above when reporting a desktop issue.
+The [preview record](docs/windows-preview.json) identifies only this older ZIP. The version reported by the website health endpoint belongs to the web service. Check the release tag above when reporting a desktop issue.
 
 ## One product, one roadmap
 
@@ -33,7 +43,7 @@ The native Rust desktop reader is the foundation. The public website is the down
 
 | Milestone | Status and direction |
 | --- | --- |
-| V1 – Scripture study foundation | Windows beta.26 portable preview available. New installer, accessibility, study improvements, signed updates and other native platforms remain subject to validation. |
+| V1 – Scripture study foundation | Windows 1.0.0 x64 U.S. installer available. Automatic updates remain disabled. |
 | V2 – Churches and libraries | Private tests cover local connections and separation between church workspaces. Optional sync, church-owned or hosted services, tenant privacy, invitations, roles and shared resources are not released. |
 | V3 – Mobile and displays | A Rust-backed mobile browser reader is in private testing. Android phone work follows desktop and server acceptance. iPhone and TV are deferred. |
 | V4 – Deeper learning | A private prototype links study references to their source edition. Study guides, worksheets, devotional resources and print acceptance remain in validation. |
@@ -43,7 +53,7 @@ The roadmap describes development work without assigning release dates. Sermon w
 
 ## Contribute
 
-This checkout contains the transitional website and web backend, with archived platform experiments and a TypeScript SDK. The Rust-native application and unified service are developed separately. Do not treat the archived Electron, Android or extension shells as current supported releases.
+This checkout contains the transitional website and web backend, with archived platform experiments and a TypeScript SDK. The exact Windows source snapshot is under `windows/1.0.0/`. Its nested planning files describe earlier milestones. Use the top-level release record for distribution status. Do not treat the archived Electron, Android or extension shells as current supported releases.
 
 For local website development, use Node.js 24 and the locked dependencies. Use a disposable checkout with no production credentials or data.
 
@@ -53,7 +63,7 @@ npm run dev -- --hostname 127.0.0.1
 npm run typecheck
 ```
 
-Open `http://127.0.0.1:3000`. Run `node scripts/verify-windows-preview.mjs` to compare the download record with the website source and this README offline. Existing architecture, deployment and operations documents describe historical web infrastructure and may not reflect the current Rust roadmap. Do not use old assistant/provider instructions as current capabilities, or connect development instances to production data.
+Open `http://127.0.0.1:3000`. Run `node scripts/verify-windows-preview.mjs` to compare the installer and preview records with the website source and this README offline. Existing architecture, deployment and operations documents describe historical web infrastructure and may not reflect the current Rust roadmap. Do not use old assistant/provider instructions as current capabilities, or connect development instances to production data.
 
 Use the [developer resources](https://bibledesk.up.railway.app/developers) and [feedback page](https://bibledesk.up.railway.app/feedback). Feedback is a reviewed local email draft; nothing is automatically sent or posted to GitHub. Include the version, platform and steps to reproduce, using fictional examples. Leave out names, prayer requests, private notes and credentials.
 

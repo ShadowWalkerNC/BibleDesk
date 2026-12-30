@@ -1,0 +1,14 @@
+{
+  "project": "BibleDesk",
+  "selection": "B \u2014 cross in open book",
+  "tagline": null,
+  "concept": "The gutter is also the stem of a cross; the book remains recognizable in one ink.",
+  "palette": {
+    "primary": "#173B67",
+    "secondary": "#C6A24B",
+    "accent": "#F3E5BB"
+  },
+  "font": "Inter Bold, outlined; tagline Inter Regular outlined",
+  "clear_space": "Minimum 10% of icon side on all edges. Do not alter paths, rotate or stretch. Minimum icon 16px; validate in app context.",
+  "status": "Vector identity candidate; not trademark clearance or a signed application release."
+}

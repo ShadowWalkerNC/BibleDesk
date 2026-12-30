@@ -1,0 +1,17 @@
+{
+  "Garden 1:2": [
+    "Garden 1:3"
+  ],
+  "Harbor 1:1": [
+    "Harbor 2:4"
+  ],
+  "Harbor 1:3": [
+    "Harbor 1:5"
+  ],
+  "Harbor 1:5": [
+    "Harbor 1:3"
+  ],
+  "Harbor 1:6": [
+    "Harbor 2:1"
+  ]
+}

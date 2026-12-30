@@ -1,0 +1,17 @@
+{
+  "name": "BibleDesk Guest Preview",
+  "short_name": "BibleDesk",
+  "id": "/mobile/",
+  "start_url": "/mobile/",
+  "scope": "/mobile/",
+  "display": "standalone",
+  "background_color": "#faf7ed",
+  "theme_color": "#142234",
+  "icons": [
+    {
+      "src": "./book.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    }
+  ]
+}

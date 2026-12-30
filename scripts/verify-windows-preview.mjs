@@ -27,6 +27,36 @@ for (const value of [preview.notes, preview.name, preview.bytes.toLocaleString('
   assert.ok(readme.toLowerCase().includes(value.toLowerCase()), 'Missing README value ' + value);
 }
 
+// The installer has a separate immutable identity from the older ZIP.
+const setup = JSON.parse(read('docs/windows-1.0.0.json'));
+assert.equal(setup.tag, 'v' + setup.version);
+assert.equal(setup.notes, repo + '/tag/' + setup.tag);
+assert.equal(setup.download, repo + '/download/' + setup.tag + '/' + setup.filename);
+assert.equal(setup.signed, false);
+assert.equal(setup.automaticUpdates, false);
+assert.equal(setup.territory, 'US');
+assert.deepEqual(setup.editions.map(e => e.id), ['WEB', 'ASV', 'DBY', 'YLT', 'BSB']);
+assert.match(setup.sha256, /^[0-9a-f]{64}$/);
+assert.ok(page.includes('href={WINDOWS_SOURCE.download}') && page.includes('WINDOWS_SOURCE.sha256'));
+for (const value of [setup.download, setup.notes, setup.sha256, setup.bytes.toLocaleString('en-US')]) {
+  assert.ok(readme.includes(value), 'Missing installer value ' + value);
+}
+if (process.argv[3]) {
+  const stable = JSON.parse(readFileSync(process.argv[3], 'utf8'));
+  assert.equal(stable.tag_name, setup.tag);
+  assert.equal(stable.html_url, setup.notes);
+  assert.equal(stable.prerelease, false);
+  assert.equal(stable.draft, false);
+  const installers = stable.assets.filter(file => file.name.endsWith('.exe'));
+  assert.equal(installers.length, 1);
+  const [file] = installers;
+  assert.equal(file.browser_download_url, setup.download);
+  assert.equal(file.size, setup.bytes);
+  assert.equal(file.digest, 'sha256:' + setup.sha256);
+  assert.equal(file.state, 'uploaded');
+}
+console.log('Windows installer matched', setup.tag, setup.filename, setup.bytes, 'bytes');
+
 // Optional read-only snapshot of GitHub's releases/tags response.
 if (process.argv[2]) {
   const github = JSON.parse(readFileSync(process.argv[2], 'utf8'));

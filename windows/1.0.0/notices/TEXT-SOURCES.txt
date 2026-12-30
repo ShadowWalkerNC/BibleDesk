@@ -1,0 +1,36 @@
+BibleDesk 1.0.0 | United States text sources
+
+ASV - eng-asv, American Standard Version (1901)
+American Standard Version (1901), eBible.org signed distributor snapshot; plain text.
+Historical ASV 1901 US public-domain text; exact prior signed distributor VPL source; no territorial or global legal guarantee.
+https://ebible.org/eng-asv/copyright.htm
+66 books, exact signed source coordinates and 16 explicit publisher blank slots; no harmonization.
+SHA-256 21c75042fd6822cd3512ce5208652e3e720d10d9aaa67b4218994715b4f1012a
+
+WEB - eng-web (American English, Classic stable text edition)
+World English Bible Classic, eBible.org; unchanged 66-book text selection. Preserve publisher name.
+Publisher dedicates translation text to public domain and allows redistribution. World English Bible is their trademark; use that name only for unchanged text. This is an explicit 66-book plain-text selection from the larger Classic ecumenical book set, not the complete source archive. Other content, audio, imagery and software are excluded. No blanket legal conclusion.
+https://www.ebible.org/eng-web/copyright.htm
+66-book selection excludes 15 additional source books; exact 5 explicit blanks, no remap.
+SHA-256 fd0f5dc56569dfc32153ddfe140f31188b1db5581b35e2a350d6b9ce3314c731
+
+DBY - engDBY
+Darby Translation, eBible.org signed source metadata.
+Historical plain text identified as public domain by eBible.org. The selection excludes modern notes and formatting.
+https://www.ebible.org/engDBY/copyright.htm
+66 retained source books, independently verified exact text; absent coordinates remain absent and are not explicit blanks.
+SHA-256 622766bb78001ebf878a63b62a3b98973f4954d5cd6e1de7bc1a0117d17458ca
+
+YLT - engylt
+Young's Literal Translation, eBible.org signed source metadata.
+Historical plain text identified as public domain by eBible.org. The selection excludes modern notes and formatting.
+https://www.ebible.org/engylt/copyright.htm
+66 retained source books, independently verified exact text; absent coordinates remain absent and are not explicit blanks.
+SHA-256 118e88eb10ddfd32c6d6dc1c78f59bfa0793c9caadcb2bd5295b337a80b68609
+
+BSB - Current / third printing as listed Dec 23 2026
+The Holy Bible, Berean Standard Bible, BSB; Bible Hub, Discovery Bible, OpenBible.com, Berean Bible Translation Committee; dedicated to the public domain.
+Public domain per publisher April 30 2023; clarification Dec 1 2026 applies to publisher downloadable files. Faithful text/name; attribution appreciated.
+https://berean.bible/terms.htm
+No changes to any nonblank verse text. Split verse reference into fields, map the source book label Psalm to Psalms for canonical naming, omit only 16 publisher-blank verse slots so reader can show absent references rather than provide fabricated text. Preserve order and uniqueness; new plain UTF-8 TSV. Verified exact roundtrip all 31,086 nonblank verses.
+SHA-256 690ee024ca9fa3673f5ffaf87bd961545c9bbc16b5b4ba2fab83d9338c3cf08e
