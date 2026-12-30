@@ -3,13 +3,15 @@
 > **Status:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
-## Public boundaries after 1.0.0
+## Public boundaries
 
 The hosted guest surface exposes service health, policies and a reviewed support draft. The telemetry page reuses the feedback form. It has no automatic reporting or saved tracking consent. Detailed diagnostics require a verified administrator on every deployment. Browser repair and sample seeding are retired. Browser-only export does not request account rows. The separate signed-in option requires an unchanged session. Browser restore remains unavailable because the older path could overwrite local records and send writes without a verified restore plan.
 
-## Windows 1.0.0
+## Windows 1.0.1
 
-The Git tree under `windows/1.0.0/` preserves the exact native release snapshot. The web build excludes this directory. [Desktop verification metadata](docs/windows-1.0.0.json) identifies the unsigned U.S. build independently of the web service and the public portable preview. The landing page and download page read the Windows installer record. The beta.26 ZIP has a separate historical record.
+The previous 1.0.0 tag and assets remain immutable. Windows 1.0.1 uses a user-initiated GitHub metadata check, separate from disabled installation. Performance counters stay in memory until disabled or closed. Adding a snapshot to an F1 draft requires a separate opt-in.
+
+The Git tree under `windows/1.0.1/` preserves the exact native release snapshot. The web build excludes this directory. [Desktop verification metadata](docs/windows-1.0.1.json) identifies the unsigned U.S. build independently of the web service and the public portable preview. The landing page and download page read the Windows installer record. The beta.26 ZIP has a separate historical record.
 
 ## Hosted release identity and support
 
@@ -38,7 +40,7 @@ BibleDesk is a Next.js 16 and React 19 web application. Its product center is th
 | `/study-resources` | Plans, daily reading, memory, catechisms, creeds and encouragement in one hub |
 | `/prayer` | Local private commitments and the consent-based public Prayer Atlas |
 | `/developers` | REST API, SDK and MCP documentation |
-| `/download` | Windows 1.0.0 Setup, checksums and previous portable preview |
+| `/download` | Windows 1.0.1 Setup, checksums and previous portable preview |
 | `/pricing` | Transparent 100% free + BYOK access explanation (paid checkout disabled with HTTP `410`) |
 | `/login` | JWT email/password auth (`/api/auth/*`), with a local profile only in explicitly local/development builds |
 | `/mod` | Server-authorized moderation UI |

@@ -1,0 +1,103 @@
+{
+  "commit": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "attribution": "Tyndale House / STEPBible.org",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "source": "https://stepbible.github.io/STEPBible-Data/",
+  "sources": {
+    "TAHOT": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Translators%20Amalgamated%20OT%2BNT/TAHOT%20Gen-Deu%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
+      "sha256": "7763EF367BB0E6E1C1A95FB9B652E1D611B2481827611433E82ABBF229216D70"
+    },
+    "Jos-Est": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Translators%20Amalgamated%20OT%2BNT/TAHOT%20Jos-Est%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
+      "sha256": "B79ADD01A8C95673E31EC3AB8AD86183D2312CD96421DDF21F3D1F74377526A7"
+    },
+    "Job-Sng": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Translators%20Amalgamated%20OT%2BNT/TAHOT%20Job-Sng%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
+      "sha256": "E0416880BB78F46715BB17CE526B623C3051DA0EF83F7BF83BEAAD350E6272E8"
+    },
+    "Isa-Mal": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Translators%20Amalgamated%20OT%2BNT/TAHOT%20Isa-Mal%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt",
+      "sha256": "D5A609F5A4B9F7757A2615E55877B07F9F6931A8AFCCEF012C0B4BF662CAF540"
+    },
+    "TAGNT": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Translators%20Amalgamated%20OT%2BNT/TAGNT%20Mat-Jhn%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt",
+      "sha256": "D4C0C820FDF9F2B450C9F96CE6103D6875028AFFD2E44094D753F1329CA1FD85"
+    },
+    "Act-Rev": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Translators%20Amalgamated%20OT%2BNT/TAGNT%20Act-Rev%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt",
+      "sha256": "122040EEEAEBA50D6ABBF67B39CACAFF687211BDA69B080E5D53927C830D9968"
+    },
+    "TBESH": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Lexicons/TBESH%20-%20Translators%20Brief%20lexicon%20of%20Extended%20Strongs%20for%20Hebrew%20-%20STEPBible.org%20CC%20BY.txt",
+      "sha256": "848EEF2AC16753A43694897DBB9E8F266725E7CC9DA4809F367EE5B990F05DBB"
+    },
+    "TBESG": {
+      "url": "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c/Lexicons/TBESG%20-%20Translators%20Brief%20lexicon%20of%20Extended%20Strongs%20for%20Greek%20-%20STEPBible.org%20CC%20BY.txt",
+      "sha256": "734A5B64A1152F67604BF09D32F15C0BA537151961752FCF168087B41B4D93EA"
+    }
+  },
+  "counts": {
+    "TAHOT": 79990,
+    "Jos-Est": 107259,
+    "no_id": 14,
+    "Aramaic": 4827,
+    "Job-Sng": 39086,
+    "Isa-Mal": 79313,
+    "TAGNT": 66984,
+    "Act-Rev": 75111,
+    "TBESH": 11682,
+    "TBESG": 11035
+  },
+  "rows": 447743,
+  "verses": 31219,
+  "coverage": {
+    "asv": [
+      31086,
+      31085
+    ],
+    "web": [
+      31098,
+      31094
+    ]
+  },
+  "keys": 17041,
+  "unmatched_keys": [
+    "G0256",
+    "G2453",
+    "G3700G",
+    "G3700H",
+    "G3708",
+    "H0173",
+    "H0430J",
+    "H1247G",
+    "H1247H",
+    "H1247I",
+    "H1247J",
+    "H1247L",
+    "H1940G",
+    "H3064",
+    "H3066",
+    "H3243G",
+    "H3243H",
+    "H3243I",
+    "H3243J",
+    "H3431G",
+    "H4397",
+    "H5892I",
+    "H6034",
+    "H7417I",
+    "H7774",
+    "H8555"
+  ],
+  "outputs": {
+    "rows": "86f7b505847c5176f1d961b2cc00a1eb345f94756a591fdbfd86eb8d9eb0d7f5",
+    "index": "d5592fec3817ad16d649951a027f26a4c7ec37cae1f7db1432f90df357f3a03a",
+    "links": "d675c9f52d0593dbd3ec7e8296ffba16ab0cb0361a2d56d87c2a69b3abc7e0e3",
+    "keys": "440bda4003dfdf0a360d22b7879e1a682c5a867f959eff58a83657281e5300e6",
+    "lex": "40a508118c7aa1e39d5bd54cef75cba41b2402e350fa9363f430bc9f854e5308",
+    "lexpos": "2f94586e42eb0e020abf5419fc578e6f3185ab62a05a7ca167d7dda4fd4c9f62",
+    "search": "c1fb48e032d8d7efcabd9777bc1efad89563c79c58ca447829c89fc92fad4ada"
+  },
+  "pack_sha256": "de02925076315504ea27c669f80a02c15fb9dae45237904f29578d4e3d9708fb"
+}

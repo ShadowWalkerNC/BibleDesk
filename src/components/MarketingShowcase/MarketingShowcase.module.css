@@ -42,7 +42,7 @@
 .sectionHeader { margin:0 0 32px; max-width:740px; }
 .sectionHeader h2,.online h2 { font:600 clamp(2rem,4.1vw,3rem)/1.13 Georgia,serif; letter-spacing:-.032em; margin:0 0 14px; }
 .sectionHeader p:not(.eyebrowLight) { font-size:1.02rem; color:var(--muted); line-height:1.65; margin:0; }
-.gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; align-items:start; }
+.gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:start; }
 .featureShot,.mobileShot { margin:0; min-width:0; border:1px solid var(--line); border-radius:12px; padding:10px; background:var(--cream); box-shadow:0 10px 22px #17263a0c; }
 .featureShot img,.mobileShot img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:6px; background:#f5f0e4; }
 .mobileShot img { max-width:210px; margin-inline:auto; }
@@ -101,3 +101,6 @@
   .nav a { font-size:.78rem; }
   .hero h1 { font-size:clamp(2rem,9.7vw,2.35rem); }
 }
+
+.heroFigure a,.featureShot a { display:block; cursor:zoom-in; }
+.heroFigure a:focus-visible,.featureShot a:focus-visible { outline:3px solid var(--gold); outline-offset:-3px; }

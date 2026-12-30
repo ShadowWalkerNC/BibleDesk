@@ -45,6 +45,9 @@ export default function FeedbackForm({ webVersion, telemetry = false }: { webVer
       <a href="/">Back to BibleDesk</a>
       <h1>{telemetry ? 'Telemetry and feedback' : 'Feedback'}</h1>
       {telemetry && <>
+        <h2>Windows desktop</h2>
+        <p>Open F1 → Performance telemetry and privacy. Measurement is off by default. The session counts interface updates and those over 50 ms. Turn it off or exit to clear the counters. Including a snapshot in a draft is a separate choice. Nothing uploads automatically.</p>
+        <h2>Website feedback</h2>
         <p><strong>Automatic telemetry is off.</strong> There is no background reporting switch. The optional setting below applies only to this draft. No tracking preference is stored.</p>
         <p>Enter a summary to enable the version and window size option. Check the preview, then uncheck the option to remove those details. Editing or clearing the draft also resets it. This cannot recall email you have already sent.</p>
       </>}

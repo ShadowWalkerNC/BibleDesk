@@ -8,14 +8,16 @@
 See the [version matrix and rollback gates](ROADMAP.md). The current Windows tag is immutable.
 
 - [x] Separate public health from admin diagnostics, retire the onboarding sample request and expose per-draft support controls.
-- [ ] Replace archived promotional images only with regular installed 1.0.0 captures verified against the desktop digest.
+- [x] Replace preview cards with the five unmodified registered Windows 1.0.1 screenshots.
 - [ ] Before restoring browser import, preview conflicts, verify owner and edition, take a recoverable backup and require separate consent for each destination.
-- [ ] Test the manual stable release lookup in the next native build. Keep automatic install blocked pending signature and rollback acceptance.
+- [x] Ship an explicit stable version check and local, default-off session counters in Windows 1.0.1.
+- [ ] Confirm a live manual lookup from the installed app. Keep automatic installation off pending signing and recovery acceptance.
 
 ## Windows distribution
 
 - [x] Preserve the Windows 1.0.0 source and verify the exact unsigned installer inventory, starter and four optional edition hashes.
-- [ ] Record clean install, upgrade, uninstall and library preservation on the exact 1.0.0 installer. Earlier candidate results are separate.
+- [x] Record the RC1 → 1.0.1 upgrade and verify the 22 payloads and eight retained library files.
+- [ ] Verify clean install, 1.0.0 upgrade and uninstall on separate supported devices.
 
 ## Release and community
 
