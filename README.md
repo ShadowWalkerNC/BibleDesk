@@ -8,7 +8,7 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 **Version 1** is available now for Windows 10/11 x64 as a portable ZIP with its setup helper.
 
-1. Download Version 1 from the official download page. For compatibility the existing technical package is `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Verify its unchanged SHA-256 against that page:
+1. Download the current V1 preview from the official download page. The immutable public package is `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Verify its unchanged SHA-256 against that page:
    `166C13B0A55B99337EA1970E8312828E819572C58E3DE6344E504664D5ACAD27`.
 2. Extract the ZIP and run `SETUP-BIBLEDESK.cmd`. Choose a library folder for your reading position, notes and bookmarks.
 3. Read the bundled American Standard Version (ASV) and World English Bible (WEB) offline. Explore word-study source rows, cross-references, people and places, and reference resources. A contextual word-study match is not proof of exact translation alignment.

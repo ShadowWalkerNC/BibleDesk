@@ -25,12 +25,12 @@ export default function DownloadPage() {
         <PageHeader
           icon={BookOpen}
           title="Download BibleDesk for Windows"
-          subtitle="Version 1 baseline available for Windows 10 and 11 (64-bit)."
+          subtitle="V1 preview available for Windows 10 and 11 (64-bit)."
         />
 
         <p className={styles.disclaimer}>
-          {INSTALLER_STATUS} Until the installer passes final acceptance, use the available Version 1 portable ZIP with its setup helper. You can read and take notes offline
-          without an account. The Version 1 Windows baseline does not sync your library with the web.
+          {INSTALLER_STATUS} Until the installer passes final acceptance, use the available beta.26 portable ZIP with its setup helper. You can read and take notes offline
+          without an account. The Windows preview does not sync your library with the web.
         </p>
 
         {/* 1. Windows Beta Portable & Safe CMD Setup */}
@@ -56,7 +56,7 @@ export default function DownloadPage() {
           <p>
             <a href={V26_RELEASE_URL} className={styles.outlineLink}>
               <Download size={14} />
-              <span>Download Version 1 portable ZIP</span>
+              <span>Download beta.26 portable ZIP</span>
             </a>
           </p>
 
@@ -80,7 +80,7 @@ export default function DownloadPage() {
           </ol>
 
           <h3 className={styles.sectionTitle}>Technical package details and SHA-256 checksums</h3>
-          <p className={styles.hint}>The current Version 1 baseline uses the existing package and release tag <code>{WINDOWS_ARTIFACT_TAG}</code> for backward compatibility. The file and checksums have not changed.</p>
+          <p className={styles.hint}>The current public Windows preview uses the immutable package and release tag <code>{WINDOWS_ARTIFACT_TAG}</code> ; it is not a new stable installer. The file and checksums have not changed.</p>
           <pre className={styles.codeBlock}>
             <code>{`BibleDesk-v26-Windows-x64-Portable.zip (86,894,038 bytes)
 SHA-256: ${V26_ZIP_SHA256}

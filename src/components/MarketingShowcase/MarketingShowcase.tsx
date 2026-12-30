@@ -13,8 +13,8 @@ const milestones = [
   {
     id: 'V1', title: 'Scripture study foundation', status: 'Baseline available',
     items: [
-      'The Version 1 baseline for Windows includes offline reading, local notes, search and study tools.',
-      'The Version 1 baseline is available as the portable ZIP with its setup helper. The one-click installer is in final private validation; physical install, upgrade, removal and recovery must pass before it becomes the primary download.',
+      'The public Windows beta.26 preview includes offline reading, local notes, search and study tools.',
+      'The public Windows beta.26 preview is available as the portable ZIP with its setup helper. The one-click installer is in final private validation; physical install, upgrade, removal and recovery must pass before it becomes the primary download.',
       'We plan accessibility and study tool improvements for V1.1, a shared Rust server with optional sync for V1.2, and Mac and Linux packages for V1.3.',
       'Planned signed updates with stable and beta channels and the choice to defer.',
     ],
@@ -54,8 +54,8 @@ export default function MarketingShowcase() {
             <Link href="/download" className={styles.textLink}>Setup guide and checksums <ArrowRight size={14} /></Link>
           </div>
           <figure className={styles.heroFigure}>
-            <div className={styles.frameLabel}><span><Monitor size={15} /> BibleDesk desktop</span><span>Version 1 baseline</span></div>
-            <img src="/screenshots/01_v26_1280x720_slim_rail.png" alt="Actual BibleDesk Version 1 baseline Windows application, showing Genesis chapter one on a cream reading canvas with a compact blue navigation rail" className={styles.heroImage} width={1254} height={694} />
+            <div className={styles.frameLabel}><span><Monitor size={15} /> BibleDesk desktop</span><span>beta.26 preview</span></div>
+            <img src="/screenshots/01_v26_1280x720_slim_rail.png" alt="Actual BibleDesk beta.26 Windows preview, showing Genesis chapter one on a cream reading canvas with a compact blue navigation rail" className={styles.heroImage} width={1254} height={694} />
             <figcaption>Genesis 1 · American Standard Version</figcaption>
           </figure>
         </div>
@@ -74,20 +74,20 @@ export default function MarketingShowcase() {
         <div className={styles.sectionHeader}>
           <p className={styles.eyebrowLight}>The experience</p>
           <h2 id="shots-heading">Scripture stays at the center.</h2>
-          <p>Open study tools when you need them, then return to the text. These screenshots show the current Version 1 baseline.</p>
+          <p>Open study tools when you need them, then return to the text. These screenshots show the current beta.26 Windows preview.</p>
         </div>
         <div className={styles.gallery}>
           <figure className={styles.featureShot}>
-            <img src="/screenshots/05_v26_1280x720_right_study_guide.png" alt="Actual Windows BibleDesk Version 1 baseline with Scripture on the left and its study guide drawer open on the right" width={1258} height={707} loading="lazy" />
-            <figcaption><strong>Study without losing your place</strong><span>Version 1 · Windows · reference tools beside Scripture.</span></figcaption>
+            <img src="/screenshots/05_v26_1280x720_right_study_guide.png" alt="Actual Windows BibleDesk beta.26 preview with Scripture on the left and its study guide drawer open on the right" width={1258} height={707} loading="lazy" />
+            <figcaption><strong>Study without losing your place</strong><span>beta.26 · Windows · reference tools beside Scripture.</span></figcaption>
           </figure>
           <figure className={styles.featureShot}>
-            <img src="/screenshots/06_v26_1280x720_kokoro_read_aloud.png" alt="Actual BibleDesk Version 1 baseline Windows local Kokoro narration controls" width={1258} height={707} loading="lazy" />
-            <figcaption><strong>Listen when you choose</strong><span>Version 1 · Windows · narration requires separate local Kokoro files.</span></figcaption>
+            <img src="/screenshots/06_v26_1280x720_kokoro_read_aloud.png" alt="Actual BibleDesk beta.26 Windows local Kokoro narration controls" width={1258} height={707} loading="lazy" />
+            <figcaption><strong>Listen when you choose</strong><span>beta.26 · Windows · narration requires separate local Kokoro files.</span></figcaption>
           </figure>
           <figure className={styles.featureShot}>
             <img src="/screenshots/02_v26_wide_slim_rail.png" alt="Actual BibleDesk v26 wide Windows desktop view with File, View, Study and Preferences menus" loading="lazy" />
-            <figcaption><strong>Flexible desktop navigation</strong><span>Version 1 · Windows · expanded desktop menu and compact navigation rail.</span></figcaption>
+            <figcaption><strong>Flexible desktop navigation</strong><span>beta.26 · Windows · expanded desktop menu and compact navigation rail.</span></figcaption>
           </figure>
         </div>
       </section>
@@ -102,11 +102,11 @@ export default function MarketingShowcase() {
             <article id="readers" className={styles.card}>
               <BookOpen size={26} /><h3>Individual readers</h3>
               <p>Compare ASV and WEB, look up words and save your observations. Keep a backup of your local library, especially before changing computers.</p>
-              <Link href="/download" className={styles.textLink}>Get Version 1 for Windows <ArrowRight size={15} /></Link>
+              <Link href="/download" className={styles.textLink}>Get the Windows preview <ArrowRight size={15} /></Link>
             </article>
             <article id="churches" className={styles.card}>
               <Users size={26} /><h3>Churches and groups</h3>
-              <p>The Version 1 baseline lets you preview Church on one computer. Use fictional examples. Shared study spaces with invitations and roles are planned for V2.</p>
+              <p>The Windows preview lets you preview Church on one computer. Use fictional examples. Shared study spaces with invitations and roles are planned for V2.</p>
               <a href="#roadmap" className={styles.textLink}>Explore the Church roadmap <ArrowRight size={15} /></a>
             </article>
             <article id="developers" className={styles.card}>
@@ -123,10 +123,10 @@ export default function MarketingShowcase() {
           <div className={styles.sectionHeader}>
             <p className={styles.eyebrowLight}>Version roadmap</p>
             <h2 id="roadmap-heading">From V1 to V5.</h2>
-            <p>The Version 1 baseline for Windows is available now. Private validation and prototype milestones are not public releases. Physical acceptance and production readiness remain separate gates; release dates are open.</p>
+            <p>The beta.26 Windows preview is available now. Private validation and prototype milestones are not public releases. Physical acceptance and production readiness remain separate gates; release dates are open.</p>
           </div>
           <aside id="matrix-heading" className={styles.releaseCard} aria-label="Current release status">
-            <div className={styles.releaseBadge}><CheckCircle2 size={16} /> Version 1 available</div>
+            <div className={styles.releaseBadge}><CheckCircle2 size={16} /> Windows preview available</div>
             <h3>{WINDOWS_VERSION}</h3>
             <p>Windows x64 portable ZIP. {INSTALLER_STATUS}</p>
             <Link href="/download" className={styles.textLink}>Download and technical details <ArrowRight size={14} /></Link>
@@ -149,7 +149,7 @@ export default function MarketingShowcase() {
         <div className={styles.onlineInner}>
           <div><p className={styles.eyebrow}>Planned online reader</p><h2 id="online-heading">One reader, across your devices.</h2>
           <p>The new Rust-backed online reader is planned behind this same website domain. Guest reading and optional sign-in for sync or church features are the goal. The existing Next.js reader is transitional; the new service is not released.</p></div>
-          <div className={styles.previewBox}><Globe size={28} /><h3>Your library today</h3><p>The Version 1 baseline keeps your notes on this computer. It does not sync them with a web account. Back up your library somewhere only you can access.</p><span className={styles.planned}><Clock size={15} /> Online reader in development</span></div>
+          <div className={styles.previewBox}><Globe size={28} /><h3>Your library today</h3><p>The Windows preview keeps your notes on this computer. It does not sync them with a web account. Back up your library somewhere only you can access.</p><span className={styles.planned}><Clock size={15} /> Online reader in development</span></div>
         </div>
       </section>
 
@@ -166,7 +166,7 @@ export default function MarketingShowcase() {
         <div className={styles.footerInner}><div><strong>BibleDesk</strong><p>Scripture study. Local first. Source-backed.</p></div>
           <nav aria-label="Footer navigation"><Link href="/download">Downloads</Link><a href="#roadmap">Roadmap</a><Link href="/developers">Developers</Link><Link href="/feedback">Feedback</Link></nav>
         </div>
-        <div className={styles.footerBottom}>BibleDesk for Windows · {WINDOWS_VERSION} · Free to read offline</div>
+        <div className={styles.footerBottom}>BibleDesk for Windows · {WINDOWS_VERSION} · Free to read offline<br />Hosted web/API · <a href="/api/health">service health and version</a></div>
       </footer>
     </>
   );

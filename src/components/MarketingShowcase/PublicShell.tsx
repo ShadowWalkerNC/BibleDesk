@@ -10,8 +10,8 @@ export default function PublicShell({ children }: { children: ReactNode }) {
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Link href="/" className={styles.brand} aria-label="BibleDesk home">
-            <span className={styles.mark} aria-hidden="true">✦</span>
-            Bible<span>Desk</span>
+            <img src="/brand/icon-white.svg" alt="" aria-hidden="true" width={36} height={36} className={styles.mark} />
+            <img src="/brand/wordmark-white.svg" alt="" aria-hidden="true" width={116} height={32} className={styles.wordmark} />
           </Link>
           <nav className={styles.nav} aria-label="Main navigation">
             <a href="/#experience">Product</a>

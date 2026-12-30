@@ -4,8 +4,8 @@
 .headerInner,.heroInner,.trustInner,.section,.sectionInner,.onlineInner,.footerInner,.footerBottom { max-width:1240px; margin:0 auto; padding-inline:clamp(18px,4vw,48px); }
 .headerInner { min-height:76px; display:flex; align-items:center; justify-content:space-between; gap:22px; flex-wrap:wrap; }
 .brand { display:inline-flex; align-items:center; gap:2px; text-decoration:none; color:#fff9ed; font:600 1.6rem/1.15 Georgia,serif; white-space:nowrap; }
-.brand > span:last-child { color:var(--gold); }
-.mark { display:inline-grid; place-items:center; width:36px; height:36px; border:1px solid #8e784b; border-radius:9px; color:var(--gold); margin-right:9px; background:#25374d; font-size:19px; }
+.wordmark { display:block; width:116px; height:auto; }
+.mark { display:block; object-fit:contain; width:36px; height:36px; margin-right:6px; }
 .nav { display:flex; gap:clamp(14px,2vw,28px); align-items:center; flex-wrap:wrap; }
 .nav a,.footer a { color:#e4dfd3; text-decoration:none; font-size:.92rem; font-weight:550; }
 .nav a:hover,.footer a:hover { color:var(--gold); text-decoration:underline; text-underline-offset:4px; }
