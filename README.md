@@ -18,21 +18,30 @@ Use [study export](https://bibledesk.up.railway.app/system) on a private browser
 
 In the web reader, open Study. Search shows matching verses in the selected edition. A Strong’s number opens the Connected dictionary. Enter a Strong’s number such as H2617 to look up a dictionary entry and follow numbered links in its derivation. These lookups are independent of the words in your translation. Use Cross-Refs to visit a linked verse and return to the previous passage.
 
-## Windows 1.0.0 · U.S. edition
+## Windows 1.0.1 · U.S. edition
 
-[Native reader and installer recipe](windows/1.0.0/README.md) · [Exact source commit](https://github.com/ShadowWalkerNC/BibleDesk/tree/b4305cbb15bb802880cc628b80091028b8723157) · [Verification record](docs/windows-1.0.0.json)
+[Native reader and installer recipe](windows/1.0.1/README.md) · [Exact source commit](https://github.com/ShadowWalkerNC/BibleDesk/tree/a3f605b489ed5f07b8905cffa14196252347fdc6) · [Verification record](docs/windows-1.0.1.json)
 
-[Download Setup for Windows x64](https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.0/BibleDesk-1.0.0-Windows-x64-Setup.exe) · [Release notes](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0)
+[Download Setup for Windows x64](https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.1/BibleDesk-1.0.1-Windows-x64-Setup.exe) · [Release notes](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.1)
 
-The installer and app are unsigned. Windows may show an unknown publisher. The U.S. edition is publicly accessible on GitHub without a location check. The source includes the unchanged 66-book WEB Classic starter. The installer offers ASV, Darby, Young’s Literal and Berean Standard Bible Third Printing as optional files. Those four files are absent from the source archive. KJV is excluded. See the [edition notices](windows/1.0.0/notices/TEXT-SOURCES.txt).
+The installer and app are unsigned. Windows may show an unknown publisher. The U.S. edition is publicly accessible on GitHub without a location check. The source includes the unchanged 66-book WEB Classic starter. The installer offers ASV, Darby, Young’s Literal and Berean Standard Bible Third Printing as optional files. Those four files are absent from the source archive. KJV is excluded. See the [edition notices](windows/1.0.1/notices/TEXT-SOURCES.txt).
 
-**Using the beta.26 portable preview?** Setup does not upgrade beta.26 in place. Keep your app, make a private backup of the whole library, and do not reuse the old folders for a new install. Do not uninstall to bypass an upgrade check. See the [supported upgrade instructions](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0).
+**Using the beta.26 portable preview?** Setup does not upgrade beta.26 in place. Keep your app, make a private backup of the whole library, and do not reuse the old folders for a new install. Do not uninstall to bypass an upgrade check. See the [supported upgrade instructions](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.1).
 
-Before running Setup, verify `BibleDesk-1.0.0-Windows-x64-Setup.exe` (46,829,758 bytes) using `Get-FileHash -Algorithm SHA256`. The expected digest is `9d26753a98b06746790d1338bff3e2b72145efc54afc8e7ff0a79b8d117ac787`. Stop on a mismatch. A hash does not authenticate an unsigned publisher. Back up the entire library before upgrading. Follow the [Windows instructions](windows/1.0.0/notices/README.md). Automatic updates are disabled.
+Before running Setup, verify `BibleDesk-1.0.1-Windows-x64-Setup.exe` (46,944,868 bytes) using `Get-FileHash -Algorithm SHA256`. The expected digest is `267bc00e6c326c240670c1ac328adcde60b8e64f21c89426813d46aeecc3ef3e`. Stop on a mismatch. A hash does not authenticate an unsigned publisher. Back up the entire library before upgrading. Follow the [Windows instructions](windows/1.0.1/notices/README.md). Automatic updates are disabled.
+
+### Read, verify and update
+
+![BibleDesk 1.0.1 reading Genesis 1 in WEB Classic](public/screenshots/1.0.1/reader.jpg)
+
+- If the optional texts are unavailable, choose **Edition → Verify installed editions**, close the panel and reopen Edition. [See the five-edition menu](public/screenshots/1.0.1/editions.jpg).
+- Use **Help → Software updates → Check for updates** to check stable release information on GitHub. GitHub sees the network address. The comparison is local. No installer is downloaded or executed. [Update window](public/screenshots/1.0.1/updates.jpg).
+- **F1 → Performance telemetry and privacy** offers two session counters, off by default. Disabling measurement or quitting clears the counters. A snapshot, version and platform, and redacted issue permission are separate choices. Only you can send a support email. [Feedback](public/screenshots/1.0.1/feedback.jpg) · [Measurement settings](public/screenshots/1.0.1/telemetry.jpg).
+- The recorded RC1 upgrade preserved the registered path, both shortcuts and eight library files before launch. The wizard also checks specific 1.0.0 and beta.27 predecessors. These paths were not exercised in that run. The [previous 1.0.0 record](docs/windows-1.0.0.json) remains available.
 
 ## Earlier Windows preview • v1.0.0-beta.26
 
-The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows 10 and 11 x64. GitHub lists this portable ZIP as a prerelease. It includes a setup helper. Use the installer above for 1.0.0.
+The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows 10 and 11 x64. GitHub lists this portable ZIP as a prerelease. It includes a setup helper. Use the installer above for 1.0.1.
 
 1. Download `BibleDesk-v26-Windows-x64-Portable.zip` under [release tag v1.0.0-beta.26](https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.0-beta.26). Check the file size (86,894,038 bytes) and SHA-256 before extracting it.
    `166C13B0A55B99337EA1970E8312828E819572C58E3DE6344E504664D5ACAD27`.
@@ -49,7 +58,7 @@ The native Rust desktop reader is the foundation. The public website is the down
 
 | Milestone | Status and direction |
 | --- | --- |
-| V1 – Scripture study foundation | Windows 1.0.0 x64 U.S. installer available. Automatic updates remain disabled. |
+| V1 – Scripture study foundation | Windows 1.0.1 x64 U.S. installer available. Automatic updates remain disabled. |
 | V2 – Churches and libraries | Private tests cover local connections and separation between church workspaces. Optional sync, church-owned or hosted services, tenant privacy, invitations, roles and shared resources are not released. |
 | V3 – Mobile and displays | A Rust-backed mobile browser reader is in private testing. Android phone work follows desktop and server acceptance. iPhone and TV are deferred. |
 | V4 – Deeper learning | A private prototype links study references to their source edition. Study guides, worksheets, devotional resources and print acceptance remain in validation. |
@@ -59,7 +68,7 @@ The roadmap describes development work without assigning release dates. Sermon w
 
 ## Contribute
 
-This checkout contains the transitional website and web backend, with archived platform experiments and a TypeScript SDK. The exact Windows source snapshot is under `windows/1.0.0/`. Its nested planning files describe earlier milestones. Use the top-level release record for distribution status. Do not treat the archived Electron, Android or extension shells as current supported releases.
+This checkout contains the transitional website and web backend, with archived platform experiments and a TypeScript SDK. The exact Windows source snapshot is under `windows/1.0.1/`. Its nested planning files describe earlier milestones. Use the top-level release record for distribution status. Do not treat the archived Electron, Android or extension shells as current supported releases.
 
 For local website development, use Node.js 24 and the locked dependencies. Use a disposable checkout with no production credentials or data.
 

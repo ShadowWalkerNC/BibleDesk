@@ -1,4 +1,4 @@
-import WINDOWS_SOURCE from '../../../docs/windows-1.0.0.json';
+import WINDOWS_SOURCE from '../../../docs/windows-1.0.1.json';
 import Link from 'next/link';
 import { TRANSLATIONS } from '@/types';
 import {
@@ -61,12 +61,20 @@ ${WINDOWS_SOURCE.bytes.toLocaleString('en-US')} bytes
 SHA-256: ${WINDOWS_SOURCE.sha256}`}</code></pre>
           <p className={styles.sectionDesc}>
             Close BibleDesk and back up your entire library. Run Setup under your usual Windows account.
-            For a new installation, choose separate app and library folders. For a recognized beta.27 or RC1 upgrade, keep the registered library.
+            For a new installation, choose separate app and library folders. For a recognized 1.0.0, RC1 or beta.27 upgrade, keep the registered library.
             If Setup cannot verify the old installation, stop and keep your files.
           </p>
           <p className={styles.hint}>
-            Automatic updates are off. Press F1 for feedback. Review the draft before sending from your email app.
-            Version and platform are optional and off by default.
+            Missing an edition? Choose <strong>Edition → Verify installed editions</strong>, close the panel and reopen Edition.
+            You may see older review wording during verification.
+          </p>
+          <p className={styles.hint}>
+            Use <strong>Help → Software updates → Check for updates</strong> to compare versions on GitHub.
+            Setup is never downloaded or launched by the check. Press F1 for a feedback draft.
+            Performance counters are optional, local and off by default.
+          </p>
+          <p className={styles.hint}>
+            <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms and sources</Link> · <Link href="/telemetry">Telemetry choices</Link>
           </p>
           <a href={WINDOWS_SOURCE.notes} className={styles.outlineLink}>Release notes and source <ExternalLink size={15} /></a>
         </section>

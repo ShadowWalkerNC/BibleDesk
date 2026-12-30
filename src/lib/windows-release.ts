@@ -1,4 +1,4 @@
-// Historical portable preview only. See docs/windows-1.0.0.json for Setup.
+// Historical portable preview only. See docs/windows-1.0.1.json for Setup.
 export const WINDOWS_VERSION = 'V1 preview (v1.0.0-beta.26)';
 export const WINDOWS_ARTIFACT_TAG = 'v1.0.0-beta.26';
 export const WINDOWS_NOTES = 'https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/' + WINDOWS_ARTIFACT_TAG;

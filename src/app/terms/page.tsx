@@ -1,4 +1,4 @@
-import release from '../../../docs/windows-1.0.0.json';
+import release from '../../../docs/windows-1.0.1.json';
 import styles from '../feedback/page.module.css';
 
 export default function TermsPage() {
@@ -13,7 +13,7 @@ export default function TermsPage() {
       <p>The web reader has a different catalog, including Bible in Basic English. A web selection is not permission to redistribute a pack. KJV is excluded from this Windows release.</p>
       <h2>Software and community</h2>
       <p><a href={release.nativeSource + '/notices'}>Windows source and license notices</a> · <a href={release.notes}>Release notes</a> · <a href="/privacy">Privacy</a></p>
-      <p>Back up your library before upgrading. The Windows installer is unsigned. Follow the <a href="/download">checksum instructions</a>. Keep private details out of public issue reports.</p>
+      <p>Back up your library before upgrading. The installer and application are unsigned. Windows notices are installed under notices/{release.version}. Follow the <a href="/download">checksum instructions</a>. Keep private details out of public issue reports.</p>
     </article>
   );
 }

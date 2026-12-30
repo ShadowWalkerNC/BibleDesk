@@ -1,0 +1,117 @@
+{
+  "version": "1.0.1",
+  "tag": "v1.0.1",
+  "releaseScope": "Windows x64, U.S. edition",
+  "nativeCommit": "a3f605b489ed5f07b8905cffa14196252347fdc6",
+  "nativeTree": "8b291cd3b0c1371a4b86ec7a22a1088ed5cdabb3",
+  "nativeSource": "https://github.com/ShadowWalkerNC/BibleDesk/tree/a3f605b489ed5f07b8905cffa14196252347fdc6",
+  "sourceManifestSha256": "02c2dfa1a7b552d4b8e385a206ee6b1469973906d5b37a052af758e5ebda99ee",
+  "platform": "windows-x64",
+  "territory": "US",
+  "filename": "BibleDesk-1.0.1-Windows-x64-Setup.exe",
+  "bytes": 46944868,
+  "sha256": "267bc00e6c326c240670c1ac328adcde60b8e64f21c89426813d46aeecc3ef3e",
+  "signed": false,
+  "download": "https://github.com/ShadowWalkerNC/BibleDesk/releases/download/v1.0.1/BibleDesk-1.0.1-Windows-x64-Setup.exe",
+  "desktopSha256": "74df9c3b1cf414d03838098744074105c99b81adb9b43759177d3f4486e26e0f",
+  "desktopBytes": 19148288,
+  "payloads": 22,
+  "automaticUpdates": false,
+  "editions": [
+    {
+      "id": "WEB",
+      "title": "World English Bible Classic (66-book selection)",
+      "sha256": "fd0f5dc56569dfc32153ddfe140f31188b1db5581b35e2a350d6b9ce3314c731",
+      "bytes": 6316321,
+      "rights": "https://www.ebible.org/eng-web/copyright.htm"
+    },
+    {
+      "id": "ASV",
+      "title": "American Standard Version (1901)",
+      "sha256": "21c75042fd6822cd3512ce5208652e3e720d10d9aaa67b4218994715b4f1012a",
+      "bytes": 6449718,
+      "rights": "https://ebible.org/eng-asv/copyright.htm"
+    },
+    {
+      "id": "DBY",
+      "title": "Darby Translation",
+      "sha256": "622766bb78001ebf878a63b62a3b98973f4954d5cd6e1de7bc1a0117d17458ca",
+      "bytes": 6398436,
+      "rights": "https://www.ebible.org/engDBY/copyright.htm"
+    },
+    {
+      "id": "YLT",
+      "title": "Young's Literal Translation",
+      "sha256": "118e88eb10ddfd32c6d6dc1c78f59bfa0793c9caadcb2bd5295b337a80b68609",
+      "bytes": 6463531,
+      "rights": "https://www.ebible.org/engylt/copyright.htm"
+    },
+    {
+      "id": "BSB",
+      "title": "Berean Standard Bible, Third Printing",
+      "sha256": "690ee024ca9fa3673f5ffaf87bd961545c9bbc16b5b4ba2fab83d9338c3cf08e",
+      "bytes": 4426575,
+      "rights": "https://berean.bible/terms.htm"
+    }
+  ],
+  "notes": "https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/v1.0.1",
+  "screenshots": {
+    "reader": {
+      "width": 903,
+      "height": 570,
+      "bytes": 67932,
+      "sha256": "3d896084000864dd09b966828263c1c0a5ede5890c1eeace85404b028d71bb0f",
+      "url": "/screenshots/1.0.1/reader.jpg"
+    },
+    "editions": {
+      "width": 903,
+      "height": 570,
+      "bytes": 71680,
+      "sha256": "f8c0f004591d21dcc38584432ad41b82fb666d3f1b37afd47f396fd0987814a4",
+      "url": "/screenshots/1.0.1/editions.jpg"
+    },
+    "feedback": {
+      "width": 903,
+      "height": 570,
+      "bytes": 55159,
+      "sha256": "11171d1e58db070b91f6a8aaaa372266b44ac0813324baf69501d43fafa852e2",
+      "url": "/screenshots/1.0.1/feedback.jpg"
+    },
+    "telemetry": {
+      "width": 903,
+      "height": 570,
+      "bytes": 55514,
+      "sha256": "e00446f68d41a6bd6c136d9500994801888fce14c7cdabff0b3feac84a834491",
+      "url": "/screenshots/1.0.1/telemetry.jpg"
+    },
+    "updates": {
+      "width": 903,
+      "height": 570,
+      "bytes": 63630,
+      "sha256": "6f6d036229a7a6fa4e95a09aa0ab6fac4d9526fbd63a2e3f8499e01db48bb60f",
+      "url": "/screenshots/1.0.1/updates.jpg"
+    }
+  },
+  "manualCheck": {
+    "endpoint": "https://api.github.com/repos/ShadowWalkerNC/BibleDesk/releases/latest",
+    "explicitOnly": true,
+    "installEnabled": false,
+    "automaticDownload": false
+  },
+  "performance": {
+    "default": false,
+    "retention": "current session memory only, cleared on disable",
+    "fields": [
+      "total UI passes",
+      "UI passes over 50 ms"
+    ],
+    "automaticUpload": false,
+    "sharing": "separate opt-in frozen draft snapshot and user-initiated email or copy"
+  },
+  "testedUpgrade": {
+    "from": "1.0.0-rc.1",
+    "to": "1.0.1",
+    "matchedLibraryFilesBeforeLaunch": 8,
+    "verifiedPayloads": 22
+  }
+}

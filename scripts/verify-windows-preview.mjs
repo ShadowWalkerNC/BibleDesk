@@ -1,6 +1,7 @@
 // Offline preview contract. This check never signs or publishes a release.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
 const read = name => readFileSync(new URL(name, root), 'utf8');
@@ -28,7 +29,7 @@ for (const value of [preview.notes, preview.name, preview.bytes.toLocaleString('
 }
 
 // The installer has a separate immutable identity from the older ZIP.
-const setup = JSON.parse(read('docs/windows-1.0.0.json'));
+const setup = JSON.parse(read('docs/windows-1.0.1.json'));
 assert.equal(setup.tag, 'v' + setup.version);
 assert.equal(setup.notes, repo + '/tag/' + setup.tag);
 assert.equal(setup.download, repo + '/download/' + setup.tag + '/' + setup.filename);
@@ -40,6 +41,13 @@ assert.match(setup.sha256, /^[0-9a-f]{64}$/);
 assert.ok(page.includes('href={WINDOWS_SOURCE.download}') && page.includes('WINDOWS_SOURCE.sha256'));
 for (const value of [setup.download, setup.notes, setup.sha256, setup.bytes.toLocaleString('en-US')]) {
   assert.ok(readme.includes(value), 'Missing installer value ' + value);
+}
+assert.deepEqual(Object.keys(setup.screenshots).sort(), ['editions', 'feedback', 'reader', 'telemetry', 'updates']);
+for (const image of Object.values(setup.screenshots)) {
+  assert.ok(image.url.startsWith('/screenshots/' + setup.version + '/'));
+  const bytes = readFileSync(new URL('public' + image.url, root));
+  assert.equal(bytes.length, image.bytes);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), image.sha256);
 }
 if (process.argv[3]) {
   const stable = JSON.parse(readFileSync(process.argv[3], 'utf8'));

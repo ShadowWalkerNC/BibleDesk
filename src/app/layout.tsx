@@ -1,3 +1,4 @@
+import release from '../../docs/windows-1.0.1.json';
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import { ToastProvider } from '@/components/Toast/Toast';
@@ -13,7 +14,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://bibledesk.up.railway.app'),
   title:       'BibleDesk — Calm, Offline-First Scripture Study',
-  description: 'Read WEB Classic offline with BibleDesk 1.0.0 for Windows x64 or open the guest web reader.',
+  description: `Read WEB Classic offline with BibleDesk ${release.version} for Windows x64 or open the guest web reader.`,
   keywords:    ['Bible study', 'Bible reader', 'offline Bible', 'ASV', 'WEB', 'scripture', 'reading plans'],
   authors:     [{ name: 'BibleDesk' }],
   manifest:    '/manifest.json',

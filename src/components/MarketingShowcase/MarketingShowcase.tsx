@@ -5,16 +5,16 @@ import {
 } from 'lucide-react';
 import styles from './MarketingShowcase.module.css';
 
-import WINDOWS_SOURCE from '../../../docs/windows-1.0.0.json';
+import WINDOWS_SOURCE from '../../../docs/windows-1.0.1.json';
 
 export { V26_RELEASE_URL, V26_ZIP_SHA256, V26_EXE_SHA256, V26_SERVER_SHA256 } from '@/lib/windows-release';
 
 const milestones = [
   {
-    id: 'V1', title: 'Scripture study foundation', status: 'Windows 1.0.0 available',
+    id: 'V1', title: 'Scripture study foundation', status: `Windows ${WINDOWS_SOURCE.version} available`,
     items: [
       'Read WEB Classic offline with local notes and search. Choose up to four additional editions in Setup.',
-      'The Windows installer is unsigned. Verify the checksum and back up your library before installing.',
+      'The Windows installer is unsigned. Back up your library and verify the checksum. Check for updates manually from Help.',
       'We plan accessibility and study tool improvements for V1.1, a shared Rust server with optional sync for V2, and separate Mac and Linux packages after platform testing.',
       'Planned signed updates with stable and beta channels and the choice to defer.',
     ],
@@ -54,9 +54,11 @@ export default function MarketingShowcase() {
             <Link href="/download" className={styles.textLink}>Setup guide and checksums <ArrowRight size={14} /></Link>
           </div>
           <figure className={styles.heroFigure}>
-            <div className={styles.frameLabel}><span><Monitor size={15} /> BibleDesk desktop</span><span>Archived beta.26</span></div>
-            <img src="/screenshots/01_v26_1280x720_slim_rail.png" alt="Actual BibleDesk beta.26 Windows preview, showing Genesis chapter one on a cream reading canvas with a compact blue navigation rail" className={styles.heroImage} width={1254} height={694} />
-            <figcaption>Genesis 1 · American Standard Version</figcaption>
+            <div className={styles.frameLabel}><span><Monitor size={15} /> BibleDesk desktop</span><span>Windows {WINDOWS_SOURCE.version}</span></div>
+            <a href={WINDOWS_SOURCE.screenshots.reader.url} aria-label="Enlarge the installed Windows reader screenshot">
+              <img src={WINDOWS_SOURCE.screenshots.reader.url} alt="BibleDesk for Windows showing WEB Classic Genesis 1 with the reading toolbar and navigation rail" className={styles.heroImage} width={903} height={570} />
+            </a>
+            <figcaption>Genesis 1 · World English Bible Classic</figcaption>
           </figure>
         </div>
       </section>
@@ -74,21 +76,22 @@ export default function MarketingShowcase() {
         <div className={styles.sectionHeader}>
           <p className={styles.eyebrowLight}>The experience</p>
           <h2 id="shots-heading">Scripture stays at the center.</h2>
-          <p>Open study tools when you need them, then return to the text. Archived screenshots below show the earlier beta.26 preview. The current installer is version {WINDOWS_SOURCE.version}.</p>
+          <p>Inside BibleDesk {WINDOWS_SOURCE.version} for Windows. Select any screenshot to see the original at full size.</p>
         </div>
         <div className={styles.gallery}>
-          <figure className={styles.featureShot}>
-            <img src="/screenshots/05_v26_1280x720_right_study_guide.png" alt="Actual Windows BibleDesk beta.26 preview with Scripture on the left and its study guide drawer open on the right" width={1258} height={707} loading="lazy" />
-            <figcaption><strong>Study without losing your place</strong><span>beta.26 · Windows · reference tools beside Scripture.</span></figcaption>
-          </figure>
-          <figure className={styles.featureShot}>
-            <img src="/screenshots/06_v26_1280x720_kokoro_read_aloud.png" alt="Actual BibleDesk beta.26 Windows local Kokoro narration controls" width={1258} height={707} loading="lazy" />
-            <figcaption><strong>Listen when you choose</strong><span>beta.26 · Windows · narration requires separate local Kokoro files.</span></figcaption>
-          </figure>
-          <figure className={styles.featureShot}>
-            <img src="/screenshots/02_v26_wide_slim_rail.png" alt="Actual BibleDesk v26 wide Windows desktop view with File, View, Study and Preferences menus" loading="lazy" />
-            <figcaption><strong>Flexible desktop navigation</strong><span>beta.26 · Windows · expanded desktop menu and compact navigation rail.</span></figcaption>
-          </figure>
+          {([
+            ['editions', 'Choose an edition', 'Select Verify installed editions, close the panel and reopen Edition to see the available texts.', 'Edition menu showing ASV, WEB Classic, DBY, YLT and BSB'],
+            ['updates', 'Check for updates', 'Use Help to check the latest stable version on GitHub. No installer runs automatically.', 'Software updates window with the manual Check for updates button'],
+            ['feedback', 'Review your feedback', 'Press F1 to write a draft. You choose what to include and send it from your email app.', 'Empty feedback draft with permission and version options unchecked'],
+            ['telemetry', 'Keep measurements local', 'Optional interface counters start off. Switching them off or quitting clears them.', 'Performance measurement and privacy controls with the session option off'],
+          ] as const).map(([id, title, caption, alt]) => (
+            <figure className={styles.featureShot} key={id}>
+              <a href={WINDOWS_SOURCE.screenshots[id].url} aria-label={`Enlarge screenshot of ${title}`}>
+                <img src={WINDOWS_SOURCE.screenshots[id].url} alt={alt} width={903} height={570} loading="lazy" />
+              </a>
+              <figcaption><strong>{title}</strong><span>{caption}</span></figcaption>
+            </figure>
+          ))}
         </div>
       </section>
 
