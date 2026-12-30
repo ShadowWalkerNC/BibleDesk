@@ -1,0 +1,47 @@
+[package]
+name = "bibledesk-api"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+default = ["server"]
+# Explicit public WEB-only reader profile (ASV never compiled or embedded).
+public-web-only = ["server"]
+# Private review of real admitted WEB source anchors; not in normal public builds.
+private-web-study = ["public-web-only"]
+# Opt-in private read-only same-binary local six-edition and optional asset review.
+private-edition-http = ["server", "dep:ring", "dep:zeroize"]
+# Private local sync. The optional HTTP adapter never provisions sessions.
+sync-prototype = ["dep:ring", "dep:zeroize", "dep:windows-sys"]
+sync-http = ["server", "sync-prototype"]
+private-desktop-host = ["sync-prototype"]
+private-edition-client = ["dep:zeroize", "dep:windows-sys"]
+clean-distribution = []
+church-pilot = ["sync-http"]
+mobile-preview = ["server"]
+server = ["dep:axum","dep:tokio"]
+
+[[bin]]
+name = "bibledesk-server"
+path = "src/main.rs"
+required-features = ["server"]
+
+[dependencies]
+bibledesk-native-reader = { path = "baseline/native-reader" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "=0.10.9"
+axum = { version = "=0.8.9", optional = true, default-features = false, features = ["http1","json","tokio"] }
+tokio = { version = "1.54", optional = true, features = ["macros","rt","net"] }
+
+# Reuse pinned desktop and backup dependencies only for the private prototype.
+ring = { version = "=0.17.14", optional = true }
+zeroize = { version = "=1.9.0", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
+
+[profile.dev]
+incremental = false
+debug = 0

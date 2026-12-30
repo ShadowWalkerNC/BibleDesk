@@ -1,0 +1,7 @@
+BibleDesk 1.0.0 for Windows x64
+
+This installer and app are unsigned. Windows may show an unknown publisher. Check the setup file's SHA-256 against the release checksum before continuing. If you cannot verify the file, cancel.
+
+Close BibleDesk and back up your library before upgrading. Keep the program and your studies in separate folders. The installer preserves your registered library on supported upgrades.
+
+This United States edition includes WEB Classic. The other four offline Bible editions are optional. Detailed text sources and license notices are installed with the application.

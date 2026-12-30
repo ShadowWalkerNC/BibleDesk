@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#142234">
+<title>BibleDesk · Guest reader</title>
+<link rel="icon" href="./book.svg">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="stylesheet" href="./reader.css">
+<script type="module" src="./page.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#passage">Skip to passage</a>
+<header><div class="wrap brand"><img src="./book.svg" alt="" width="34" height="34">BibleDesk<span>Guest reader</span></div></header>
+<main class="wrap">
+<p class="caption">Fictional samples · Private preview</p>
+<div class="toolbar">
+<label>Edition<select id="edition"><option>QA</option><option>QB</option></select></label>
+<label>Book<select id="book"></select></label>
+<label>Chapter<select id="chapter"></select></label>
+</div>
+<nav aria-label="Chapter navigation">
+<button id="previous" aria-label="Previous chapter">‹</button>
+<h1 id="title" class="chapterHeader">Reader</h1>
+<button id="next" aria-label="Next chapter">›</button>
+</nav>
+<div class="tools">
+<label>Verse<select id="verse"></select></label>
+<label>Find in chapter<input type="search" id="find" maxlength="80" autocomplete="off" placeholder="Word or phrase"></label>
+</div>
+<p role="status" id="status"></p>
+<div id="recovery" hidden><button id="retry">Try online</button> <button id="saved">Read saved copy</button></div>
+<section id="passage" tabindex="-1" aria-labelledby="title" class="versesList">
+<div id="rows" class="versesWrapper"></div>
+</section>
+<div id="actions" class="actions" hidden>
+<span id="ref"></span>
+<button id="study" aria-haspopup="dialog" aria-controls="sheet">Study</button>
+<button id="mark" aria-pressed="false">Save</button>
+<button id="note" aria-expanded="false" aria-controls="editor">Note</button>
+</div>
+<section id="editor" hidden>
+<label>Guest note · Only in this tab<textarea id="text" rows="3" maxlength="2000" autocomplete="off"></textarea></label>
+<button id="done">Done</button>
+</section>
+<details id="library">
+<summary id="summary">Saved verses</summary>
+<p>Notes and saved verses clear when you reload or leave. Nothing is uploaded.</p>
+<div id="marks"></div>
+</details>
+<details>
+<summary>Offline reading</summary>
+<p>Save only this fictional chapter on this device. You can reopen it while this page stays open. Starting the reader needs a connection.</p>
+<div class="pair"><button id="keep">Save copy</button><button id="forget">Remove copy</button></div>
+<p role="status" id="copyStatus"></p>
+</details>
+</main>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div class="sheetHead">
+    <h2 id="sheetTitle">Study sheet</h2>
+    <button id="closeSheet" autofocus>Close</button>
+  </div>
+  <p id="sheetStatus" role="status"></p>
+  <article id="worksheet" hidden>
+    <h3 id="citation"></h3>
+    <p class="caption">Source text · Fictional sample</p>
+    <blockquote id="quote"></blockquote>
+    <h3>Editorial cross-references</h3>
+    <div id="links"></div>
+    <p id="linkStatus"></p>
+    <h3>For reflection</h3>
+    <p>Which details stand out? Write down the words that support your observation.</p>
+    <h3>Sources</h3>
+    <p class="caption">BibleDesk fictional reading exercise · Synthetic test only</p>
+    <p class="hash" id="pack"></p>
+    <p class="hash" id="index"></p>
+    <button id="printSheet">Print worksheet</button>
+    <span class="caption">Guest notes stay out of the worksheet.</span>
+  </article>
+</dialog>
+</body>
+</html>
