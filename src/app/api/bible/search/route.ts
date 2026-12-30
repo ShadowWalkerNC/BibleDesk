@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TRANSLATIONS, type TranslationId } from '@/types';
-import { searchLocalBible } from '@/lib/bible-local';
+import { getLocalBibleModule, searchLocalBible } from '@/lib/bible-local';
 import { defineRoute, routeError, type RouteSchema } from '@/lib/platform';
 
 export const runtime = 'nodejs';
@@ -66,58 +66,11 @@ export const GET = defineRoute({
     const trimmed = query.trim();
 
     try {
-      // 1. Try local full-text search first
-      const localResult = searchLocalBible(trimmed, translation, 30);
-      if (localResult && localResult.results.length > 0) {
-        return NextResponse.json({
-          success: true,
-          query: trimmed,
-          translation,
-          results: localResult.results,
-          total: localResult.total,
-          source: 'local',
-        });
+      if (!getLocalBibleModule(translation)) {
+        return routeError(requestId, 503, 'This edition is unavailable for text search.', 'EDITION_UNAVAILABLE');
       }
-
-      // 2. Fallback to bible-api.com if no local matches found
-      const encoded = encodeURIComponent(trimmed);
-      const url = `https://bible-api.com/${encoded}?translation=${translation}`;
-
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) {
-        return NextResponse.json({
-          success: true,
-          query: trimmed,
-          translation,
-          results: [],
-          total: 0,
-          source: 'local',
-        });
-      }
-
-      const data = await res.json();
-      if (!data.verses || data.verses.length === 0) {
-        return NextResponse.json({ success: true, results: [], total: 0, source: 'remote' });
-      }
-
-      const results = (data.verses as Array<{ book_name: string; chapter: number; verse: number; text: string }>)
-        .slice(0, 30)
-        .map((v) => ({
-          book: v.book_name,
-          chapter: v.chapter,
-          verse: v.verse,
-          reference: `${v.book_name} ${v.chapter}:${v.verse}`,
-          text: v.text.trim(),
-        }));
-
-      return NextResponse.json({
-        success: true,
-        query: trimmed,
-        translation,
-        results,
-        total: data.verses.length,
-        source: 'remote',
-      });
+      const { results, total } = searchLocalBible(trimmed, translation, 30);
+      return NextResponse.json({ success: true, query: trimmed, translation, results, total, source: 'local' });
     } catch (err: unknown) {
       console.error('[api/bible/search] Error:', err);
       return routeError(requestId, 500, 'Search failed.', 'SEARCH_FAILED');

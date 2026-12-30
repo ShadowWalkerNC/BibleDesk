@@ -6,7 +6,7 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 ## Web study tools
 
-In the reader, open Study and choose Connected. Enter a Strong’s number such as H2617 to look up a dictionary entry and follow numbered links in its derivation. These lookups are independent of the words in your translation. Use Cross-Refs to visit a linked verse and return to the previous passage.
+In the web reader, open Study. Search shows matching verses in the selected edition. A Strong’s number opens the Connected dictionary. Enter a Strong’s number such as H2617 to look up a dictionary entry and follow numbered links in its derivation. These lookups are independent of the words in your translation. Use Cross-Refs to visit a linked verse and return to the previous passage.
 
 ## Windows preview • v1.0.0-beta.26
 

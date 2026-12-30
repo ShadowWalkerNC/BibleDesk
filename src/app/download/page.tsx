@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { TRANSLATIONS } from '@/types';
 import {
   BookOpen,
   Download,
@@ -108,8 +109,14 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
             <h2 className={styles.sectionTitle}>Online reading and sync</h2>
           </div>
           <p className={styles.sectionDesc}>
-            A new Rust-backed browser reader is in private testing and is planned behind this same website domain. Guest reading and optional sign-in are planned; the existing Next.js reader is transitional. Optional sync and the new online experience are not part of the current Windows download.
-            Your Windows notes stay on your device. Keep a private backup before moving to another computer.
+            <Link href="/bible">Open the web reader</Link> without an account. Read online in{' '}
+            {TRANSLATIONS.map(t => t.name).join(', ')}. Search counts matching verses in one edition.
+            Strong’s numbers open dictionary entries. The web reader has no verified word-by-word links.
+          </p>
+          <p className={styles.sectionDesc}>
+            For offline Windows reading, the public beta.26 download includes ASV and WEB.
+            Separate edition packs are unavailable for public download. The new Windows installer is still in testing.
+            Your Windows library does not sync with the web reader. Keep a private backup before moving computers.
           </p>
           <Link href="/feedback" className={styles.outlineLink}>Help / Feedback</Link>
         </section>
@@ -117,7 +124,7 @@ SHA-256: ${V26_LAUNCHER_SHA256}`}</code>
         <section className={`${styles.card} glass-card`}>
           <h2 className={styles.sectionTitle}>Planned platforms and updates</h2>
           <p className={styles.sectionDesc}>
-            We plan Mac and Linux packages in V1.3, shared church spaces in V2 and mobile and TV apps in V3.
+            Plans include Mac, Linux, shared church spaces and Android.
             The Windows Church preview runs on one computer. Use fictional examples only.
             We also plan signed updates with a choice of stable or beta releases.
           </p>
