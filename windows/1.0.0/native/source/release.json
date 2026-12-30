@@ -1,0 +1,11 @@
+{
+  "product": "BibleDesk",
+  "milestone": "V1-V5",
+  "stage": "private-coherent-source-candidate",
+  "release_version": null,
+  "public_windows": "v1.0.0-beta.26",
+  "public_format": "portable-zip",
+  "setup_public": false,
+  "hosted_sync_available": false,
+  "public_listing": "https://bibledesk.up.railway.app/download"
+}

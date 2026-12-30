@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "edition_profile": "public-web-only",
+  "editions": [
+    {
+      "id": "WEB",
+      "title": "World English Bible Classic — 66-book selection",
+      "path": "src/data/bibles/web.json",
+      "sha256": "FD0F5DC56569DFC32153DDFE140F31188B1DB5581B35E2A350D6B9CE3314C731",
+      "bytes": 6316321,
+      "verses": 31098,
+      "books": 66,
+      "chapters": 1189,
+      "total_slots": 31103,
+      "blank_slots": 5,
+      "publisher_date": "2026-12-25",
+      "repository_blob": "17315781e16976ad497b40f8283ca3f43f7ee5cc",
+      "source_url": "https://ebible.org/Scriptures/eng-web_vpl.zip",
+      "source_revision": "eBible.org eng-web VPL TXT dated 2026-12-25 (2020 stable text edition; archive sha256 47d9b75b92862233a200192b5b9d9eb9d4d76a5f18d985c0a95effd5c011927e; txt sha256 1bb33b7f94b54c8dc57a38c6f105672c8757339915c5ff52e9db10e852338b21; GPG key 54D714D76956DA6673DC1EEA5F62009D93505F26)",
+      "omitted_books": [
+        "TOB",
+        "JDT",
+        "ESG",
+        "WIS",
+        "SIR",
+        "BAR",
+        "1MA",
+        "2MA",
+        "1ES",
+        "MAN",
+        "PS2",
+        "3MA",
+        "2ES",
+        "4MA",
+        "DAG"
+      ],
+      "omission_notice": "66-book selection only; 15 extra publisher deuterocanonical books (TOB, JDT, ESG, WIS, SIR, BAR, 1MA, 2MA, 1ES, MAN, PS2, 3MA, 2ES, 4MA, DAG), footnotes, and non-canonical headings are omitted.",
+      "license_context": "World English Bible Classic public-domain dedication (https://ebible.org/eng-web/copyright.htm, https://www.ebible.org/legal.php); faithful-copy name/trademark condition; not eBible-certified; applicable local law governs.",
+      "redistribution_status": "Owner-approved WEB Classic 66-book public reader scope (eBible.org 2026-12-25); deployment requires separate release gate."
+    }
+  ]
+}

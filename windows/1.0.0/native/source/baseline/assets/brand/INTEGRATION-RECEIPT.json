@@ -1,0 +1,111 @@
+{
+  "kitSha256": "ea3b78727f1e07991c23b9dfe7a5e65c35fb97d50b6ba01bdd8573eeff429221",
+  "scope": "BibleDesk Windows",
+  "applied": [
+    {
+      "destination": "native/source/baseline/assets/brand/icon.ico",
+      "source": "favicon.ico",
+      "currentSha256": "ced6df7a1571798833abeeb4a45e468c32c0f81e0b53c090fe8a2257250d41aa",
+      "plannedSha256": "d8fcb9290b8ebee1e1a75ac4e22f2d2ec0884a818e588fb47fc9c052ae191188",
+      "role": "Windows PE group icon, retain all supplied frames"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-128.png",
+      "source": "png/favicon-128.png",
+      "currentSha256": "63c2f3b562202339ccc0cb5ae1ad9ee2f9edadcaed5cc5e4bb6f1ac62ab58ec5",
+      "plannedSha256": "3ae66fa995318005bd59719f6ac3affb1101a4531319b0c1b788fe3ccf735282",
+      "role": "Window icon, decoded at 128 square. Split rail texture before replacing."
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/rail-white.png",
+      "source": "png/icon-transparent-white.png",
+      "currentSha256": null,
+      "plannedSha256": "14de74916d49bb8b5bd06671115b900bf0a3350b3156bf3a4d507be0b60361d7",
+      "role": "Proposed separate navy rail texture, requires source wiring and new digest guard"
+    },
+    {
+      "destination": "SourceDir/brand/icon.ico",
+      "source": "favicon.ico",
+      "currentSha256": null,
+      "plannedSha256": "d8fcb9290b8ebee1e1a75ac4e22f2d2ec0884a818e588fb47fc9c052ae191188",
+      "role": "Inno SetupIconFile input, outside source tree. Verify separately at staging."
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-16.png",
+      "source": "png/favicon-16.png",
+      "currentSha256": "2861e7e57254cb9962dd5331a47fc6086d18b76df5959e102e17301b259d6542",
+      "plannedSha256": "8652e8a9e4b02206050700160f734501c9bea62500b71ff537459840a9445c50",
+      "role": "Native mark only"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-32.png",
+      "source": "png/favicon-32.png",
+      "currentSha256": "b66dff80107dd9cd080252933d2dc11dae8b74de84c1654d5b80028b00af3b21",
+      "plannedSha256": "bfc10d2c9352d0b306361135eaea47b8c98cc0b05635da4c6f9774e74c8b3c2f",
+      "role": "Native mark only"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-48.png",
+      "source": "png/favicon-48.png",
+      "currentSha256": "cae5588b6aa2314fbcd4065d1c058ae2edbae34c27843f2c0e5af81bf4841573",
+      "plannedSha256": "6ec2b70e2b8340e6225ebd9049ee99ab618eb85568b75d72a31dc8bb85aa8751",
+      "role": "Native mark only"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-64.png",
+      "source": "png/favicon-64.png",
+      "currentSha256": "c3a568d722c9df9ce4712d515e80525d7e6fcf305b65b5003f27576e387f0663",
+      "plannedSha256": "c5a6b60e5af7bc55804f50880993357657d0649256758c2fc0adf188e683fb67",
+      "role": "Native mark only"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-256.png",
+      "source": "png/favicon-256.png",
+      "currentSha256": "254a6ac07460d588e301380b67f6b1cda3ad36bfc14315c00bc47585f30a9227",
+      "plannedSha256": "d271d2ba77a214b513f7604b715e5b80ef0a2c8a36974fdfc172f4417689d6b5",
+      "role": "Native mark only"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-512.png",
+      "source": "png/favicon-512.png",
+      "currentSha256": "a788dfa469af15f88ff0cd72af54a1a589f655729fa81b70b8088a5e88d4ace1",
+      "plannedSha256": "17e9500fa5e6717fd7658aa8b2b3820b55ea2b4fcb0a8757fc99da623af003fb",
+      "role": "Native mark only"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-192.png",
+      "source": "png/app-icon-192.png",
+      "currentSha256": "83f9f63da1abc0dd17fc813ea566363c96125e24565fad01469cbd257a54196d",
+      "plannedSha256": "1f5ac90599391ef4eec20d45391fb6d9ceb0423eba9af34aa357f13691be7ff9",
+      "role": "App tile variant, no bare mark supplied at this size. Review context."
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark-1024.png",
+      "source": "png/app-icon-1024.png",
+      "currentSha256": "5f6def1d5a4eefe1efb21022fa58ecc05059d87369c4a1acf8a406dc4948e47a",
+      "plannedSha256": "e3f5a910acf5107a4cf77c644577821f6e07ed9ae556884f9abdb4b93a0af0e4",
+      "role": "App tile variant, no bare mark supplied at this size. Review context."
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/mark.svg",
+      "source": "svg/icon-primary.svg",
+      "currentSha256": "3520b5917bd161f1d44f16f58e2aeb894f4562f35879faa742a1522050f8a700",
+      "plannedSha256": "efe9ecf73ae61d312fcbaf0254f3b5ac46e507370ff2d973919a6259da34a035",
+      "role": "Light background"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/wordmark.svg",
+      "source": "svg/horizontal-primary.svg",
+      "currentSha256": "30f369b4022e63e3df5ad25c31be0e794a79c3697772664d8a71586150cd8013",
+      "plannedSha256": "2d56fd3c7350289f3714cf4824e158e3911a5d8ee12ae180c920f27cf721d9ab",
+      "role": "Horizontal lockup, check changed aspect ratio"
+    },
+    {
+      "destination": "native/source/baseline/assets/brand/wordmark.png",
+      "source": "png/horizontal-primary.png",
+      "currentSha256": "5f59f7ede18ebbca29634a3f8bf211e2a4ec6a53ec2f176253a3117f3f3ce150",
+      "plannedSha256": "ee61a5869ecd0ded0564d059c8334ae3513dcf5fd4b90849c0efd07030275558",
+      "role": "Horizontal lockup, check changed aspect ratio"
+    }
+  ]
+}

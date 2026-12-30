@@ -1,0 +1,3989 @@
+{
+  "schema": 1,
+  "edition": "WEB",
+  "edition_sha256": "fd0f5dc56569dfc32153ddfe140f31188b1db5581b35e2a350d6b9ce3314c731",
+  "catalog_sha256": "c9fc56416944c936e9eae5624cd0e2f863f57fa18c1a0baf5b617ea71cff0a84",
+  "source": {
+    "publisher": "eBible.org",
+    "title": "World English Bible Classic",
+    "source_url": "https://ebible.org/Scriptures/eng-web_usfm.zip",
+    "rights_url": "https://ebible.org/eng-web/copyright.htm",
+    "publisher_date": "2026-12-25",
+    "archive_sha256": "605690b7eb763809359ebcc0b0e78e839e5ab526a0c93d00475b24a87f13c624",
+    "signature_key": "54D714D76956DA6673DC1EEA5F62009D93505F26",
+    "scope": "Explicit publisher single-verse cross-reference markers only; no ESV/OpenBible data, no inferred or renumbered targets. Whitespace-normalized exact source and target wording verified against admitted WEB pack. Omitted ranges, shorthand, ambiguous/missing/blank and mismatched text."
+  },
+  "edges": [
+    {
+      "origin": [
+        "2 Kings",
+        12,
+        4
+      ],
+      "target": [
+        "Exodus",
+        30,
+        12
+      ],
+      "source_member": "13-2KIeng-web.usfm",
+      "source_member_sha256": "d4dd6afee27b81a120ff5ea44d1051122352754ba0513fd537dbe74f347bb0b1",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 30:12",
+      "origin_text_sha256": "14a06f321d59b855ef96adfe4728b1ab0697dd36f90cd0607808ca5aeeb47c78",
+      "target_text_sha256": "f003e18882aa159b85526b1a0f5f7f86b4879919b40861f6bee891e45ac71c20"
+    },
+    {
+      "origin": [
+        "Matthew",
+        1,
+        23
+      ],
+      "target": [
+        "Isaiah",
+        7,
+        14
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 7:14",
+      "origin_text_sha256": "b6dddfa2a54732d0bce665a9aa68aef449aceb3f4592bb7fec15802dc68e48bd",
+      "target_text_sha256": "c538234dd33ffd33fb0a566a5a35f0ba72577faf5d7eaeb0803f539a7def7ed3"
+    },
+    {
+      "origin": [
+        "Matthew",
+        2,
+        6
+      ],
+      "target": [
+        "Micah",
+        5,
+        2
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Micah 5:2",
+      "origin_text_sha256": "ea0c0aef6919b8c7b0da51dac35f34d8c42cae06c535f741570f0d2aab80d38a",
+      "target_text_sha256": "fe30bc7dda3f573d09fc765b8e65dc710ea32ffa3dcf15cf30cb91e1bf6ed52f"
+    },
+    {
+      "origin": [
+        "Matthew",
+        2,
+        15
+      ],
+      "target": [
+        "Hosea",
+        11,
+        1
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Hosea 11:1",
+      "origin_text_sha256": "c80595223711778ed2f4b627d7880350b77c8888bd458b68dc1a163423f97fd1",
+      "target_text_sha256": "8eb1fab27fcf33ba4b4f63c82a110beb573202adf711fc42c27dbbb98b1dcea8"
+    },
+    {
+      "origin": [
+        "Matthew",
+        2,
+        18
+      ],
+      "target": [
+        "Jeremiah",
+        31,
+        15
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Jeremiah 31:15",
+      "origin_text_sha256": "0a8d9a1a02a35f100dec957f2ef111880bd299d95157bb431cfeefdec13cc6b6",
+      "target_text_sha256": "729a8249d101cad9ab9905ef3b97ed12375e337ec4b08a74a5b404ec7dafc202"
+    },
+    {
+      "origin": [
+        "Matthew",
+        3,
+        3
+      ],
+      "target": [
+        "Isaiah",
+        40,
+        3
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 40:3",
+      "origin_text_sha256": "d5fed14d87ae17b20a0f325a80fc14116a53a3f0db7b68e34c15b2b78439277d",
+      "target_text_sha256": "8762f9c509f8f89eb13744198f8c59cc36deb7d7f82c8e7abbb5eec20a2dde17"
+    },
+    {
+      "origin": [
+        "Matthew",
+        8,
+        17
+      ],
+      "target": [
+        "Isaiah",
+        53,
+        4
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 53:4",
+      "origin_text_sha256": "7e0cb5a4416e99d8a1773685837210287f77435c26619cc3dd414eb60d40de7d",
+      "target_text_sha256": "9b49540652bd0cc99d1be8bda8421e1c5a31862a4bc7894c65c21828ade9d6fb"
+    },
+    {
+      "origin": [
+        "Matthew",
+        13,
+        35
+      ],
+      "target": [
+        "Psalms",
+        78,
+        2
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 78:2",
+      "origin_text_sha256": "82205c6f1d691447af0ac353e1fdf99afc40d903965d3551440555f9aba5f3de",
+      "target_text_sha256": "259545c152e747fe263052cde4de12836e914ea9a34aecd76813ec5126040c66"
+    },
+    {
+      "origin": [
+        "Matthew",
+        14,
+        25
+      ],
+      "target": [
+        "Job",
+        9,
+        8
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "See Job 9:8",
+      "origin_text_sha256": "1e528d5b198bdd2181e2d019c536031b26a2eda00ce765da7e8cf7541e36051e",
+      "target_text_sha256": "8806f176c92e28a3943124eacf4c7b5b5874484b0f6e8821134aa6a8e1ecfe83"
+    },
+    {
+      "origin": [
+        "Matthew",
+        21,
+        5
+      ],
+      "target": [
+        "Zechariah",
+        9,
+        9
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Zechariah 9:9",
+      "origin_text_sha256": "b9c67d2bf9ba2808d784172038a708b52610b8e08f537eb73221ed4041e60c9c",
+      "target_text_sha256": "9582d1d5ed95fa55e1ce58d42e13ed4c52b3a3c5bb4d6a88898d77851466f7a8"
+    },
+    {
+      "origin": [
+        "Matthew",
+        21,
+        9
+      ],
+      "target": [
+        "Psalms",
+        118,
+        26
+      ],
+      "source_member": "70-MATeng-web.usfm",
+      "source_member_sha256": "3c4d1bbce70a4548966fc51863223e99cc23485d01701ad573c8c2137f6e0e8f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 118:26",
+      "origin_text_sha256": "4b5321649ade07f2ba42c01423736734da4783ac5340b7380e36d1dd10cc5914",
+      "target_text_sha256": "55ef4e3980222b6f2afb2f448a2445c7acc1bfd80acfee40a354b074d4a049c3"
+    },
+    {
+      "origin": [
+        "Mark",
+        1,
+        2
+      ],
+      "target": [
+        "Malachi",
+        3,
+        1
+      ],
+      "source_member": "71-MRKeng-web.usfm",
+      "source_member_sha256": "200d7cf06a5e3650d541a3d2c3e6ae8370a8c2d1996d4008d1f65cc8d93873a2",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Malachi 3:1",
+      "origin_text_sha256": "d4199945c326ebddf20df56a70ffa938b99d31ec204ebe4282edd97b028ec119",
+      "target_text_sha256": "1f0472b9654ac6ff5a93d875becafe1f7722ffbac9704e347dc21715e4d73f48"
+    },
+    {
+      "origin": [
+        "Mark",
+        1,
+        3
+      ],
+      "target": [
+        "Isaiah",
+        40,
+        3
+      ],
+      "source_member": "71-MRKeng-web.usfm",
+      "source_member_sha256": "200d7cf06a5e3650d541a3d2c3e6ae8370a8c2d1996d4008d1f65cc8d93873a2",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 40:3",
+      "origin_text_sha256": "2d8a42dce56e1e67e065513231f6cb8e2338fe0727ed12b1d0288c31d6ae49bf",
+      "target_text_sha256": "8762f9c509f8f89eb13744198f8c59cc36deb7d7f82c8e7abbb5eec20a2dde17"
+    },
+    {
+      "origin": [
+        "Mark",
+        6,
+        48
+      ],
+      "target": [
+        "Job",
+        9,
+        8
+      ],
+      "source_member": "71-MRKeng-web.usfm",
+      "source_member_sha256": "200d7cf06a5e3650d541a3d2c3e6ae8370a8c2d1996d4008d1f65cc8d93873a2",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "See Job 9:8",
+      "origin_text_sha256": "de5c238d7f2ab6c90f8d1af9185b28539fe4a8e59e27d5603e1ba1ea4aa95fe3",
+      "target_text_sha256": "8806f176c92e28a3943124eacf4c7b5b5874484b0f6e8821134aa6a8e1ecfe83"
+    },
+    {
+      "origin": [
+        "Mark",
+        9,
+        44
+      ],
+      "target": [
+        "Isaiah",
+        66,
+        24
+      ],
+      "source_member": "71-MRKeng-web.usfm",
+      "source_member_sha256": "200d7cf06a5e3650d541a3d2c3e6ae8370a8c2d1996d4008d1f65cc8d93873a2",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 66:24",
+      "origin_text_sha256": "05f55de63b6d86b9036da2c275a70eee02fafacdc97ddf95c182fe59e17dc57a",
+      "target_text_sha256": "f18405232940ba62e0f7703e37b78823497dec645eb235b0899e52eacd5fd6a8"
+    },
+    {
+      "origin": [
+        "Luke",
+        1,
+        17
+      ],
+      "target": [
+        "Malachi",
+        4,
+        6
+      ],
+      "source_member": "72-LUKeng-web.usfm",
+      "source_member_sha256": "31d9e92e2e31ef6e2c2f7a4acad5ef2166e354c0fec01f21ffe1703544eaf858",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Malachi 4:6",
+      "origin_text_sha256": "5c5a70fa3f576dcf7a38044c23e46e5b8ea1e0ba26c6909e7dcaf5304734f3f4",
+      "target_text_sha256": "c2f6e242d70375e495114fe1da5e2f65c45ad444fd6c304bf64ecd1ced03d870"
+    },
+    {
+      "origin": [
+        "Luke",
+        2,
+        24
+      ],
+      "target": [
+        "Leviticus",
+        12,
+        8
+      ],
+      "source_member": "72-LUKeng-web.usfm",
+      "source_member_sha256": "31d9e92e2e31ef6e2c2f7a4acad5ef2166e354c0fec01f21ffe1703544eaf858",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 12:8",
+      "origin_text_sha256": "0c6a5eded17bd7b7e59ea44b140311257f61c1e134cde5e1c8827e3f5c97f97b",
+      "target_text_sha256": "81e68ff9cb2c42d6b75e7cc6759eef528a8048d9ef9c3e73c508a9c2d7a5cb2e"
+    },
+    {
+      "origin": [
+        "Luke",
+        8,
+        24
+      ],
+      "target": [
+        "Psalms",
+        107,
+        29
+      ],
+      "source_member": "72-LUKeng-web.usfm",
+      "source_member_sha256": "31d9e92e2e31ef6e2c2f7a4acad5ef2166e354c0fec01f21ffe1703544eaf858",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "See Psalms 107:29",
+      "origin_text_sha256": "bff6f3052edec94c9a4c162d6b550159229e1b821fc849ba998d6248ad413434",
+      "target_text_sha256": "00a434571acfa44bdbf6a502d474cbe7219427c24319441ca7a13fcc2dd812e9"
+    },
+    {
+      "origin": [
+        "Luke",
+        10,
+        27
+      ],
+      "target": [
+        "Deuteronomy",
+        6,
+        5
+      ],
+      "source_member": "72-LUKeng-web.usfm",
+      "source_member_sha256": "31d9e92e2e31ef6e2c2f7a4acad5ef2166e354c0fec01f21ffe1703544eaf858",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 6:5",
+      "origin_text_sha256": "a64038520f515abe0f1a9deb64fec6fb03f5d4a6fc42034501400d294250a3aa",
+      "target_text_sha256": "66cc795f46b7a93ddb32c667ceaecaf0ea493ccc05dc5753b46cef06a8eeee2d"
+    },
+    {
+      "origin": [
+        "Luke",
+        10,
+        27
+      ],
+      "target": [
+        "Leviticus",
+        19,
+        18
+      ],
+      "source_member": "72-LUKeng-web.usfm",
+      "source_member_sha256": "31d9e92e2e31ef6e2c2f7a4acad5ef2166e354c0fec01f21ffe1703544eaf858",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 19:18",
+      "origin_text_sha256": "a64038520f515abe0f1a9deb64fec6fb03f5d4a6fc42034501400d294250a3aa",
+      "target_text_sha256": "5cdfe83f1d60b3dc8c3dc6c360c0e31408bb64758c7ae41fbe9964ca11ee9cf3"
+    },
+    {
+      "origin": [
+        "Luke",
+        19,
+        38
+      ],
+      "target": [
+        "Psalms",
+        118,
+        26
+      ],
+      "source_member": "72-LUKeng-web.usfm",
+      "source_member_sha256": "31d9e92e2e31ef6e2c2f7a4acad5ef2166e354c0fec01f21ffe1703544eaf858",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 118:26",
+      "origin_text_sha256": "87872032882a3596d013b9779352216663c308249f48bf7eae4f64f2173bef68",
+      "target_text_sha256": "55ef4e3980222b6f2afb2f448a2445c7acc1bfd80acfee40a354b074d4a049c3"
+    },
+    {
+      "origin": [
+        "John",
+        1,
+        23
+      ],
+      "target": [
+        "Isaiah",
+        40,
+        3
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 40:3",
+      "origin_text_sha256": "476cfcdb2ff03fbd632e70253b06d8e7a6be1e35c74cc81fcc19c53675ceb863",
+      "target_text_sha256": "8762f9c509f8f89eb13744198f8c59cc36deb7d7f82c8e7abbb5eec20a2dde17"
+    },
+    {
+      "origin": [
+        "John",
+        2,
+        17
+      ],
+      "target": [
+        "Psalms",
+        69,
+        9
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 69:9",
+      "origin_text_sha256": "542014a96f5a5ea4a52715f2c7ae5ee7ea5addd841a429228a4a7a5427b5beb5",
+      "target_text_sha256": "d266a0671fc902cfa046d24f7442526204ee3b727043a76e476c3af9101531cf"
+    },
+    {
+      "origin": [
+        "John",
+        6,
+        19
+      ],
+      "target": [
+        "Job",
+        9,
+        8
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "See Job 9:8",
+      "origin_text_sha256": "9f65c77a900585cecb277c87903472750a3f90ff01f8049b36f27f4ebf167887",
+      "target_text_sha256": "8806f176c92e28a3943124eacf4c7b5b5874484b0f6e8821134aa6a8e1ecfe83"
+    },
+    {
+      "origin": [
+        "John",
+        6,
+        31
+      ],
+      "target": [
+        "Exodus",
+        16,
+        4
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 16:4",
+      "origin_text_sha256": "71a741135246290d5d9adbf36d2c04cb0faad4f3824ee5e0b0652ee12e8d7b87",
+      "target_text_sha256": "f6e3c9e8a104af27dcf97ba7494197116e13b5af90de407c3641e6979c1a246e"
+    },
+    {
+      "origin": [
+        "John",
+        6,
+        31
+      ],
+      "target": [
+        "Nehemiah",
+        9,
+        15
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Nehemiah 9:15",
+      "origin_text_sha256": "71a741135246290d5d9adbf36d2c04cb0faad4f3824ee5e0b0652ee12e8d7b87",
+      "target_text_sha256": "bb315e2394360d7c11e2a6b1b1b10b7071c17f004b2233a141a4e09a5c0314c6"
+    },
+    {
+      "origin": [
+        "John",
+        7,
+        42
+      ],
+      "target": [
+        "2 Samuel",
+        7,
+        12
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "2 Samuel 7:12",
+      "origin_text_sha256": "e225bbcd169d6c8110be534b0971edb869128e93485456382947afe45e28eed1",
+      "target_text_sha256": "d9f4de207467dc0ac164f17d20c91cfb23c07de402fc3b3df6e06e68be34aaa8"
+    },
+    {
+      "origin": [
+        "John",
+        7,
+        42
+      ],
+      "target": [
+        "Micah",
+        5,
+        2
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Micah 5:2",
+      "origin_text_sha256": "e225bbcd169d6c8110be534b0971edb869128e93485456382947afe45e28eed1",
+      "target_text_sha256": "fe30bc7dda3f573d09fc765b8e65dc710ea32ffa3dcf15cf30cb91e1bf6ed52f"
+    },
+    {
+      "origin": [
+        "John",
+        7,
+        52
+      ],
+      "target": [
+        "Isaiah",
+        9,
+        1
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "See Isaiah 9:1",
+      "origin_text_sha256": "157b3fddc4daff19848ae837a575bff4f7cdd1386ca7f9ff65eab6b1ba8eacae",
+      "target_text_sha256": "2b953a8923acb5cef6564aee5583ba3ca08365d38e84c6074cce3f93ec4f4944"
+    },
+    {
+      "origin": [
+        "John",
+        8,
+        5
+      ],
+      "target": [
+        "Leviticus",
+        20,
+        10
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 20:10",
+      "origin_text_sha256": "8d12a55c579c279e37007c7f33de51a210377a0f27df178bfee1215f1f4b1458",
+      "target_text_sha256": "13281785692466406cc24b23a766a8aa00ec71798ef34c21c7cac711406f5d8b"
+    },
+    {
+      "origin": [
+        "John",
+        8,
+        5
+      ],
+      "target": [
+        "Deuteronomy",
+        22,
+        22
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Deuteronomy 22:22",
+      "origin_text_sha256": "8d12a55c579c279e37007c7f33de51a210377a0f27df178bfee1215f1f4b1458",
+      "target_text_sha256": "886e0a953b1becc186ee3415a7e7c453dd54b5da5dc4c50978c7b8b1534d4c13"
+    },
+    {
+      "origin": [
+        "John",
+        9,
+        31
+      ],
+      "target": [
+        "Psalms",
+        66,
+        18
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 66:18",
+      "origin_text_sha256": "2cd6baf128ccb54ef7c1b1212c080d309d09d84d9dc26be50f35de2051d47c35",
+      "target_text_sha256": "b7a7024f24463a4b872ac8caddaa880d6ef48ae637a20fa4a72abd5afc08f5c5"
+    },
+    {
+      "origin": [
+        "John",
+        9,
+        31
+      ],
+      "target": [
+        "Proverbs",
+        15,
+        29
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Proverbs 15:29",
+      "origin_text_sha256": "2cd6baf128ccb54ef7c1b1212c080d309d09d84d9dc26be50f35de2051d47c35",
+      "target_text_sha256": "481674e6d8020d9f0e5b2cd962d9cd57da3a63533b4642e32785d56b7fb4ee9a"
+    },
+    {
+      "origin": [
+        "John",
+        10,
+        21
+      ],
+      "target": [
+        "Exodus",
+        4,
+        11
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 4:11",
+      "origin_text_sha256": "6a6b27f163c46c3998a98c07ea0feecdfa48981f80f6535f189eee4fea1c4271",
+      "target_text_sha256": "f0876a5d0ca0b99c6bc60494e5b3038f64e45ebb1ffa27c2457c7df602f012b4"
+    },
+    {
+      "origin": [
+        "John",
+        12,
+        15
+      ],
+      "target": [
+        "Zechariah",
+        9,
+        9
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Zechariah 9:9",
+      "origin_text_sha256": "f5a6af00d6f7a5950ec061e758b33c2b57bcc96108e6d72aa47f93f67b9f22fb",
+      "target_text_sha256": "9582d1d5ed95fa55e1ce58d42e13ed4c52b3a3c5bb4d6a88898d77851466f7a8"
+    },
+    {
+      "origin": [
+        "John",
+        12,
+        38
+      ],
+      "target": [
+        "Isaiah",
+        53,
+        1
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 53:1",
+      "origin_text_sha256": "a911f79fca8c109f76c0354e700a6a7b8253bb855b1ba613c29d2e831b4d5a40",
+      "target_text_sha256": "9de6a4f652782a11c721572cab64490d8963420f3fc7b447e77f98a2f52ada29"
+    },
+    {
+      "origin": [
+        "John",
+        12,
+        40
+      ],
+      "target": [
+        "Isaiah",
+        6,
+        10
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 6:10",
+      "origin_text_sha256": "6f52931bdd512030b466901ae31abf3250072014eca5db3236de19686e12e980",
+      "target_text_sha256": "50f7e8e60c5e203f5e18e0eba0f167f01975833343d5fabd9d74425104f10c0d"
+    },
+    {
+      "origin": [
+        "John",
+        12,
+        41
+      ],
+      "target": [
+        "Isaiah",
+        6,
+        1
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 6:1",
+      "origin_text_sha256": "09318e895ec566d330efcccd1709d6c7d082da6ba896d913b133d4646a6dac82",
+      "target_text_sha256": "a9f03ac8a54e353f29eb517f9fe9d5c2d84debc051e3343c16d78b221d9abaaa"
+    },
+    {
+      "origin": [
+        "John",
+        19,
+        24
+      ],
+      "target": [
+        "Psalms",
+        22,
+        18
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 22:18",
+      "origin_text_sha256": "53eb0ed58fdfba2cb848063016fb7673faba11ba475d6f267dd852d592540fd5",
+      "target_text_sha256": "2693f7937bd6da209298f6944de33ca914e1eab01d5f7a06c8c954b338d304a9"
+    },
+    {
+      "origin": [
+        "John",
+        19,
+        36
+      ],
+      "target": [
+        "Exodus",
+        12,
+        46
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 12:46",
+      "origin_text_sha256": "8b8f27cd7c598b1aebe5a449aaac55bd6de7b7c4d50fa0e20ed65dbd79765b72",
+      "target_text_sha256": "f1ec0adf1efdba5b179fcbe51f6a90bccd69db3f66b74d67314d56819cc9c95b"
+    },
+    {
+      "origin": [
+        "John",
+        19,
+        36
+      ],
+      "target": [
+        "Numbers",
+        9,
+        12
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Numbers 9:12",
+      "origin_text_sha256": "8b8f27cd7c598b1aebe5a449aaac55bd6de7b7c4d50fa0e20ed65dbd79765b72",
+      "target_text_sha256": "98d1d976f7b761139c4543f9d51e4a5035200d251465849c926ef5c487e6ef3d"
+    },
+    {
+      "origin": [
+        "John",
+        19,
+        36
+      ],
+      "target": [
+        "Psalms",
+        34,
+        20
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 3,
+      "literal_target": "Psalms 34:20",
+      "origin_text_sha256": "8b8f27cd7c598b1aebe5a449aaac55bd6de7b7c4d50fa0e20ed65dbd79765b72",
+      "target_text_sha256": "7d810678e7966562058a96dde50344b5edcbd84530c1986c44bb4d247c589405"
+    },
+    {
+      "origin": [
+        "John",
+        19,
+        37
+      ],
+      "target": [
+        "Zechariah",
+        12,
+        10
+      ],
+      "source_member": "73-JHNeng-web.usfm",
+      "source_member_sha256": "3f8b8825e91491c69863a3bdd13dd147c736f44a0217a0d4967ba2a1603e4b91",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Zechariah 12:10",
+      "origin_text_sha256": "88ad1ec5f14d0b915903aa6882437840c66026f73c45bc3e3a7851761e9265d1",
+      "target_text_sha256": "64c7d4a34a14ba73026c8250b8f90306209fde0d69d2883019ac643c7d06c874"
+    },
+    {
+      "origin": [
+        "Acts",
+        1,
+        20
+      ],
+      "target": [
+        "Psalms",
+        69,
+        25
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 69:25",
+      "origin_text_sha256": "d1c3aaed93c83a4949961e28b363078e8d13df9ef0247b20e519005d2ecb6c65",
+      "target_text_sha256": "186ca96625abc9ec4d1990fecb84e96b623b495e7e975041cac719c7eebd05cd"
+    },
+    {
+      "origin": [
+        "Acts",
+        1,
+        20
+      ],
+      "target": [
+        "Psalms",
+        109,
+        8
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 109:8",
+      "origin_text_sha256": "d1c3aaed93c83a4949961e28b363078e8d13df9ef0247b20e519005d2ecb6c65",
+      "target_text_sha256": "8a1fd2a972f399b1ce1b08727a5a2c4f96138d939c0c46b7e3ea0d093a8d75c6"
+    },
+    {
+      "origin": [
+        "Acts",
+        3,
+        25
+      ],
+      "target": [
+        "Genesis",
+        22,
+        18
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 22:18",
+      "origin_text_sha256": "4db3579f737db4aac87a7b5fa3f8265eb8b44ed1de4740f6906a74929dbcdd64",
+      "target_text_sha256": "3c0b73d33e68aace3ffd66460bcda666575a9d4a4cac19d57ba27ce89d5ae398"
+    },
+    {
+      "origin": [
+        "Acts",
+        4,
+        11
+      ],
+      "target": [
+        "Psalms",
+        118,
+        22
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 118:22",
+      "origin_text_sha256": "fdbf4c06371fc81bda55a2e23bc9b0cbbe1ce94f52ae80ac342842589e98c8ea",
+      "target_text_sha256": "b341440a77ed3924374a01ad199c99196f3933aa598825ba23e40362f765b109"
+    },
+    {
+      "origin": [
+        "Acts",
+        7,
+        3
+      ],
+      "target": [
+        "Genesis",
+        12,
+        1
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 12:1",
+      "origin_text_sha256": "83c1b6a143be742ae1d0897012cc9e15872714286917808757b851bb2cea8884",
+      "target_text_sha256": "a29fc63c520bbdb2c22ad9dec3b07cf7b60594f4fe9808fa274b3aeb646afbd6"
+    },
+    {
+      "origin": [
+        "Acts",
+        7,
+        28
+      ],
+      "target": [
+        "Exodus",
+        2,
+        14
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 2:14",
+      "origin_text_sha256": "1f1a514d85388f8b997be86c70428d975d3f2eb7415436b4d56def8435f17620",
+      "target_text_sha256": "4cf7769f4fd84d2f5ca1f1e0028d305c59e50e1903c20d0d4dee33a31a41b30d"
+    },
+    {
+      "origin": [
+        "Acts",
+        7,
+        32
+      ],
+      "target": [
+        "Exodus",
+        3,
+        6
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 3:6",
+      "origin_text_sha256": "cce6b138b60777d97bf3548fd5dd4db22788d34268fd8b636b660e1e409f65b4",
+      "target_text_sha256": "c01c2a221a7e6a8cffc407d7a368038c6970fcf733ff6badb3600e0b9ea9a0a9"
+    },
+    {
+      "origin": [
+        "Acts",
+        7,
+        37
+      ],
+      "target": [
+        "Deuteronomy",
+        18,
+        15
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 18:15",
+      "origin_text_sha256": "2f6d486059fc39ab5b4e530f9d5be91c73f31c241f9032d61258287cba0197e3",
+      "target_text_sha256": "d49fd31645746047118aa3e03c323f67ba623817d86826d8e190aeafa01fb149"
+    },
+    {
+      "origin": [
+        "Acts",
+        7,
+        40
+      ],
+      "target": [
+        "Exodus",
+        32,
+        1
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 32:1",
+      "origin_text_sha256": "ba07f543ebaf78e4d3be2a827d017417eff3479b77707a902012b01b60ee8314",
+      "target_text_sha256": "7b03f2e4c8a89c1f9518fe30b36d17584af9ec09d049f44337e225d3b06d376b"
+    },
+    {
+      "origin": [
+        "Acts",
+        13,
+        33
+      ],
+      "target": [
+        "Psalms",
+        2,
+        7
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 2:7",
+      "origin_text_sha256": "8ee7748676af7d1bfed8d6ed4249c0c327ee0593193c5f45821559256b534f0e",
+      "target_text_sha256": "7c22ca7b49163a5c9dbcf7104cd2ac7191465088ae45485e8f7f2eb9ece6b301"
+    },
+    {
+      "origin": [
+        "Acts",
+        13,
+        34
+      ],
+      "target": [
+        "Isaiah",
+        55,
+        3
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 55:3",
+      "origin_text_sha256": "63b8cd794fb8a389c290cbaee38c82931cc5940b709c4ab46fb2af467b2241b3",
+      "target_text_sha256": "d4ed3014c42c5d3601d638c9da74bcad0d8f2b594e53e18e98f51358262a32b3"
+    },
+    {
+      "origin": [
+        "Acts",
+        13,
+        35
+      ],
+      "target": [
+        "Psalms",
+        16,
+        10
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 16:10",
+      "origin_text_sha256": "27a06659532338c970d123040521107d935b84849b2af5b27272c34b5ff9a9c0",
+      "target_text_sha256": "fde818881cbc3dcdc6850a69737ea4a686d930e3fbb37e027d645ae189557b3f"
+    },
+    {
+      "origin": [
+        "Acts",
+        13,
+        41
+      ],
+      "target": [
+        "Habakkuk",
+        1,
+        5
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Habakkuk 1:5",
+      "origin_text_sha256": "5ec89f401834f7b24fc3ae3c5c1698e01e256d2280c5ef09ebaee63bb26fbb7f",
+      "target_text_sha256": "e7853d7cc07756a28f3e90f076a7af18f535f3a07044c2dda0ed579c98868ac6"
+    },
+    {
+      "origin": [
+        "Acts",
+        13,
+        47
+      ],
+      "target": [
+        "Isaiah",
+        49,
+        6
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 49:6",
+      "origin_text_sha256": "0ab9b2e59a15f6f48075bfce983715ed50ab2e48baf7349d27ef4a937f76a7c7",
+      "target_text_sha256": "513cdf6417e2a0a94769056dea5a1c6c146ed5225ba8a5981b91694a534bc76c"
+    },
+    {
+      "origin": [
+        "Acts",
+        23,
+        5
+      ],
+      "target": [
+        "Exodus",
+        22,
+        28
+      ],
+      "source_member": "74-ACTeng-web.usfm",
+      "source_member_sha256": "471034d60a7896a61f9e77e2cf65b6a69ac3f3b5e46dd77965eb162544621005",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 22:28",
+      "origin_text_sha256": "aec1875ae5e0f9440393df7bae44e349c4b34e62a73c3eb16c7f2ff99a202bb8",
+      "target_text_sha256": "01c17112e04bbe033f05bc968eb660816e138a3e14316fab21c671afdbbf4999"
+    },
+    {
+      "origin": [
+        "Romans",
+        1,
+        17
+      ],
+      "target": [
+        "Habakkuk",
+        2,
+        4
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Habakkuk 2:4",
+      "origin_text_sha256": "5534654bf7e244faf0fafde0a35f5a111e4a7d1dc402af77d753ac551e539a8d",
+      "target_text_sha256": "9af5c725eb806282def95c2de30e99bbb6c348546bd945f48eb43a9329048537"
+    },
+    {
+      "origin": [
+        "Romans",
+        2,
+        6
+      ],
+      "target": [
+        "Psalms",
+        62,
+        12
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 62:12",
+      "origin_text_sha256": "49cc8729e4cca87b015deccc26ab1e91cd7fde6e78959438aa3b0ee87776a3b4",
+      "target_text_sha256": "850ba29a2f2a7fda0765fae11723e0b8f1d96b107dad7916e79d04916f5dabb3"
+    },
+    {
+      "origin": [
+        "Romans",
+        2,
+        6
+      ],
+      "target": [
+        "Proverbs",
+        24,
+        12
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Proverbs 24:12",
+      "origin_text_sha256": "49cc8729e4cca87b015deccc26ab1e91cd7fde6e78959438aa3b0ee87776a3b4",
+      "target_text_sha256": "66fedd38ce2e2d0338c8bc787163071e84c55da1a92540ecfb57d63386890690"
+    },
+    {
+      "origin": [
+        "Romans",
+        2,
+        24
+      ],
+      "target": [
+        "Isaiah",
+        52,
+        5
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 52:5",
+      "origin_text_sha256": "468cbed886fda9539b0a90de0a65283f7e15f36247016c65999bbaef5f1a98d9",
+      "target_text_sha256": "d70350b36075cd27b3d44b8c35ae831c595c66e4b011c15f81479cd3d0c62b80"
+    },
+    {
+      "origin": [
+        "Romans",
+        2,
+        24
+      ],
+      "target": [
+        "Ezekiel",
+        36,
+        22
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Ezekiel 36:22",
+      "origin_text_sha256": "468cbed886fda9539b0a90de0a65283f7e15f36247016c65999bbaef5f1a98d9",
+      "target_text_sha256": "284a6dc33f96b063e157e3ce8c25174229eaa16c09b4dcf45940478f62906c6d"
+    },
+    {
+      "origin": [
+        "Romans",
+        3,
+        4
+      ],
+      "target": [
+        "Psalms",
+        51,
+        4
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 51:4",
+      "origin_text_sha256": "2a5c8804e43b9710ab8191ae09a075b334ddb6e4530709ad652342fe0eb4406f",
+      "target_text_sha256": "4df2635716b0c1c6464a9f8aea52ddf3f450ca60b12ab26fca3d8affaaa14711"
+    },
+    {
+      "origin": [
+        "Romans",
+        3,
+        12
+      ],
+      "target": [
+        "Ecclesiastes",
+        7,
+        20
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 3,
+      "literal_target": "Ecclesiastes 7:20",
+      "origin_text_sha256": "d97ce2cdea818b90d441a680afd8ea248402293df8a88a4ee532f4cd9e94d680",
+      "target_text_sha256": "7b7c7507dd8494f5d28d9d3255c8e1f45a91db5efec0439d03407a21cb469f04"
+    },
+    {
+      "origin": [
+        "Romans",
+        3,
+        13
+      ],
+      "target": [
+        "Psalms",
+        5,
+        9
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 5:9",
+      "origin_text_sha256": "1e8d2a09f044d6e44d5ea3da0229aca4a8e3f79b793f42cadc7a21c101f95eaf",
+      "target_text_sha256": "1fac94c2add07ac9796e400875f0fddc025524bc58914bd98d16f6778c78d016"
+    },
+    {
+      "origin": [
+        "Romans",
+        3,
+        13
+      ],
+      "target": [
+        "Psalms",
+        140,
+        3
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 140:3",
+      "origin_text_sha256": "1e8d2a09f044d6e44d5ea3da0229aca4a8e3f79b793f42cadc7a21c101f95eaf",
+      "target_text_sha256": "582f992992eade480b2232067b480ddcc3543174fecb244a0a2968eeafb7fa09"
+    },
+    {
+      "origin": [
+        "Romans",
+        3,
+        14
+      ],
+      "target": [
+        "Psalms",
+        10,
+        7
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 10:7",
+      "origin_text_sha256": "82df21500d625eb6b79672f2fccf498fc71a2bc8b8219b63b25ec7c867e31c72",
+      "target_text_sha256": "e51ba03dbb6b74ce688635054adf63b5ebb6af10c5bdb7b44ed35b284e1d450b"
+    },
+    {
+      "origin": [
+        "Romans",
+        4,
+        3
+      ],
+      "target": [
+        "Genesis",
+        15,
+        6
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 15:6",
+      "origin_text_sha256": "b33e54fec9916b79f6f148ed037a2b640b0db3bba887182f653da8946fd52f6d",
+      "target_text_sha256": "b82426a8ec4ff0451989e5436205336311e79c982ec6fd9ed8369ff99ba678a9"
+    },
+    {
+      "origin": [
+        "Romans",
+        4,
+        17
+      ],
+      "target": [
+        "Genesis",
+        17,
+        5
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 17:5",
+      "origin_text_sha256": "642b0d2904eebdefb5b3f219a0f9c1077691e93c44dd2680b0be4eac78c6e149",
+      "target_text_sha256": "4dc2681c81932ab6dc3e780d62ef4b47977758bffeb4cf2414f69935e97c6fd1"
+    },
+    {
+      "origin": [
+        "Romans",
+        4,
+        18
+      ],
+      "target": [
+        "Genesis",
+        15,
+        5
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 15:5",
+      "origin_text_sha256": "0cd5a8895fc7d92b2814363641c551f12632ca55629a51a51931e7dc676efe1d",
+      "target_text_sha256": "5888a30c2f3104b3aac299626ffe98b7d4cc8d25d3ba66ec3dea75fa717bb031"
+    },
+    {
+      "origin": [
+        "Romans",
+        4,
+        22
+      ],
+      "target": [
+        "Genesis",
+        15,
+        6
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 15:6",
+      "origin_text_sha256": "f3abc5267c1913f4c5ba4c7558314e610cb84ca34b57bc6f082399de5c870d26",
+      "target_text_sha256": "b82426a8ec4ff0451989e5436205336311e79c982ec6fd9ed8369ff99ba678a9"
+    },
+    {
+      "origin": [
+        "Romans",
+        7,
+        7
+      ],
+      "target": [
+        "Exodus",
+        20,
+        17
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 20:17",
+      "origin_text_sha256": "dc4721463840d7f04bf6136544ae643323d73f923e03c8d5e96821e5d200c4ce",
+      "target_text_sha256": "4264da3a4b190374108a16c98ee05ba0646b613ae6d0db8417899d0bef503ff2"
+    },
+    {
+      "origin": [
+        "Romans",
+        7,
+        7
+      ],
+      "target": [
+        "Deuteronomy",
+        5,
+        21
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Deuteronomy 5:21",
+      "origin_text_sha256": "dc4721463840d7f04bf6136544ae643323d73f923e03c8d5e96821e5d200c4ce",
+      "target_text_sha256": "36e20a2a49e8b42b2c2585514d024b32eb8bcdb7dfb98dc93dd153aecf040bee"
+    },
+    {
+      "origin": [
+        "Romans",
+        8,
+        36
+      ],
+      "target": [
+        "Psalms",
+        44,
+        22
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 44:22",
+      "origin_text_sha256": "ecfa64caad6d160e2d01e674abb2fccdf4750fe84acd270c1ebe1c6772ba7b1f",
+      "target_text_sha256": "f2f6bdfc78424c59c5213c21e7b55ac68e17675e259026dd003e1bb171b92506"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        7
+      ],
+      "target": [
+        "Genesis",
+        21,
+        12
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 21:12",
+      "origin_text_sha256": "5b2efa519cbc05240dd88269c8da9b0ca7d562f79b0ce18dda35bd13573f95bd",
+      "target_text_sha256": "9cb9d04b1bd6514938b30dd1ce82354de073299d65c4d71be3d902471366a2ef"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        12
+      ],
+      "target": [
+        "Genesis",
+        25,
+        23
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 25:23",
+      "origin_text_sha256": "33f189ebfd67b810dc55bc56b05d0b4287f75180cc8ec0f9436f927477bf8638",
+      "target_text_sha256": "00cc71479e4addce11e9bd545e21f9f4c4277fcc4f270f12c8f6b61ada2b0928"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        15
+      ],
+      "target": [
+        "Exodus",
+        33,
+        19
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 33:19",
+      "origin_text_sha256": "00c0b382d01753fe041ba1b289a9431e263b0c08760fd09c53c4feacd7d5358b",
+      "target_text_sha256": "5425058b0b0dec74f92118b1edd85bff2b2be636d542c626718d1005b290c4bd"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        17
+      ],
+      "target": [
+        "Exodus",
+        9,
+        16
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 9:16",
+      "origin_text_sha256": "babc74a7567b6c75ee71a135960b4f85ce71734624e9606b3df40e9c9c22d1b9",
+      "target_text_sha256": "d8dec9a5990a0772227cd9e40ffd04e40122381f67fc6f81785a29f396600b57"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        20
+      ],
+      "target": [
+        "Isaiah",
+        29,
+        16
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 29:16",
+      "origin_text_sha256": "46df90022a6c75083b970cc4d9b9a69055fade0e66dc15f72aa162add3c4ac52",
+      "target_text_sha256": "0d9db45ce2279c7252a2adf1d777eac982fa3e5a22934f9f8dc8b67a94b4c4af"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        25
+      ],
+      "target": [
+        "Hosea",
+        2,
+        23
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Hosea 2:23",
+      "origin_text_sha256": "c790e980381ce9bfdfceecade99b34caec2fda62b8e6ff9e99a1cb9aba48f763",
+      "target_text_sha256": "db2eea6f2f3cab6257996f23f493cac15cf349ac06fba799b39bcdede59021bc"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        26
+      ],
+      "target": [
+        "Hosea",
+        1,
+        10
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Hosea 1:10",
+      "origin_text_sha256": "1c6d57048a47ab8c12625a9bac056e36a811d27b7e923137629ae0e4e81cd4b9",
+      "target_text_sha256": "9e78747c773ee2b64963f188a5848cc1a5a84b1a04a7fddc2b98bad2961fcb49"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        29
+      ],
+      "target": [
+        "Isaiah",
+        1,
+        9
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 1:9",
+      "origin_text_sha256": "f791acebd714f6ba2f2f52519bddbfd2d52445e4652f25f8f2368cd2b7980dcc",
+      "target_text_sha256": "33bf263b0abce7bc53985530d8a22bed3592c126045bb3b78576a6cc9b491c7d"
+    },
+    {
+      "origin": [
+        "Romans",
+        9,
+        33
+      ],
+      "target": [
+        "Isaiah",
+        8,
+        14
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 8:14",
+      "origin_text_sha256": "3a28200d0cc71c4c10a5d8b00f1344d5b8b0ee9fdada00d5ad1f73f19f8fc4bb",
+      "target_text_sha256": "6cdb366cfea36cbb5d7f2f2449945e78e195bab08e2b16c8eef7ee2954a3b32f"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        5
+      ],
+      "target": [
+        "Leviticus",
+        18,
+        5
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 18:5",
+      "origin_text_sha256": "deaa54b72897d5e1c9a33d398c39f4064152eb6c68f24b1546efb8f8a51caad8",
+      "target_text_sha256": "dacf21729c1e4146147e654370de8f02eebc435ded2e71385cc8c3f520a9aa51"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        6
+      ],
+      "target": [
+        "Deuteronomy",
+        30,
+        12
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 30:12",
+      "origin_text_sha256": "121700fdffc1bcb32ad0bf2b731750116fb2fdfee06184c2c23016d6730cc30b",
+      "target_text_sha256": "76975a4936496d48115f67e68507548ef20550f6fd92a0f0be4b6b3435a0864f"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        7
+      ],
+      "target": [
+        "Deuteronomy",
+        30,
+        13
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 30:13",
+      "origin_text_sha256": "79bb75c75f6ac895b025434c388d7a8d2f40e793a792b9f15c0e65e40379eaae",
+      "target_text_sha256": "7dc06e0d800364382131cb96fc8ff39ac790cf2d84090a0b11af08462399f33e"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        8
+      ],
+      "target": [
+        "Deuteronomy",
+        30,
+        14
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 30:14",
+      "origin_text_sha256": "d5f79a8c6e4cfd451d704b55a2a590cdd952b37f28756670dc482f97769dfc55",
+      "target_text_sha256": "3d837d74c3e70540b72b3a0dd1838f2e1bfb49275c63ed681155889fea21a12e"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        11
+      ],
+      "target": [
+        "Isaiah",
+        28,
+        16
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 28:16",
+      "origin_text_sha256": "d101a1ff99b8aa0a94d1af8bc01c96a22480f068e3b142eabff2aff18ee45bde",
+      "target_text_sha256": "d89ab6c45929a7398196d136ca9582678a4cfc146ec18fe62ff9b73339e1dfaa"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        13
+      ],
+      "target": [
+        "Joel",
+        2,
+        32
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Joel 2:32",
+      "origin_text_sha256": "9090db7cf9baccee4247957c1538ab6f20a5967a59f8b9bb537554702fc5e93f",
+      "target_text_sha256": "5f9366a8a2a6e6916190657ae073b7d50fac1ef80ecefff8642643b56d7faf1e"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        15
+      ],
+      "target": [
+        "Isaiah",
+        52,
+        7
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 52:7",
+      "origin_text_sha256": "6812dc5be3284588c849e7e7e80a85fb309809d64f09d493bfda2eb51462e509",
+      "target_text_sha256": "810704dc353eb15b9ee33b9ecb0faf3942fb30ee110ba0d8b8f5897a551fd87a"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        16
+      ],
+      "target": [
+        "Isaiah",
+        53,
+        1
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 53:1",
+      "origin_text_sha256": "a25fddcbdef192b449b36dbc5e0f87694b3e36ef09e916c1ff6a1a048e553df4",
+      "target_text_sha256": "9de6a4f652782a11c721572cab64490d8963420f3fc7b447e77f98a2f52ada29"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        18
+      ],
+      "target": [
+        "Psalms",
+        19,
+        4
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 19:4",
+      "origin_text_sha256": "cfd0f64ae348b9269f0ae771c8b207d946f0299e98911c0ce5f8941831f2f680",
+      "target_text_sha256": "a986ec32dbb452f0227e4979421d536890c78005dea7dda2e92809230ec969f4"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        19
+      ],
+      "target": [
+        "Deuteronomy",
+        32,
+        21
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 32:21",
+      "origin_text_sha256": "996c6d43daf44bdc3a02710042b69d492fad500a38cdfbc39e97ff28e49aa08d",
+      "target_text_sha256": "96354ce0568cef677c829e813831255e27d3b75ce93238d3acc6c12428794bd6"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        20
+      ],
+      "target": [
+        "Isaiah",
+        65,
+        1
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 65:1",
+      "origin_text_sha256": "97496c760bfd7cbecdf96ab5c38ee6f282f63065b965e03a40c5b1738543f407",
+      "target_text_sha256": "7614aeca61f661dcf4528f3fb8bb0907a5190e6b1e2147c8396b6594f164b2ea"
+    },
+    {
+      "origin": [
+        "Romans",
+        10,
+        21
+      ],
+      "target": [
+        "Isaiah",
+        65,
+        2
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 65:2",
+      "origin_text_sha256": "fa4c86f6f4eae4ddc03aee452145e94f9bdefdea765bd9e2a17c8feb78229553",
+      "target_text_sha256": "e66c20e989d1b47941b514e1f97e5da8d4536849869f17b6cff11850d38eb276"
+    },
+    {
+      "origin": [
+        "Romans",
+        11,
+        4
+      ],
+      "target": [
+        "1 Kings",
+        19,
+        18
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "1 Kings 19:18",
+      "origin_text_sha256": "a91cf7aac8b42cee3c88527af9eb265fe56b07fbebde25449693ed4fcdad1d7b",
+      "target_text_sha256": "b22aaea3c50e11aa938a1bd461ed71b2a7a8efd0810da7d45a2517dded25c128"
+    },
+    {
+      "origin": [
+        "Romans",
+        11,
+        8
+      ],
+      "target": [
+        "Deuteronomy",
+        29,
+        4
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 29:4",
+      "origin_text_sha256": "f08417464678dcab349c979638d7296c8f951345497cae2e559d980397d2e6fe",
+      "target_text_sha256": "703906ebd1f6d04ff7a574249c58259db9dc0e8a160330395f47a46c773214d5"
+    },
+    {
+      "origin": [
+        "Romans",
+        11,
+        8
+      ],
+      "target": [
+        "Isaiah",
+        29,
+        10
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Isaiah 29:10",
+      "origin_text_sha256": "f08417464678dcab349c979638d7296c8f951345497cae2e559d980397d2e6fe",
+      "target_text_sha256": "998c1c331a1c5654326e81d331428b0d96be46918ac503b8a216beee12158e09"
+    },
+    {
+      "origin": [
+        "Romans",
+        11,
+        34
+      ],
+      "target": [
+        "Isaiah",
+        40,
+        13
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 40:13",
+      "origin_text_sha256": "e7d93e22a30e1a66544538c097d81e8830b7e3dbeab7415455bcdef7b2af663b",
+      "target_text_sha256": "977d0f4d437ac51f7830d0d85c5cfbe9fa1b5e0afc61c94f2126cfa952db2b66"
+    },
+    {
+      "origin": [
+        "Romans",
+        11,
+        35
+      ],
+      "target": [
+        "Job",
+        41,
+        11
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Job 41:11",
+      "origin_text_sha256": "8f7282c28dd2b67a7d69a83e23cab861c4e953c1e78655e25e17a2ee933a4eea",
+      "target_text_sha256": "e511279c22142289d9cf94801719694719d591442b24d8c4f0958d2164eae17d"
+    },
+    {
+      "origin": [
+        "Romans",
+        12,
+        19
+      ],
+      "target": [
+        "Deuteronomy",
+        32,
+        35
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 32:35",
+      "origin_text_sha256": "1c74b2d61d4561179837d706f92cf3ddfa2d02fd6d953a3eb2937c9307c1cf31",
+      "target_text_sha256": "29c0e6938071111f657343eb43a90495a925b1b7c9e867171a8482a9c0f22fe3"
+    },
+    {
+      "origin": [
+        "Romans",
+        13,
+        9
+      ],
+      "target": [
+        "Leviticus",
+        19,
+        18
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 19:18",
+      "origin_text_sha256": "9dc0e293538420cdc2d5954bf04b7b40d15a5d70ea14cb6fe1e924ffed42c98f",
+      "target_text_sha256": "5cdfe83f1d60b3dc8c3dc6c360c0e31408bb64758c7ae41fbe9964ca11ee9cf3"
+    },
+    {
+      "origin": [
+        "Romans",
+        14,
+        11
+      ],
+      "target": [
+        "Isaiah",
+        45,
+        23
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 45:23",
+      "origin_text_sha256": "0fec06eb6624500c580616bd9ae75daea0183698509e512a1837b3d24e9e2043",
+      "target_text_sha256": "d27f3448c2288e06543f71a71b8bd5b1a6f1bf9969efcb048eb271d44f93c11f"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        3
+      ],
+      "target": [
+        "Psalms",
+        69,
+        9
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 69:9",
+      "origin_text_sha256": "c445d06929f60a9a592d202dd83305a79e430d0583b373616210a121f4675d1e",
+      "target_text_sha256": "d266a0671fc902cfa046d24f7442526204ee3b727043a76e476c3af9101531cf"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        9
+      ],
+      "target": [
+        "2 Samuel",
+        22,
+        50
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "2 Samuel 22:50",
+      "origin_text_sha256": "6abc94810c47a4d2d81cab1378b19aa02c0c7676dcfdc52eac59bf0212f972bf",
+      "target_text_sha256": "46b0e5ae9ef637a768e94e9d3601b5e94c1610f90ea47e8c0d40bbe8dd566798"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        9
+      ],
+      "target": [
+        "Psalms",
+        18,
+        49
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Psalms 18:49",
+      "origin_text_sha256": "6abc94810c47a4d2d81cab1378b19aa02c0c7676dcfdc52eac59bf0212f972bf",
+      "target_text_sha256": "46b0e5ae9ef637a768e94e9d3601b5e94c1610f90ea47e8c0d40bbe8dd566798"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        10
+      ],
+      "target": [
+        "Deuteronomy",
+        32,
+        43
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 32:43",
+      "origin_text_sha256": "3d2014943490e48dc30c55ab2ecfffee15d5e474cb5c0276f8e6daefa471b0de",
+      "target_text_sha256": "defe27eee24e7655294c91d0f30f6fed19a0baf3d070daba03fa96c37be07e6f"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        11
+      ],
+      "target": [
+        "Psalms",
+        117,
+        1
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 117:1",
+      "origin_text_sha256": "55e91c2fa98e5243ff4d81976062e75732c6a78cfd68f02993898bfb5ac78ff4",
+      "target_text_sha256": "a19a9c479f8c4d5b00a8117b56f5bc0f9c89b8ed98c71e033c2a6c26a0183def"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        12
+      ],
+      "target": [
+        "Isaiah",
+        11,
+        10
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 11:10",
+      "origin_text_sha256": "f8a56dc81f928617537eb1a42cbf9818538ab749de6b47d711969083671057b6",
+      "target_text_sha256": "336e7e957d55f4f4288e6e5a3c1cef508d59d6cc0d3f86e407d8b8bca81cc85d"
+    },
+    {
+      "origin": [
+        "Romans",
+        15,
+        21
+      ],
+      "target": [
+        "Isaiah",
+        52,
+        15
+      ],
+      "source_member": "75-ROMeng-web.usfm",
+      "source_member_sha256": "3fe6157d6cc135fb6c28e2b31aa6e7a2458d8da064db483d8a8d855c1ffb5e02",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 52:15",
+      "origin_text_sha256": "d0f1f1ab1743656b302baca3f25ee2d81320b15c86deea5bfdc9d346e9cc3893",
+      "target_text_sha256": "ff2aac4dbde72695ed1f49b406b9a801a0aa1fbbd3341e6c18bae06dfd0843bb"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        1,
+        19
+      ],
+      "target": [
+        "Isaiah",
+        29,
+        14
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 29:14",
+      "origin_text_sha256": "21a9f52b79add4dca941a18700e4842417bfc4cf5b228d50c34311ca27a3cad7",
+      "target_text_sha256": "051f105bfb882b48268b557d2e3b12362c7f6fac354698de51c67beb99bda424"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        1,
+        31
+      ],
+      "target": [
+        "Jeremiah",
+        9,
+        24
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Jeremiah 9:24",
+      "origin_text_sha256": "94ac645f20888bdfcf20ba6d2e0f3d1df273fd148f0e16eba1f0ecfb731c02d2",
+      "target_text_sha256": "edb3125c97f667bfb3f51447494820d60d6ae217f17ca1041f9db87f1e2f7aec"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        2,
+        9
+      ],
+      "target": [
+        "Isaiah",
+        64,
+        4
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 64:4",
+      "origin_text_sha256": "f6807bc9ca9b7308ce09291de975aa93cd90b0527335436851c015879eadab46",
+      "target_text_sha256": "04715edefbfb3b6721155ce9cd1a77e52668a73672591e7de2a562831de838c0"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        2,
+        16
+      ],
+      "target": [
+        "Isaiah",
+        40,
+        13
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 40:13",
+      "origin_text_sha256": "2907a6181b95ad5f08528ae33e855568c76b8686f82fd0ff23d38039c3152a69",
+      "target_text_sha256": "977d0f4d437ac51f7830d0d85c5cfbe9fa1b5e0afc61c94f2126cfa952db2b66"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        3,
+        19
+      ],
+      "target": [
+        "Job",
+        5,
+        13
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Job 5:13",
+      "origin_text_sha256": "122b9e5ec34d5607ef1d4247bc90e58ff3ace997fbfebd2134baf94b2afee18d",
+      "target_text_sha256": "636848dbeb07c0ea6bdcc11ddd94f204c010acbfc2952a41c9269bace82bc81b"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        3,
+        20
+      ],
+      "target": [
+        "Psalms",
+        94,
+        11
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 94:11",
+      "origin_text_sha256": "b43d272fd69b970540661206ddd72d4ce68cc898edc06f08e7987b2576f20e8d",
+      "target_text_sha256": "900d2bd6e1bace8f5fe940c1d1c5e02b9fbecbe6df0a9d915aa845dd3f321a4e"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        5,
+        13
+      ],
+      "target": [
+        "Deuteronomy",
+        17,
+        7
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 17:7",
+      "origin_text_sha256": "3b76afe4af9c67bdc726c0fc2153c41a9a6d952c9fb559f73e93b75c8883f298",
+      "target_text_sha256": "451cdba354bf820df2af86643f48b63fbb4630f4d3d53a5aebd118c3766576cb"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        6,
+        16
+      ],
+      "target": [
+        "Genesis",
+        2,
+        24
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 2:24",
+      "origin_text_sha256": "f77006c64509537760fd4d4c17ebf158cd13d5a35b2f6a5d001a877eacff3708",
+      "target_text_sha256": "8a17863225d8a7d609aa42dbf853c33844126022bcca60346b755a530325eda2"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        9,
+        9
+      ],
+      "target": [
+        "Deuteronomy",
+        25,
+        4
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 25:4",
+      "origin_text_sha256": "9cfa258e0101e21a95f7b6af153dc89fc764326a8e3cac350058fee171ef1db6",
+      "target_text_sha256": "9033274228fdde2cc6cbf4d5cff118647a4dc46dbd3ade608e37f03e5d219e23"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        10,
+        7
+      ],
+      "target": [
+        "Exodus",
+        32,
+        6
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 32:6",
+      "origin_text_sha256": "febcea9063199e7fb65e88801ea7e873913dfcd7cbcb801c23e54f6b67de5f36",
+      "target_text_sha256": "49cd2d4fe3b7eeddc1fef03a6f2a4f9ad4dc8e3a9b7f7ad7445dc1882bf8d9a9"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        14,
+        34
+      ],
+      "target": [
+        "Deuteronomy",
+        27,
+        9
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 27:9",
+      "origin_text_sha256": "f04a28975c2f97bf5db4c1ee6fb29f4a3e8124691602f6961f00cbcb924f5512",
+      "target_text_sha256": "98bfcf1f17d6b8bc9f0f51dc474d7a7f0315b6c02c25100cafbfbe6616678935"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        15,
+        27
+      ],
+      "target": [
+        "Psalms",
+        8,
+        6
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 8:6",
+      "origin_text_sha256": "0801042d96f64a2f3d4e978d2c660755285ff486cf33d22235a1f836ef3df579",
+      "target_text_sha256": "bf2aa0556ccc1a37424c5c147069e8e9001d198dcb13e17a3001af9691d6d5a8"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        15,
+        32
+      ],
+      "target": [
+        "Isaiah",
+        22,
+        13
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 22:13",
+      "origin_text_sha256": "ffb8822d932a020603e560a4cedd598d0082118fc24047c1e765eef7898def02",
+      "target_text_sha256": "afe60e69aecb5714b5d4489a9bcaadd16fca97b0b452945136fbc107827f281a"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        15,
+        45
+      ],
+      "target": [
+        "Genesis",
+        2,
+        7
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 2:7",
+      "origin_text_sha256": "bbaa186f9035af9a9a876a2af3f6232a70d1cd93b9d0c17188cba31df0cb6dd8",
+      "target_text_sha256": "405afe3a7544de3476b66b2ad6434386e81ff1151b61e41442b5cd54bab07da9"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        15,
+        54
+      ],
+      "target": [
+        "Isaiah",
+        25,
+        8
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 25:8",
+      "origin_text_sha256": "c46dfab43cee21cdee7d2b74ac145ddae1440b2bb2de6db63afed05526040a89",
+      "target_text_sha256": "94b8e28cb8679b0defc775062a9e1e98094462b69ff3e725cf0bfefd8020a93c"
+    },
+    {
+      "origin": [
+        "1 Corinthians",
+        15,
+        55
+      ],
+      "target": [
+        "Hosea",
+        13,
+        14
+      ],
+      "source_member": "76-1COeng-web.usfm",
+      "source_member_sha256": "d01d8d18ee85722c4fc30a976db3424c60ef458739a9ad4692e197907192af24",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "See Hosea 13:14",
+      "origin_text_sha256": "dcf084c2a5c8b2b19e4f3dcc5fc68ea53a60c4c2f1ed85c95a6552351ed95bd4",
+      "target_text_sha256": "9d178cd62c74da5930009d8f3d68398090dc5caf3c1923dcb201bd6ad3557844"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        4,
+        6
+      ],
+      "target": [
+        "Genesis",
+        1,
+        3
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 1:3",
+      "origin_text_sha256": "f87e567dc4925be19b10bf8c3c7d3dde77515e93218c73b2a0c5b42a50b423b0",
+      "target_text_sha256": "cb4a1430431bea285e7b033d04f804b09c7668deadba586d3626b0683ad7441c"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        4,
+        13
+      ],
+      "target": [
+        "Psalms",
+        116,
+        10
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 116:10",
+      "origin_text_sha256": "8f3100aa14f3c8a396c35f2db7473f8a494b692b838b66a780889dcdef506c6c",
+      "target_text_sha256": "c093952b6aa322482e2ac5662bb37ccb03023b656ae1e9d9620c815fc82b7614"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        6,
+        2
+      ],
+      "target": [
+        "Isaiah",
+        49,
+        8
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 49:8",
+      "origin_text_sha256": "3c5e748c722b6bb88e1c57ff1cfa87626ab6895b8ae7bdbbb896bbec013399f8",
+      "target_text_sha256": "8a5ef8949823b3c342358804d60efbbe30eb74f38cab2263cc3f4bafddcd4de3"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        6,
+        16
+      ],
+      "target": [
+        "Leviticus",
+        26,
+        12
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 26:12",
+      "origin_text_sha256": "fba842b6d23f0391d3506e8f96252abdadc45647f97e27ec81c55635f621d637",
+      "target_text_sha256": "85691f7f8a588acc400fc8e1391c120ffa3a905b54b217d502e8f9e1496fe516"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        6,
+        16
+      ],
+      "target": [
+        "Jeremiah",
+        32,
+        38
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Jeremiah 32:38",
+      "origin_text_sha256": "fba842b6d23f0391d3506e8f96252abdadc45647f97e27ec81c55635f621d637",
+      "target_text_sha256": "5c577d714a89ade3f73b6da781bd58dfa02034c1995c04945d5d295d29dece50"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        6,
+        16
+      ],
+      "target": [
+        "Ezekiel",
+        37,
+        27
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 3,
+      "literal_target": "Ezekiel 37:27",
+      "origin_text_sha256": "fba842b6d23f0391d3506e8f96252abdadc45647f97e27ec81c55635f621d637",
+      "target_text_sha256": "5f0bbebd262b80543c08f768e8cdece28f2e081c216cb72dc0b95a8ee4375397"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        6,
+        17
+      ],
+      "target": [
+        "Isaiah",
+        52,
+        11
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 52:11",
+      "origin_text_sha256": "215759ae8c32ec8cc4455430d8b8675929dbf182ef5ca41ada3e0ba0d9ed9dc6",
+      "target_text_sha256": "f19f8813e0940ef40ef0a62b8de55ea01ba31f897ef2079dec9f8c7e7ac2685b"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        6,
+        18
+      ],
+      "target": [
+        "2 Samuel",
+        7,
+        14
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "2 Samuel 7:14",
+      "origin_text_sha256": "fdd30f2d5b15d2257e2b299ba56347ff2ae618a75ee9acdcb878412415a73196",
+      "target_text_sha256": "0709e80625aa056b3216f515106f3a2fdd89958b0b7063d2727dc1a816963aed"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        8,
+        15
+      ],
+      "target": [
+        "Exodus",
+        16,
+        18
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 16:18",
+      "origin_text_sha256": "7f4a79764cfb48d2a44a15cf33e84bb5b4aaeb1b880fc6a03c976fd435fe03dc",
+      "target_text_sha256": "b36c7d3a1a839652d2a8f4da6d593cba3d84ce194ae15f4de179a4108f9dba5b"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        9,
+        9
+      ],
+      "target": [
+        "Psalms",
+        112,
+        9
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 112:9",
+      "origin_text_sha256": "28dbfd19c8dce242f685072e07ad04f969b730c0c84217776b9d93e2a3f9702c",
+      "target_text_sha256": "bd42617f4e501b32fb9607bf64937a5c9ac36466b0e7fdbc5fe3deba5c16fdea"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        10,
+        17
+      ],
+      "target": [
+        "Jeremiah",
+        9,
+        24
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Jeremiah 9:24",
+      "origin_text_sha256": "beb3d050bf0ed1815288c1900c712d34c7b4e53db644320b43f068a6f041cdfd",
+      "target_text_sha256": "edb3125c97f667bfb3f51447494820d60d6ae217f17ca1041f9db87f1e2f7aec"
+    },
+    {
+      "origin": [
+        "2 Corinthians",
+        13,
+        1
+      ],
+      "target": [
+        "Deuteronomy",
+        19,
+        15
+      ],
+      "source_member": "77-2COeng-web.usfm",
+      "source_member_sha256": "01d64d8974fc741b4dc7fa0ea4a0636b9861a36c8bdea515188c5b63bab9af2e",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 19:15",
+      "origin_text_sha256": "e8611389ab6772ab143528b70cf1ac82eccca8a0ed56528976a74f2112e97f9b",
+      "target_text_sha256": "f38b415b8355b621b018a3efa1e1b8331d973b88f48923b1551a6b4ecaae57ef"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        6
+      ],
+      "target": [
+        "Genesis",
+        15,
+        6
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 15:6",
+      "origin_text_sha256": "427824e18cf29b478c5729e2dae28e08fe2e1ce87dbcff45e04f9e2d5bc776f3",
+      "target_text_sha256": "b82426a8ec4ff0451989e5436205336311e79c982ec6fd9ed8369ff99ba678a9"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        8
+      ],
+      "target": [
+        "Genesis",
+        12,
+        3
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 12:3",
+      "origin_text_sha256": "f9e9ec09e9a1b8027ad2f952cc33d9a8d63eb02532e1001120c5331f6a937793",
+      "target_text_sha256": "f0a4a00a6602e96c68db319e493fb6d8039026d72e97da0d399a9cbe4cef798c"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        10
+      ],
+      "target": [
+        "Deuteronomy",
+        27,
+        26
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 27:26",
+      "origin_text_sha256": "7326aeaf55e8789a9dd0e08f3cf7ec49c190808a17c55885a0f21f03cadd02fc",
+      "target_text_sha256": "9f8636459a393449c61fc805be41ff51dd6f98902234d47eaaf0439d61925ece"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        11
+      ],
+      "target": [
+        "Habakkuk",
+        2,
+        4
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Habakkuk 2:4",
+      "origin_text_sha256": "507587462d9e631731b4527b23ba4288dd07d00ae0014532830f00b037d2ff09",
+      "target_text_sha256": "9af5c725eb806282def95c2de30e99bbb6c348546bd945f48eb43a9329048537"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        12
+      ],
+      "target": [
+        "Leviticus",
+        18,
+        5
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 18:5",
+      "origin_text_sha256": "6ef8c327b648a603937e85622aade4907dbba88072869b24f04d639092663f1d",
+      "target_text_sha256": "dacf21729c1e4146147e654370de8f02eebc435ded2e71385cc8c3f520a9aa51"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        13
+      ],
+      "target": [
+        "Deuteronomy",
+        21,
+        23
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 21:23",
+      "origin_text_sha256": "55ab41cf529c62f3f9eb13f4014de144ba20ee896cac13ced92f2134198893fc",
+      "target_text_sha256": "ec2a9d7326988b280e536b2d8b65d4c8d4ff85d831f61420ed4a2cb0cdce29a6"
+    },
+    {
+      "origin": [
+        "Galatians",
+        3,
+        16
+      ],
+      "target": [
+        "Genesis",
+        12,
+        7
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 12:7",
+      "origin_text_sha256": "63c1dcba20aa6822668a3563be3fed8b3bdb461df5f267c24fdc8c2ee02211a7",
+      "target_text_sha256": "af96c956a0d59cb0d84b797268c5f94472625cc8994e6b06e92274d4b547ef4b"
+    },
+    {
+      "origin": [
+        "Galatians",
+        4,
+        27
+      ],
+      "target": [
+        "Isaiah",
+        54,
+        1
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 54:1",
+      "origin_text_sha256": "126c4e3f88d1f7b0af1c90f0f88bd8651db7ee38bbd1ef03759287d74a1724d4",
+      "target_text_sha256": "3e0d09de41c94edbeaaab13d575af3cfad921f9a15a44551ece00c53b1432a5f"
+    },
+    {
+      "origin": [
+        "Galatians",
+        4,
+        30
+      ],
+      "target": [
+        "Genesis",
+        21,
+        10
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 21:10",
+      "origin_text_sha256": "9055f65f6b156ac34f9515debd688668ac029ae7468fcb545a26a0530f97e46d",
+      "target_text_sha256": "8e0f39c444e0ce58d5806434e47c4aa9c10cdc0afa620523632f049d36bb93a5"
+    },
+    {
+      "origin": [
+        "Galatians",
+        5,
+        14
+      ],
+      "target": [
+        "Leviticus",
+        19,
+        18
+      ],
+      "source_member": "78-GALeng-web.usfm",
+      "source_member_sha256": "ef10dba7b50a8f97b2733afa1496157bb37440217cd21480098808327aebf7d4",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 19:18",
+      "origin_text_sha256": "a2d7f718233dae049df9e92f24571b747465067cacfcd4410045b368edad04c2",
+      "target_text_sha256": "5cdfe83f1d60b3dc8c3dc6c360c0e31408bb64758c7ae41fbe9964ca11ee9cf3"
+    },
+    {
+      "origin": [
+        "Ephesians",
+        4,
+        8
+      ],
+      "target": [
+        "Psalms",
+        68,
+        18
+      ],
+      "source_member": "79-EPHeng-web.usfm",
+      "source_member_sha256": "b838907a7509844534f8004f220e7be880e74f8562f583d7bd209e98ea16b35f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 68:18",
+      "origin_text_sha256": "5e22dbd04132fdb14b3c0194d9cab266f2d79c4ecf054687c9c5521e9f2b0d3c",
+      "target_text_sha256": "19ce4a49accd6c725c9a61dc9ffca52dc788b80683e20dbe96eb067e01cf0ef6"
+    },
+    {
+      "origin": [
+        "Ephesians",
+        4,
+        26
+      ],
+      "target": [
+        "Psalms",
+        4,
+        4
+      ],
+      "source_member": "79-EPHeng-web.usfm",
+      "source_member_sha256": "b838907a7509844534f8004f220e7be880e74f8562f583d7bd209e98ea16b35f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 4:4",
+      "origin_text_sha256": "e81b349f094fc90f99b7263292fe3152f8770579389057a576bf8fcdc57b9178",
+      "target_text_sha256": "0bfbbeb36518d9d217dc23bf6546c176926696040aebcad9423bfd8631c64f93"
+    },
+    {
+      "origin": [
+        "Ephesians",
+        5,
+        31
+      ],
+      "target": [
+        "Genesis",
+        2,
+        24
+      ],
+      "source_member": "79-EPHeng-web.usfm",
+      "source_member_sha256": "b838907a7509844534f8004f220e7be880e74f8562f583d7bd209e98ea16b35f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 2:24",
+      "origin_text_sha256": "66def9cf93b26b0de7efc6b869c28a2cc1ed367f68720b85dc8a3d16f13366de",
+      "target_text_sha256": "8a17863225d8a7d609aa42dbf853c33844126022bcca60346b755a530325eda2"
+    },
+    {
+      "origin": [
+        "Ephesians",
+        6,
+        3
+      ],
+      "target": [
+        "Deuteronomy",
+        5,
+        16
+      ],
+      "source_member": "79-EPHeng-web.usfm",
+      "source_member_sha256": "b838907a7509844534f8004f220e7be880e74f8562f583d7bd209e98ea16b35f",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 5:16",
+      "origin_text_sha256": "81f157f402744be22e05f13f7eb32322c5d127f2a861c10f54b45e190fcaf806",
+      "target_text_sha256": "b05f1c7830fa43938dbe77ec6e72ee897738eca1d7bb8b9e2846340958eaddb6"
+    },
+    {
+      "origin": [
+        "2 Timothy",
+        2,
+        19
+      ],
+      "target": [
+        "Numbers",
+        16,
+        5
+      ],
+      "source_member": "85-2TIeng-web.usfm",
+      "source_member_sha256": "080bf1c0d8ee7d4577f03c9a9315c8e209b8fef4758f9e20b2ab617e5e566b37",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Numbers 16:5",
+      "origin_text_sha256": "8342cfce7e5a50479a5d0b3d7eb0a74290b369934b39ea218bdbe5d26d142b6b",
+      "target_text_sha256": "5d828cb9f2c4eb1d2281ab68b6349f5742348247a54aa99f776e1543f49face7"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        1,
+        5
+      ],
+      "target": [
+        "Psalms",
+        2,
+        7
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 2:7",
+      "origin_text_sha256": "29ed7ff695a69ff1290dbd4608f6a59a47816db7980519ad303eed1d06d3eed6",
+      "target_text_sha256": "7c22ca7b49163a5c9dbcf7104cd2ac7191465088ae45485e8f7f2eb9ece6b301"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        1,
+        5
+      ],
+      "target": [
+        "2 Samuel",
+        7,
+        14
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "2 Samuel 7:14",
+      "origin_text_sha256": "29ed7ff695a69ff1290dbd4608f6a59a47816db7980519ad303eed1d06d3eed6",
+      "target_text_sha256": "0709e80625aa056b3216f515106f3a2fdd89958b0b7063d2727dc1a816963aed"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        1,
+        5
+      ],
+      "target": [
+        "1 Chronicles",
+        17,
+        13
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 2,
+      "literal_target": "1 Chronicles 17:13",
+      "origin_text_sha256": "29ed7ff695a69ff1290dbd4608f6a59a47816db7980519ad303eed1d06d3eed6",
+      "target_text_sha256": "9a7aff3e053df8181f8f116eb813706b794d9d6a5772ab15a491e3e7e6501e61"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        1,
+        7
+      ],
+      "target": [
+        "Psalms",
+        104,
+        4
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 104:4",
+      "origin_text_sha256": "9261d571b2750043755d76b05229cd8603575ac34c889161c8db4425f03a18ed",
+      "target_text_sha256": "590d2b5ed8240d2f5004ff19788c0588dd9dd2e58a6227db423d0745178af82e"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        2,
+        12
+      ],
+      "target": [
+        "Psalms",
+        22,
+        22
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 22:22",
+      "origin_text_sha256": "1ede06dded21c59a2e0d772f781346b40188d30561aa1b732740bd000b6f5691",
+      "target_text_sha256": "60a7e94bcd689d4b3328c9b0da009551571912a495392e3b61d772443f155d1d"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        2,
+        13
+      ],
+      "target": [
+        "Isaiah",
+        8,
+        18
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 8:18",
+      "origin_text_sha256": "243e150250eb5bed6af1fd7f0a85d473632df39bc48ad9f6e18b80e93f34d714",
+      "target_text_sha256": "2b53627bcf03c9d65a524284d6b62c535ad7c61f4b624247eb531ab7d5e0398c"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        4,
+        3
+      ],
+      "target": [
+        "Psalms",
+        95,
+        11
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 95:11",
+      "origin_text_sha256": "8202cc8afb2e229e2e3d655b017d8839b5679cb825d0a4a5c373332e782239a3",
+      "target_text_sha256": "d31e3f959c141c71f83cabf719db8b4110176ed751a4969b5097313f7a10fab2"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        4,
+        4
+      ],
+      "target": [
+        "Genesis",
+        2,
+        2
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 2:2",
+      "origin_text_sha256": "c25e51ca0655195b324ab95a024acf5b93f94142fc6357ab7555a6dc472e8a31",
+      "target_text_sha256": "afc084d0deefba85d60eeb586e0c2fbbb74ab2197f4f4bd1e93e6fba2cdb30eb"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        4,
+        5
+      ],
+      "target": [
+        "Psalms",
+        95,
+        11
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 95:11",
+      "origin_text_sha256": "5665cd7fc0f7a33a93f0d53e149025a1c0a9c64fd2d4eb65ebb8ed1807c79b0e",
+      "target_text_sha256": "d31e3f959c141c71f83cabf719db8b4110176ed751a4969b5097313f7a10fab2"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        5,
+        5
+      ],
+      "target": [
+        "Psalms",
+        2,
+        7
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 2:7",
+      "origin_text_sha256": "7bdf6a599acfef41468858819c1647a76191e8e9be1872e8b7f64712b3e9d778",
+      "target_text_sha256": "7c22ca7b49163a5c9dbcf7104cd2ac7191465088ae45485e8f7f2eb9ece6b301"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        5,
+        6
+      ],
+      "target": [
+        "Psalms",
+        110,
+        4
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 110:4",
+      "origin_text_sha256": "3193043bae8c06b24b5c0632c1edf666bf5f6fcd693f928e76f3df374a41ccde",
+      "target_text_sha256": "99a49211e9aa68d6a61248d6b9b72941f935da5d83f365264c0d1d4c16950263"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        6,
+        14
+      ],
+      "target": [
+        "Genesis",
+        22,
+        17
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 22:17",
+      "origin_text_sha256": "a5f291e1c92869a853f5acae46be113cb3df564df53ec8349750c4ae844b438a",
+      "target_text_sha256": "a0066b9a5879cb5ef1ffe041668d71ddb7960e16de8b69216707a380d0620efb"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        7,
+        17
+      ],
+      "target": [
+        "Psalms",
+        110,
+        4
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 110:4",
+      "origin_text_sha256": "76ebb1e0987e279828b36786018fad3f77db1722cbbebeaf6b6b1ac649b0a7d9",
+      "target_text_sha256": "99a49211e9aa68d6a61248d6b9b72941f935da5d83f365264c0d1d4c16950263"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        7,
+        21
+      ],
+      "target": [
+        "Psalms",
+        110,
+        4
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 110:4",
+      "origin_text_sha256": "43d2be58ff27f092628a0d14be31064a3164cf595279a4d057aa4b2963d8e8cf",
+      "target_text_sha256": "99a49211e9aa68d6a61248d6b9b72941f935da5d83f365264c0d1d4c16950263"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        8,
+        5
+      ],
+      "target": [
+        "Exodus",
+        25,
+        40
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 25:40",
+      "origin_text_sha256": "f834cac937036f3cee9d8078de21771690f73051bde0121a3aaf485c35d7a8da",
+      "target_text_sha256": "40042971c0d431247a2a77979c08191fa3d0da841c5f9c840e2b2d7d0d5de250"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        9,
+        20
+      ],
+      "target": [
+        "Exodus",
+        24,
+        8
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 24:8",
+      "origin_text_sha256": "42eccbc099d0b5973eba7c5e06407896ffeae8e0a340e25bec6915c4ec9f466c",
+      "target_text_sha256": "a0ddf3faf850c953e926f1dcc5b7e1dd78c4b2cda3949e65dd798dadbe9b10d0"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        10,
+        16
+      ],
+      "target": [
+        "Jeremiah",
+        31,
+        33
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Jeremiah 31:33",
+      "origin_text_sha256": "381dfd188eb0a5406f652e6dba8264675945d893970a5daa94987c32b53910dd",
+      "target_text_sha256": "7cbfa77d36491740b88b98754e274f3dfe3a8921c571dccd7f76fab5b22b5e4b"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        10,
+        17
+      ],
+      "target": [
+        "Jeremiah",
+        31,
+        34
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Jeremiah 31:34",
+      "origin_text_sha256": "8372e7913e99aee2437d618eda9452fa6c37e3c42b5100aec8e79c2fe0b55b0a",
+      "target_text_sha256": "1c27eb11b52b8b66a0ac08a0cc84c996cd892fdf8a0593d3894dce74610a8d26"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        10,
+        30
+      ],
+      "target": [
+        "Deuteronomy",
+        32,
+        35
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 32:35",
+      "origin_text_sha256": "29b835a82c6fc03baf88f3ff5b53c019f12c04de7598f2d074369ff085b44513",
+      "target_text_sha256": "29c0e6938071111f657343eb43a90495a925b1b7c9e867171a8482a9c0f22fe3"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        10,
+        30
+      ],
+      "target": [
+        "Deuteronomy",
+        32,
+        36
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 32:36",
+      "origin_text_sha256": "29b835a82c6fc03baf88f3ff5b53c019f12c04de7598f2d074369ff085b44513",
+      "target_text_sha256": "633eaea744794c5cf543c6110331216010795957ca2027708e078fbda669a4c1"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        10,
+        30
+      ],
+      "target": [
+        "Psalms",
+        135,
+        14
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Psalms 135:14",
+      "origin_text_sha256": "29b835a82c6fc03baf88f3ff5b53c019f12c04de7598f2d074369ff085b44513",
+      "target_text_sha256": "bf4e0a36e28f8442eedba7b523adb8f2f5cbac468256ded3bac2e933cd8f8230"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        11,
+        18
+      ],
+      "target": [
+        "Genesis",
+        21,
+        12
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 21:12",
+      "origin_text_sha256": "381ca9a6435b59bbecb0bab6079e43433f2e767d5d5b0fff3573f091bd7ae179",
+      "target_text_sha256": "9cb9d04b1bd6514938b30dd1ce82354de073299d65c4d71be3d902471366a2ef"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        11,
+        37
+      ],
+      "target": [
+        "1 Kings",
+        19,
+        10
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 2,
+      "literal_target": "1 Kings 19:10",
+      "origin_text_sha256": "72418ade63939dd9c18b575b40ae3ab52ef9febc5f0ab07483be7b31a0c17765",
+      "target_text_sha256": "d83cc0340c7392bd630f3916bcc6abe693694b8fc5ff00d52bf4cdf1a0a68cce"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        12,
+        12
+      ],
+      "target": [
+        "Isaiah",
+        35,
+        3
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 35:3",
+      "origin_text_sha256": "4af5e53cb055439797c07d7c4f770773a4d64fefea3c8fbee9e0bf23278e1e3e",
+      "target_text_sha256": "d6da0aad3d41dad0aab6de9726bb27f0f9cbc175af418a16b4a12e388160f2c8"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        12,
+        13
+      ],
+      "target": [
+        "Proverbs",
+        4,
+        26
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Proverbs 4:26",
+      "origin_text_sha256": "2f38adb13d391e23f18d8f8a53ac459c9826c4f9ed3856226e981ec4c4c19f56",
+      "target_text_sha256": "1867c03c4a365d2af146520bbb94365cc7d838884b2d4b1794315d17eb9dc3a9"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        12,
+        21
+      ],
+      "target": [
+        "Deuteronomy",
+        9,
+        19
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 9:19",
+      "origin_text_sha256": "2aba18833e0ed2efcb5456069504a05ac7f1cca762f1dbe6d566274a9884a787",
+      "target_text_sha256": "c3f57b007bce3dc46be76a2d850d58ea3cf9970d1fb8c51a40d200753269b6da"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        12,
+        24
+      ],
+      "target": [
+        "Jeremiah",
+        31,
+        31
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Jeremiah 31:31",
+      "origin_text_sha256": "35ddecba35599ec1f9d8ce9cd5ac9857a1e4a5611c49208624f90c813d85d645",
+      "target_text_sha256": "18edad4cd33323d2c093e97ef8817890f62bb3d884ec73a7c00987b552d0febb"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        12,
+        26
+      ],
+      "target": [
+        "Haggai",
+        2,
+        6
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Haggai 2:6",
+      "origin_text_sha256": "d9df23f9a9eaef5b39990e20f26f39ebe2c391037aa9d08cfad73c59836138d4",
+      "target_text_sha256": "252a9a78818191e0d2bb3f6ea48f3ca836f3dc9dc5e7743541783f49cf63c483"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        12,
+        29
+      ],
+      "target": [
+        "Deuteronomy",
+        4,
+        24
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 4:24",
+      "origin_text_sha256": "ebbb9776ee81e6639e0dd3a8f28dfe833b303e8dad30cd6bc860a0313ec0f71d",
+      "target_text_sha256": "e83072c93910eb28006e36983d6fb4324859dc7805a0162a658681cae4019666"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        13,
+        5
+      ],
+      "target": [
+        "Deuteronomy",
+        31,
+        6
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Deuteronomy 31:6",
+      "origin_text_sha256": "991ae6ce1074a0dc199b789023f92730fc66fcb6987d43fefd5b5d237c802cb9",
+      "target_text_sha256": "955a3b3a9a92d93602a9c771df113460fa864a0bc6f42e3686ba106a457deeab"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        13,
+        11
+      ],
+      "target": [
+        "Leviticus",
+        16,
+        27
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 16:27",
+      "origin_text_sha256": "d48f7206a4819aa7d4c0c91c61526957d0d12cdc5aa09b9439a20f146971c842",
+      "target_text_sha256": "4354b9079d73860588793054fb996afcd15c6b20ad9577436155d71debe91c9f"
+    },
+    {
+      "origin": [
+        "Hebrews",
+        13,
+        15
+      ],
+      "target": [
+        "Psalms",
+        50,
+        23
+      ],
+      "source_member": "88-HEBeng-web.usfm",
+      "source_member_sha256": "989eefe3a5c0f8859ebaea1b371c25e5dc9a69826b52efd9f8c567af115817fc",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 50:23",
+      "origin_text_sha256": "f3452f1eeb3a322e24ab75993a59ad630b1ea21e7b4ed0e2043b360bb5ac160d",
+      "target_text_sha256": "3f738908c8afecc9bd3994baaa1cc13c0eae9aafac32dbe82cd468f8201b0a48"
+    },
+    {
+      "origin": [
+        "James",
+        2,
+        8
+      ],
+      "target": [
+        "Leviticus",
+        19,
+        18
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Leviticus 19:18",
+      "origin_text_sha256": "3ac08ca88977a664f92ed875b33a60948f26dfde3c844750f89602977cc65d12",
+      "target_text_sha256": "5cdfe83f1d60b3dc8c3dc6c360c0e31408bb64758c7ae41fbe9964ca11ee9cf3"
+    },
+    {
+      "origin": [
+        "James",
+        2,
+        11
+      ],
+      "target": [
+        "Exodus",
+        20,
+        14
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 20:14",
+      "origin_text_sha256": "85ded7b6f1f162c641d36f1f128c175426327dd49e14b8904096727824c83584",
+      "target_text_sha256": "fda483ccb01b2fca8a47babf320bc0f572186f0b199a0966c166ee5bcb6b793d"
+    },
+    {
+      "origin": [
+        "James",
+        2,
+        11
+      ],
+      "target": [
+        "Deuteronomy",
+        5,
+        18
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Deuteronomy 5:18",
+      "origin_text_sha256": "85ded7b6f1f162c641d36f1f128c175426327dd49e14b8904096727824c83584",
+      "target_text_sha256": "fda483ccb01b2fca8a47babf320bc0f572186f0b199a0966c166ee5bcb6b793d"
+    },
+    {
+      "origin": [
+        "James",
+        2,
+        11
+      ],
+      "target": [
+        "Exodus",
+        20,
+        13
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 20:13",
+      "origin_text_sha256": "85ded7b6f1f162c641d36f1f128c175426327dd49e14b8904096727824c83584",
+      "target_text_sha256": "b6e343f603ab51a362edc6bb2ea48caeb2279c0ccec5c632375b2995a3fb6ab1"
+    },
+    {
+      "origin": [
+        "James",
+        2,
+        11
+      ],
+      "target": [
+        "Deuteronomy",
+        5,
+        17
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 2,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Deuteronomy 5:17",
+      "origin_text_sha256": "85ded7b6f1f162c641d36f1f128c175426327dd49e14b8904096727824c83584",
+      "target_text_sha256": "b6e343f603ab51a362edc6bb2ea48caeb2279c0ccec5c632375b2995a3fb6ab1"
+    },
+    {
+      "origin": [
+        "James",
+        2,
+        23
+      ],
+      "target": [
+        "Genesis",
+        15,
+        6
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Genesis 15:6",
+      "origin_text_sha256": "d7e2eca87e52e7f9123ec44e0c91cb67e6b105d3f556027000f69065cfcc8bad",
+      "target_text_sha256": "b82426a8ec4ff0451989e5436205336311e79c982ec6fd9ed8369ff99ba678a9"
+    },
+    {
+      "origin": [
+        "James",
+        4,
+        6
+      ],
+      "target": [
+        "Proverbs",
+        3,
+        34
+      ],
+      "source_member": "89-JASeng-web.usfm",
+      "source_member_sha256": "7fc5f0626f15906fae69e47af9e0462ea8d36363236d043fdb2c9925b98395cf",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Proverbs 3:34",
+      "origin_text_sha256": "99e46345b796656c70e9eed2d34c7ac13fa6398e52f86de823fee48986113371",
+      "target_text_sha256": "65f1420708570617652fc4617c3104dc72f9e99f2ea3a833de64d09cc3e8786a"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        2,
+        6
+      ],
+      "target": [
+        "Isaiah",
+        28,
+        16
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 28:16",
+      "origin_text_sha256": "a0e693c5f1d028254a0d473fea920cff2203bbb59bfa782a11f24e5c3de503fb",
+      "target_text_sha256": "d89ab6c45929a7398196d136ca9582678a4cfc146ec18fe62ff9b73339e1dfaa"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        2,
+        7
+      ],
+      "target": [
+        "Psalms",
+        118,
+        22
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 118:22",
+      "origin_text_sha256": "97b2e3f16566399aeaeeba0bc5fc31b746f08655f64e0ab6fb494caf08bad7e8",
+      "target_text_sha256": "b341440a77ed3924374a01ad199c99196f3933aa598825ba23e40362f765b109"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        2,
+        8
+      ],
+      "target": [
+        "Isaiah",
+        8,
+        14
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 8:14",
+      "origin_text_sha256": "741717b9f57a8fc362c13fb0a68700c5834d764f0de2cf3d3cdc580b8cf4b9d5",
+      "target_text_sha256": "6cdb366cfea36cbb5d7f2f2449945e78e195bab08e2b16c8eef7ee2954a3b32f"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        2,
+        22
+      ],
+      "target": [
+        "Isaiah",
+        53,
+        9
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 53:9",
+      "origin_text_sha256": "466efc9e1d05e8ef9abf5af17bc71dfd8604d2a6c6975af82702e8e704621d54",
+      "target_text_sha256": "ce64d742224a33929d5f5f80656f42952f1a912f949bbcc078878feb025489f4"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        3,
+        14
+      ],
+      "target": [
+        "Isaiah",
+        8,
+        12
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Isaiah 8:12",
+      "origin_text_sha256": "2d7c03292f4244dc2f49f610e23ed062e33ab551549a56118bca61efd15cbb53",
+      "target_text_sha256": "9aa5b88814a2640dbe36ec741fc11ba38b2eac2755eb66e5553e2f8e0e2c8c76"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        4,
+        18
+      ],
+      "target": [
+        "Proverbs",
+        11,
+        31
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Proverbs 11:31",
+      "origin_text_sha256": "11ac835c1d888c4db04f47834bc412047c79536f4bcc30377c0728bfe72af510",
+      "target_text_sha256": "045b24d9b2e62d05bb9036f0b65b9a293b9c40086fc4c4782683a70aab72009f"
+    },
+    {
+      "origin": [
+        "1 Peter",
+        5,
+        5
+      ],
+      "target": [
+        "Proverbs",
+        3,
+        34
+      ],
+      "source_member": "90-1PEeng-web.usfm",
+      "source_member_sha256": "3210d28eaf2ee687ae73384796d8914877dbd58583c772b7b86bd28abc797772",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Proverbs 3:34",
+      "origin_text_sha256": "41920ea67228d53aef8e70ddb9761f934223d625b1fc803fcfd419089ee8f5eb",
+      "target_text_sha256": "65f1420708570617652fc4617c3104dc72f9e99f2ea3a833de64d09cc3e8786a"
+    },
+    {
+      "origin": [
+        "2 Peter",
+        1,
+        17
+      ],
+      "target": [
+        "Matthew",
+        17,
+        5
+      ],
+      "source_member": "91-2PEeng-web.usfm",
+      "source_member_sha256": "1ef5ad764bb1dd7b37f4ad2164a9f06705c7720b73d03dcab4cb8b572067cae8",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Matthew 17:5",
+      "origin_text_sha256": "be6a8ec2275a417f3f235929a317f88a0e3e25b38db364852c1d452635a11023",
+      "target_text_sha256": "9f03ea47d13161108b47ee02a13fb5d9d427b514f3be3569f54da087e0e6c955"
+    },
+    {
+      "origin": [
+        "2 Peter",
+        1,
+        17
+      ],
+      "target": [
+        "Mark",
+        9,
+        7
+      ],
+      "source_member": "91-2PEeng-web.usfm",
+      "source_member_sha256": "1ef5ad764bb1dd7b37f4ad2164a9f06705c7720b73d03dcab4cb8b572067cae8",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Mark 9:7",
+      "origin_text_sha256": "be6a8ec2275a417f3f235929a317f88a0e3e25b38db364852c1d452635a11023",
+      "target_text_sha256": "fe171f084810513dde9a243a43ee4cb7dcce7c13a2b77818b0dfa5a168cb221e"
+    },
+    {
+      "origin": [
+        "2 Peter",
+        1,
+        17
+      ],
+      "target": [
+        "Luke",
+        9,
+        35
+      ],
+      "source_member": "91-2PEeng-web.usfm",
+      "source_member_sha256": "1ef5ad764bb1dd7b37f4ad2164a9f06705c7720b73d03dcab4cb8b572067cae8",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 3,
+      "literal_target": "Luke 9:35",
+      "origin_text_sha256": "be6a8ec2275a417f3f235929a317f88a0e3e25b38db364852c1d452635a11023",
+      "target_text_sha256": "75053fa2a3b57ddc0784e8cad9b657fd7be760440bb78d16f351a5a10a0f89e4"
+    },
+    {
+      "origin": [
+        "2 Peter",
+        2,
+        22
+      ],
+      "target": [
+        "Proverbs",
+        26,
+        11
+      ],
+      "source_member": "91-2PEeng-web.usfm",
+      "source_member_sha256": "1ef5ad764bb1dd7b37f4ad2164a9f06705c7720b73d03dcab4cb8b572067cae8",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Proverbs 26:11",
+      "origin_text_sha256": "e49ea5ceaf45fbb34b069963fd8ed6c70995282222f0bda27f6c41118dd54ca8",
+      "target_text_sha256": "16c49806a9caff6ec5023031336ca3049cc81a925d5f31cb542ee6a977af0302"
+    },
+    {
+      "origin": [
+        "Revelation",
+        1,
+        6
+      ],
+      "target": [
+        "Exodus",
+        19,
+        6
+      ],
+      "source_member": "96-REVeng-web.usfm",
+      "source_member_sha256": "56b3eb48d1eafc4b6aff61f27e1106d240c9a5e449138193702cfac0139c1e36",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Exodus 19:6",
+      "origin_text_sha256": "99ec5ea9ddcdb6bc6fbf152e70e884e21804395fb87973062dd55895c9e3efe3",
+      "target_text_sha256": "387f962132311f29a3344284b2ecc6a52e85abf09cd53154d6f18fa841a9a721"
+    },
+    {
+      "origin": [
+        "Revelation",
+        1,
+        6
+      ],
+      "target": [
+        "Isaiah",
+        61,
+        6
+      ],
+      "source_member": "96-REVeng-web.usfm",
+      "source_member_sha256": "56b3eb48d1eafc4b6aff61f27e1106d240c9a5e449138193702cfac0139c1e36",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 2,
+      "literal_target": "Isaiah 61:6",
+      "origin_text_sha256": "99ec5ea9ddcdb6bc6fbf152e70e884e21804395fb87973062dd55895c9e3efe3",
+      "target_text_sha256": "0f4bdcbfab259b3d81681c0f585ac7705b558180e539dbcc1d25a4b92e5c16c4"
+    },
+    {
+      "origin": [
+        "Revelation",
+        1,
+        13
+      ],
+      "target": [
+        "Daniel",
+        7,
+        13
+      ],
+      "source_member": "96-REVeng-web.usfm",
+      "source_member_sha256": "56b3eb48d1eafc4b6aff61f27e1106d240c9a5e449138193702cfac0139c1e36",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Daniel 7:13",
+      "origin_text_sha256": "afb06539a0c647caee89852033c15562bb518848a82d779ced95934e1b59984f",
+      "target_text_sha256": "49e3471c4870475c2d4d3aa7ff068b87c9b208fbbfc28d00e3de361356eba258"
+    },
+    {
+      "origin": [
+        "Revelation",
+        14,
+        14
+      ],
+      "target": [
+        "Daniel",
+        7,
+        13
+      ],
+      "source_member": "96-REVeng-web.usfm",
+      "source_member_sha256": "56b3eb48d1eafc4b6aff61f27e1106d240c9a5e449138193702cfac0139c1e36",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Daniel 7:13",
+      "origin_text_sha256": "c8143f704fdccdf697a923f6e5418b9c16a9c7267d7f3659c3847e73a279b015",
+      "target_text_sha256": "49e3471c4870475c2d4d3aa7ff068b87c9b208fbbfc28d00e3de361356eba258"
+    },
+    {
+      "origin": [
+        "Revelation",
+        19,
+        15
+      ],
+      "target": [
+        "Psalms",
+        2,
+        9
+      ],
+      "source_member": "96-REVeng-web.usfm",
+      "source_member_sha256": "56b3eb48d1eafc4b6aff61f27e1106d240c9a5e449138193702cfac0139c1e36",
+      "note_ordinal_in_verse": 1,
+      "target_ordinal_in_note": 1,
+      "literal_target": "Psalms 2:9",
+      "origin_text_sha256": "af5664d9d142be1390c3d759d18a111b025307d8f797f00d2ce188c4d0271fbd",
+      "target_text_sha256": "0b9b68bf062a11faa705441e7d77032c2201bee33beee4644fc2a0d4ce685fc1"
+    }
+  ]
+}
