@@ -3,6 +3,10 @@
 > **Phase:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Release and community
+
+Keep the verified portable preview until the final installer, included edition files, delivery territory and signature status match the release evidence. Check the download, README and GitHub asset together. Publish community invitations only after verifying an official public destination. Keep support context opt-in and separate from issue consent.
+
 ## Reader acceptance
 
 - [x] Separate text search from dictionary lookup and keep counts scoped to the selected web edition.

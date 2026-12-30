@@ -3,6 +3,10 @@
 > **Status:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Hosted release identity and support
+
+The health endpoint reports process availability and the web package version. The feedback page passes only that version from the server to the form. Optional window grouping uses a local media query on request. No analytics endpoint, identifiers, storage or background reporting are involved in this feature. Windows downloads use their own tag and digest.
+
 ## Reader study boundaries
 
 Web text search uses the selected local module. A miss returns zero matching verses without forwarding the query to another service. Keep dictionary lookups separate from verse evidence. The reference trail retains the edition and verse. Database results rank destinations. Only the translation-specific local reference response supplies preview text. Discard superseded responses and exclude other targets from Study Sheet exports.

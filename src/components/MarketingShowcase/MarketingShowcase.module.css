@@ -73,6 +73,7 @@
 .online { background:#192d45; color:#fff9e9; }
 .onlineInner { padding-block:50px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.65fr); gap:30px; align-items:center; }
 .online h2 { color:#fff9e9; }
+.online .primary { margin-top:18px; }
 .online p:not(.eyebrow) { font-size:1rem; line-height:1.65; color:#d7dfe8; margin:0; }
 .previewBox { padding:23px; border:1px solid #667a91; border-radius:10px; background:#233a52; }
 .previewBox>svg { color:#e2bf77; margin-bottom:10px; }
