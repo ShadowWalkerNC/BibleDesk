@@ -3,6 +3,11 @@
 > **Phase:** Phase 0 — local-first Bible foundation
 > **Updated:** 2026-12-30
 
+## Reader acceptance
+
+- [ ] Verify H2617 to H2616 and back with keyboard, touch and Hebrew diacritics. Confirm John 3:16 to Romans 5:8 and back restores the exact target and edition.
+- [ ] Require exact source and token identities before enabling inline links or displaying counts for any edition.
+
 ## Windows release evidence
 
 - [x] Pin the beta.26 portable ZIP and check its tag, file size and SHA-256 against GitHub and the website.

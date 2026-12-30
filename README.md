@@ -4,6 +4,10 @@ BibleDesk is a free, open-source, local-first Scripture study application. Read 
 
 **[Official website](https://bibledesk.up.railway.app/) · [Download for Windows](https://bibledesk.up.railway.app/download) · [Version roadmap](https://bibledesk.up.railway.app/#roadmap) · [Feedback](https://bibledesk.up.railway.app/feedback)**
 
+## Web study tools
+
+In the reader, open Study and choose Connected. Enter a Strong’s number such as H2617 to look up a dictionary entry and follow numbered links in its derivation. These lookups are independent of the words in your translation. Use Cross-Refs to visit a linked verse and return to the previous passage.
+
 ## Windows preview • v1.0.0-beta.26
 
 The [Windows preview](https://bibledesk.up.railway.app/download) runs on Windows 10 and 11 x64. GitHub lists this portable ZIP as a prerelease. It includes a setup helper. The standalone Windows installer is still in private testing.
