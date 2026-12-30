@@ -1,5 +1,5 @@
 // Public product label and immutable legacy package identity are separate.
-export const WINDOWS_VERSION = 'Version 1';
+export const WINDOWS_VERSION = 'V1 preview (v1.0.0-beta.26)';
 export const WINDOWS_ARTIFACT_TAG = 'v1.0.0-beta.26';
 export const WINDOWS_NOTES = 'https://github.com/ShadowWalkerNC/BibleDesk/releases/tag/' + WINDOWS_ARTIFACT_TAG;
 export const INSTALLER_STATUS = 'The one-click Windows installer is in final private validation and is not yet available for public download.';

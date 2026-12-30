@@ -141,11 +141,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {/* Logo */}
         <div className={styles.logoRow}>
           <Link href="/" className={styles.logo} aria-label="BibleDesk Home">
-            <div className={styles.logoIcon} aria-hidden="true">✦</div>
+            <img src="/brand/icon-white.svg" alt="" aria-hidden="true" width={28} height={28} className={styles.logoIcon} />
             {!collapsed && (
-              <span className={styles.logoText}>
-                Bible<span>Desk</span>
-              </span>
+              <img src="/brand/wordmark-white.svg" alt="" aria-hidden="true" width={100} height={28} className={styles.logoText} />
             )}
           </Link>
           <button
@@ -281,8 +279,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             </div>
             <div className={styles.mobileDrawerHeader}>
               <div className={styles.mobileDrawerBrand}>
-                <div className={styles.logoIcon}>✦</div>
-                <span className={styles.logoText}>Bible<span>Desk</span></span>
+                <img src="/brand/icon-white.svg" alt="" aria-hidden="true" width={28} height={28} className={styles.logoIcon} />
+                <img src="/brand/wordmark-white.svg" alt="BibleDesk" width={100} height={28} className={styles.logoText} />
               </div>
               <button
                 className={styles.mobileDrawerCloseBtn}
